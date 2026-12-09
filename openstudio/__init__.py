@@ -41,6 +41,7 @@ from openstudio.core import (
     TimelineOverlapError,
     TimelineSyncError,
     UnsupportedGlyphError,
+    accel_backend,
     errors,
 )
 from openstudio.document import (
@@ -150,5 +151,6 @@ __all__ = [
     "Track",
     "Transition",
     "UnsupportedGlyphError",
+    "accel_backend",
     "errors",
 ]

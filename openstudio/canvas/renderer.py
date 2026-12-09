@@ -36,6 +36,7 @@ from openstudio.canvas.layers import (
     TextLayer,
     TextSpan,
 )
+from openstudio.core.accel import blend_buffers as _accel_blend_buffers
 from openstudio.core.cache import GLOBAL_RENDER_CACHE, RenderCache, compute_content_key
 from openstudio.core.fonts import FontRegistry, FontStyle
 
@@ -764,72 +765,8 @@ class CanvasRenderer:
         source: NDArray[np.uint8],
         mode: BlendMode,
     ) -> NDArray[np.uint8]:
-        """Blend an RGBA ``source`` patch onto ``backdrop`` using vectorized NumPy math.
-
-        Parameters
-        ----------
-        backdrop : NDArray[np.uint8]
-            Destination ``(H, W, 4)`` RGBA pixel buffer.
-        source : NDArray[np.uint8]
-            Foreground ``(H, W, 4)`` RGBA pixel buffer.
-        mode : BlendMode
-            Selected blend formula (``normal``, ``multiply``, ``screen``, or ``overlay``).
-
-        Returns
-        -------
-        NDArray[np.uint8]
-            Composited ``(H, W, 4)`` RGBA pixel buffer.
-        """
-        src = source.astype(np.float32) / 255.0
-        dst = backdrop.astype(np.float32) / 255.0
-
-        src_rgb = src[:, :, :3]
-        src_a = src[:, :, 3:4]
-        dst_rgb = dst[:, :, :3]
-        dst_a = dst[:, :, 3:4]
-
-        if mode == BlendMode.NORMAL:
-            blended = src_rgb
-        elif mode == BlendMode.MULTIPLY:
-            blended = dst_rgb * src_rgb
-        elif mode == BlendMode.SCREEN:
-            blended = 1.0 - (1.0 - dst_rgb) * (1.0 - src_rgb)
-        elif mode == BlendMode.OVERLAY:
-            blended = np.where(
-                dst_rgb < 0.5,
-                2.0 * dst_rgb * src_rgb,
-                1.0 - 2.0 * (1.0 - dst_rgb) * (1.0 - src_rgb),
-            )
-        elif mode == BlendMode.SOFT_LIGHT:
-            blended = np.where(
-                src_rgb <= 0.5,
-                dst_rgb - (1.0 - 2.0 * src_rgb) * dst_rgb * (1.0 - dst_rgb),
-                dst_rgb + (2.0 * src_rgb - 1.0) * (np.sqrt(np.clip(dst_rgb, 0.0, 1.0)) - dst_rgb),
-            )
-        elif mode == BlendMode.HARD_LIGHT:
-            blended = np.where(
-                src_rgb < 0.5,
-                2.0 * dst_rgb * src_rgb,
-                1.0 - 2.0 * (1.0 - dst_rgb) * (1.0 - src_rgb),
-            )
-        elif mode == BlendMode.DIFFERENCE:
-            blended = np.abs(dst_rgb - src_rgb)
-        else:
-            raise ValueError(f"Unsupported BlendMode: {mode!r}")
-
-        out_a = src_a + dst_a * (1.0 - src_a)
-        mixed_src = (1.0 - dst_a) * src_rgb + dst_a * blended
-        safe_a = np.where(out_a > 1e-6, out_a, 1.0)
-        out_rgb = np.where(
-            out_a > 1e-6,
-            (src_a * mixed_src + dst_a * (1.0 - src_a) * dst_rgb) / safe_a,
-            0.0,
-        )
-
-        out = np.empty_like(backdrop)
-        out[:, :, :3] = np.clip(np.round(out_rgb * 255.0), 0, 255).astype(np.uint8)
-        out[:, :, 3:4] = np.clip(np.round(out_a * 255.0), 0, 255).astype(np.uint8)
-        return out
+        """Blend an RGBA ``source`` patch onto ``backdrop`` via ``openstudio.core.accel``."""
+        return _accel_blend_buffers(backdrop, source, str(mode), opacity=1.0)
 
     @classmethod
     def sample_backdrop_rgb(

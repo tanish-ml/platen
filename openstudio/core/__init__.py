@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from openstudio.core import errors
+from openstudio.core.accel import accel_backend
 from openstudio.core.cache import GLOBAL_RENDER_CACHE, RenderCache, compute_content_key
 from openstudio.core.errors import (
     ContrastError,
@@ -54,6 +55,7 @@ __all__ = [
     "UnsupportedGlyphError",
     "VersionedStateGraph",
     "ViewportEvent",
+    "accel_backend",
     "compute_content_key",
     "errors",
 ]

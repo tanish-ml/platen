@@ -1,0 +1,15 @@
+[package]
+name = "openstudio_native"
+version = "1.0.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Optional PyO3 + Rayon native pixel-compositing and geometry accelerator for OpenStudio."
+
+[lib]
+name = "_native"
+crate-type = ["cdylib"]
+
+[dependencies]
+pyo3 = { version = "0.22", features = ["extension-module"] }
+numpy = "0.22"
+rayon = "1.10"
