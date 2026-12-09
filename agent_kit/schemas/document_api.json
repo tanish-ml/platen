@@ -220,6 +220,14 @@
             "description": "Interior card padding in points."
           },
           {
+            "name": "link_url",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Optional clickable hyperlink URI for PDF and DOCX export."
+          },
+          {
             "name": "space_after",
             "annotation": "float",
             "kind": "keyword_only",
@@ -436,6 +444,54 @@
         "examples": []
       },
       {
+        "name": "add_footnote",
+        "summary": "Attach a page ``Footnote`` rendered above the running footer on the active page.",
+        "parameters": [
+          {
+            "name": "ref_id",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "Footnote reference marker (for example ``\"1\"`` or ``\"*\"``)."
+          },
+          {
+            "name": "text",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "Footnote explanatory text."
+          },
+          {
+            "name": "font_size",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 8.5,
+            "description": "Footnote text size in points."
+          },
+          {
+            "name": "id",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Optional stable block identifier."
+          }
+        ],
+        "return_type": "Footnote",
+        "returns": [
+          {
+            "name": "Footnote",
+            "type": "",
+            "description": "Created footnote block."
+          }
+        ],
+        "raises": [],
+        "examples": []
+      },
+      {
         "name": "add_grid",
         "summary": "Append a multi-column ``Grid`` block arranging ``blocks`` horizontally.",
         "parameters": [
@@ -552,6 +608,70 @@
         "examples": []
       },
       {
+        "name": "add_metric_strip",
+        "summary": "Append a horizontal KPI ``MetricStrip`` card banner to the active page.",
+        "parameters": [
+          {
+            "name": "metrics",
+            "annotation": "list[tuple[str, str, str]]",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "Ordered KPI cards as ``(label, value, delta)`` tuples."
+          },
+          {
+            "name": "accent_color",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "#0284C7",
+            "description": "Accent hex color for KPI card top border and non-positive delta text."
+          },
+          {
+            "name": "bg_color",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "#F8FAFC",
+            "description": "Card background tint hex color."
+          },
+          {
+            "name": "height",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 68.0,
+            "description": "Strip height in typographic points."
+          },
+          {
+            "name": "space_after",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 14.0,
+            "description": "Trailing vertical spacing in points."
+          },
+          {
+            "name": "id",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Optional stable block identifier."
+          }
+        ],
+        "return_type": "MetricStrip",
+        "returns": [
+          {
+            "name": "MetricStrip",
+            "type": "",
+            "description": "Created KPI metric strip block."
+          }
+        ],
+        "raises": [],
+        "examples": []
+      },
+      {
         "name": "add_page",
         "summary": "Append a new explicit ``Page`` to the document and make it the active target.",
         "parameters": [
@@ -595,7 +715,7 @@
       },
       {
         "name": "add_paragraph",
-        "summary": "Append a wrapped ``Paragraph`` block to the active page.",
+        "summary": "Append a wrapped ``Paragraph`` block (with optional hyperlink) to the active page.",
         "parameters": [
           {
             "name": "text",
@@ -635,6 +755,14 @@
             "kind": "keyword_only",
             "required": false,
             "default": "left",
+            "description": ""
+          },
+          {
+            "name": "link_url",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
             "description": ""
           },
           {
@@ -960,6 +1088,54 @@
             "name": "Document",
             "type": "",
             "description": "This ``Document`` instance after in-place slot hydration."
+          }
+        ],
+        "raises": [],
+        "examples": []
+      },
+      {
+        "name": "from_docx",
+        "summary": "Ingest an existing Microsoft Word ``.docx`` file into an editable ``Document``.",
+        "parameters": [
+          {
+            "name": "path",
+            "annotation": "str | Path",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "Filesystem path to an existing ``.docx`` file."
+          },
+          {
+            "name": "size",
+            "annotation": "str | PageSize",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "A4",
+            "description": "Target page size preset."
+          },
+          {
+            "name": "margins",
+            "annotation": "Padding | float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 48.0,
+            "description": "Page margins in points."
+          },
+          {
+            "name": "session",
+            "annotation": "Session | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Optional ``Session`` coordinator."
+          }
+        ],
+        "return_type": "Document",
+        "returns": [
+          {
+            "name": "Document",
+            "type": "",
+            "description": "Parsed, layout-verified ``Document`` ready for editing, ``fill_slots()``, and re-export to PDF or ``.docx``."
           }
         ],
         "raises": [],
@@ -2242,7 +2418,7 @@
     {
       "class_name": "Paragraph",
       "module": "openstudio.document.blocks",
-      "summary": "Represent a word-wrapped body paragraph block.",
+      "summary": "Represent a word-wrapped body paragraph block with optional hyperlink URI.",
       "constructor": {
         "name": "__init__",
         "summary": "Initialize self.  See help(type(self)) for accurate signature.",
@@ -2285,6 +2461,14 @@
             "kind": "positional_or_keyword",
             "required": false,
             "default": "left",
+            "description": ""
+          },
+          {
+            "name": "link_url",
+            "annotation": "str | None",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": null,
             "description": ""
           },
           {
@@ -2772,6 +2956,14 @@
             "description": ""
           },
           {
+            "name": "link_url",
+            "annotation": "str | None",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
             "name": "id",
             "annotation": "str",
             "kind": "keyword_only",
@@ -3162,6 +3354,166 @@
         {
           "name": "to_dict",
           "summary": "Serialize Table of Contents configuration and resolved entries.",
+          "parameters": [],
+          "return_type": "dict[str, Any]",
+          "returns": [],
+          "raises": [],
+          "examples": []
+        }
+      ],
+      "examples": []
+    },
+    {
+      "class_name": "MetricStrip",
+      "module": "openstudio.document.blocks",
+      "summary": "Represent a horizontal KPI metric card strip showing ``(label, value, delta)`` tuples.",
+      "constructor": {
+        "name": "__init__",
+        "summary": "Initialize self.  See help(type(self)) for accurate signature.",
+        "parameters": [
+          {
+            "name": "metrics",
+            "annotation": "Sequence[tuple[str, str, str]]",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "()",
+            "description": ""
+          },
+          {
+            "name": "accent_color",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "#0284C7",
+            "description": ""
+          },
+          {
+            "name": "bg_color",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "#F8FAFC",
+            "description": ""
+          },
+          {
+            "name": "height",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 68.0,
+            "description": ""
+          },
+          {
+            "name": "id",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "<factory>",
+            "description": ""
+          },
+          {
+            "name": "space_after",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 12.0,
+            "description": ""
+          },
+          {
+            "name": "bounds",
+            "annotation": "Rect | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": ""
+          }
+        ],
+        "return_type": "None",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      "properties": [],
+      "methods": [
+        {
+          "name": "to_dict",
+          "summary": "Serialize KPI metric strip entries and colors into a JSON-compatible dict.",
+          "parameters": [],
+          "return_type": "dict[str, Any]",
+          "returns": [],
+          "raises": [],
+          "examples": []
+        }
+      ],
+      "examples": []
+    },
+    {
+      "class_name": "Footnote",
+      "module": "openstudio.document.blocks",
+      "summary": "Represent a page footnote rendered above the running footer on its referencing page.",
+      "constructor": {
+        "name": "__init__",
+        "summary": "Initialize self.  See help(type(self)) for accurate signature.",
+        "parameters": [
+          {
+            "name": "space_after",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 4.0,
+            "description": ""
+          },
+          {
+            "name": "ref_id",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "1",
+            "description": ""
+          },
+          {
+            "name": "text",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "",
+            "description": ""
+          },
+          {
+            "name": "font_size",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 8.5,
+            "description": ""
+          },
+          {
+            "name": "id",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "<factory>",
+            "description": ""
+          },
+          {
+            "name": "bounds",
+            "annotation": "Rect | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": ""
+          }
+        ],
+        "return_type": "None",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      "properties": [],
+      "methods": [
+        {
+          "name": "to_dict",
+          "summary": "Serialize footnote reference ID and text into a JSON-compatible dict.",
           "parameters": [],
           "return_type": "dict[str, Any]",
           "returns": [],

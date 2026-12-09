@@ -429,3 +429,64 @@ def test_phase12_smart_pagination_toc_and_slots(tmp_path: Path) -> None:
     assert pdf_bytes.startswith(b"%PDF-")
     assert len(reloaded.render_pages_images(dpi=72)) == len(solved_pages)
     assert toc.id == "main_toc"
+
+
+def test_phase16_from_docx_metric_strip_footnotes_and_hyperlinks(tmp_path: Path) -> None:
+    """Verify Document.from_docx roundtrip, MetricStrip, Footnote, and clickable hyperlinks."""
+    import zipfile
+
+    from openstudio import Footnote, MetricStrip
+
+    src = Document(size="A4", title="Template for {{client}}", id="p16_src")
+    src.set_footer("Page {page} of {total}")
+    with src.transaction("build_p16"):
+        src.add_heading("{{client}} Performance Brief", level=1)
+        strip = src.add_metric_strip(
+            [
+                ("Latency P95", "42 ms", "-18%"),
+                ("Throughput", "12.4k/s", "+34%"),
+                ("Uptime", "99.99%", "+0.02%"),
+            ],
+            id="kpi_strip",
+        )
+        assert isinstance(strip, MetricStrip)
+        src.add_paragraph(
+            "Read the full OpenStudio documentation online.",
+            link_url="https://openstudio.dev/docs",
+            id="docs_link",
+        )
+        src.add_bullet_list(["Bidirectional Word import", "Clickable PDF/DOCX hyperlinks"])
+        src.add_table(headers=["Region", "Status"], rows=[["US-East", "OK"], ["EU-West", "OK"]])
+        src.add_callout(
+            "Release Notes",
+            "Inspect release milestones on GitHub.",
+            variant="accent",
+            link_url="https://openstudio.dev/releases",
+        )
+        fn = src.add_footnote("1", "Measured across 1080p headless renders.", id="fn_1")
+        assert isinstance(fn, Footnote)
+
+    # Verify clickable PDF URI annotations & footnote placement.
+    pdf_bytes = src.render_pdf_bytes()
+    assert pdf_bytes.startswith(b"%PDF-")
+    assert b"https://openstudio.dev/docs" in pdf_bytes
+    assert b"https://openstudio.dev/releases" in pdf_bytes
+    assert fn.bounds is not None and fn.bounds.top > 700.0
+
+    # Export to .docx and verify real OOXML <w:hyperlink> exists in word/document.xml.
+    docx_path = src.export_docx(tmp_path / "brief.docx")
+    with zipfile.ZipFile(docx_path, "r") as zf:
+        doc_xml = zf.read("word/document.xml").decode("utf-8")
+        assert "w:hyperlink" in doc_xml
+
+    # Bidirectional roundtrip: ingest .docx -> fill_slots -> re-export PDF & DOCX.
+    ingested = Document.from_docx(docx_path)
+    ingested.fill_slots({"client": "Acme Robotics"})
+    assert ingested.title == "Template for Acme Robotics"
+    block_types = [type(b).__name__ for b in ingested.pages[0].blocks]
+    assert "Heading" in block_types
+    assert "BulletList" in block_types
+    assert "Table" in block_types
+    assert ingested.render_pdf_bytes().startswith(b"%PDF-")
+    reexported = ingested.export_docx(tmp_path / "brief_hydrated.docx")
+    assert reexported.exists() and reexported.stat().st_size > 2000

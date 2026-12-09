@@ -9,6 +9,7 @@ from typing import Any
 
 from docx import Document as WordDocument
 from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.opc.constants import RELATIONSHIP_TYPE as RT
 from docx.oxml import OxmlElement, parse_xml
 from docx.oxml.ns import nsdecls, qn
 from docx.shared import Pt, RGBColor
@@ -22,8 +23,10 @@ from openstudio.document.blocks import (
     CanvasEmbed,
     Chart,
     Divider,
+    Footnote,
     Grid,
     Heading,
+    MetricStrip,
     PageBreak,
     PageSize,
     Paragraph,
@@ -101,6 +104,31 @@ def _render_chart_png_bytes(chart: Chart, avail_width: float) -> bytes:
     return buf.getvalue()
 
 
+def _add_hyperlink(paragraph: Any, url: str, text: str, font_size: float) -> None:
+    """Append a real clickable OOXML ``<w:hyperlink>`` element to ``paragraph``."""
+    part = paragraph.part
+    r_id = part.relate_to(url, RT.HYPERLINK, is_external=True)
+    hyperlink = OxmlElement("w:hyperlink")
+    hyperlink.set(qn("r:id"), r_id)
+    new_run = OxmlElement("w:r")
+    r_pr = OxmlElement("w:rPr")
+    color = OxmlElement("w:color")
+    color.set(qn("w:val"), "2563EB")
+    u = OxmlElement("w:u")
+    u.set(qn("w:val"), "single")
+    sz = OxmlElement("w:sz")
+    sz.set(qn("w:val"), str(int(round(font_size * 2.0))))
+    r_pr.append(color)
+    r_pr.append(u)
+    r_pr.append(sz)
+    new_run.append(r_pr)
+    t = OxmlElement("w:t")
+    t.text = text
+    new_run.append(t)
+    hyperlink.append(new_run)
+    paragraph._p.append(hyperlink)
+
+
 def _emit_block(container: Any, block: Block, avail_width: float) -> None:
     """Emit a single OpenStudio ``Block`` into a ``python-docx`` document or table cell."""
     if isinstance(block, PageBreak):
@@ -146,9 +174,51 @@ def _emit_block(container: Any, block: Block, avail_width: float) -> None:
         p = container.add_paragraph()
         p.alignment = _ALIGN_MAP.get(block.align, WD_ALIGN_PARAGRAPH.LEFT)
         p.paragraph_format.space_after = Pt(max(0.0, block.space_after))
-        run = p.add_run(block.text)
-        run.font.size = Pt(block.font_size)
-        run.font.color.rgb = _rgb(block.color)
+        if block.link_url:
+            _add_hyperlink(p, block.link_url, block.text, block.font_size)
+        else:
+            run = p.add_run(block.text)
+            run.font.size = Pt(block.font_size)
+            run.font.color.rgb = _rgb(block.color)
+        return
+
+    if isinstance(block, MetricStrip):
+        if not block.metrics:
+            return
+        tbl = container.add_table(rows=1, cols=len(block.metrics))
+        for idx, (label, value, delta) in enumerate(block.metrics):
+            cell = tbl.cell(0, idx)
+            _set_cell_shading(cell, _hex6(block.bg_color))
+            _set_cell_margins(cell, 8.0)
+            p_lbl = cell.paragraphs[0]
+            r_lbl = p_lbl.add_run(label.upper())
+            r_lbl.font.size = Pt(8.0)
+            r_lbl.font.color.rgb = _rgb("#64748B")
+            p_val = cell.add_paragraph()
+            r_val = p_val.add_run(value)
+            r_val.bold = True
+            r_val.font.size = Pt(15.0)
+            r_val.font.color.rgb = _rgb("#0F172A")
+            if delta:
+                p_del = cell.add_paragraph()
+                r_del = p_del.add_run(delta)
+                r_del.bold = True
+                r_del.font.size = Pt(8.5)
+                r_del.font.color.rgb = _rgb(
+                    "#16A34A" if delta.strip().startswith("+") else block.accent_color
+                )
+        return
+
+    if isinstance(block, Footnote):
+        p = container.add_paragraph()
+        p.paragraph_format.space_after = Pt(max(0.0, block.space_after))
+        r_ref = p.add_run(f"[{block.ref_id}] ")
+        r_ref.bold = True
+        r_ref.font.size = Pt(block.font_size)
+        r_ref.font.color.rgb = _rgb("#64748B")
+        r_txt = p.add_run(block.text)
+        r_txt.font.size = Pt(block.font_size)
+        r_txt.font.color.rgb = _rgb("#64748B")
         return
 
     if isinstance(block, BulletList):
@@ -201,9 +271,12 @@ def _emit_block(container: Any, block: Block, avail_width: float) -> None:
             r_title.font.color.rgb = _rgb(f"#{accent_hex}")
         if block.body:
             p_body = cell.add_paragraph() if block.title else p
-            r_body = p_body.add_run(block.body)
-            r_body.font.size = Pt(block.font_size)
-            r_body.font.color.rgb = _rgb("#334155")
+            if block.link_url:
+                _add_hyperlink(p_body, block.link_url, block.body, block.font_size)
+            else:
+                r_body = p_body.add_run(block.body)
+                r_body.font.size = Pt(block.font_size)
+                r_body.font.color.rgb = _rgb("#334155")
         return
 
     if isinstance(block, Table):

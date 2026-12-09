@@ -9,8 +9,10 @@ from openstudio.document.blocks import (
     CanvasEmbed,
     Chart,
     Divider,
+    Footnote,
     Grid,
     Heading,
+    MetricStrip,
     Page,
     PageBreak,
     PageSize,
@@ -21,6 +23,7 @@ from openstudio.document.blocks import (
 )
 from openstudio.document.doc import Document
 from openstudio.document.docx_exporter import DocxExporter
+from openstudio.document.docx_importer import import_docx_to_document
 from openstudio.document.exporter import DocumentExporter
 from openstudio.document.layout import DocumentLayoutSolver, LayoutBox
 
@@ -35,9 +38,11 @@ __all__ = [
     "DocumentExporter",
     "DocumentLayoutSolver",
     "DocxExporter",
+    "Footnote",
     "Grid",
     "Heading",
     "LayoutBox",
+    "MetricStrip",
     "Page",
     "PageBreak",
     "PageSize",
@@ -45,4 +50,5 @@ __all__ = [
     "Spacer",
     "Table",
     "TableOfContents",
+    "import_docx_to_document",
 ]

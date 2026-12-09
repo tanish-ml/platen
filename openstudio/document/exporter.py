@@ -23,8 +23,10 @@ from openstudio.document.blocks import (
     CanvasEmbed,
     Chart,
     Divider,
+    Footnote,
     Grid,
     Heading,
+    MetricStrip,
     PageBreak,
     PageSize,
     Paragraph,
@@ -418,6 +420,99 @@ def _draw_layout_box(pdf: rl_canvas.Canvas, box: LayoutBox, page_height: float) 
 
     if isinstance(block, Callout):
         _draw_callout(pdf, box, page_height)
+        if block.link_url:
+            pdf.linkURL(
+                block.link_url,
+                (rect.left, page_height - rect.bottom, rect.right, page_height - rect.top),
+                relative=0,
+            )
+        return
+
+    if isinstance(block, MetricStrip):
+        if not block.metrics:
+            return
+        n_cards = len(block.metrics)
+        gap = 10.0
+        card_w = max(40.0, (rect.width - gap * max(0, n_cards - 1)) / float(n_cards))
+        bold_font = FontRegistry.resolve_reportlab_name("sans", FontStyle.BOLD)
+        reg_font = FontRegistry.resolve_reportlab_name("sans", FontStyle.REGULAR)
+        y_bot = page_height - rect.bottom
+        for idx, (label, value, delta) in enumerate(block.metrics):
+            cx = rect.left + idx * (card_w + gap)
+            pdf.setFillColor(_rl_color(block.bg_color))
+            pdf.setStrokeColor(_rl_color("#CBD5E1"))
+            pdf.setLineWidth(0.75)
+            pdf.roundRect(cx, y_bot, card_w, rect.height, 6.0, stroke=1, fill=1)
+            pdf.setFillColor(_rl_color(block.accent_color))
+            pdf.rect(cx, page_height - (rect.top + 3.0), card_w, 3.0, stroke=0, fill=1)
+            _draw_text_lines(
+                pdf,
+                [label.upper()],
+                x=cx + 10.0,
+                top_y=rect.top + 8.0,
+                width=card_w - 20.0,
+                page_height=page_height,
+                font_name=reg_font,
+                font_size=7.5,
+                line_height=1.2,
+                color_hex="#64748B",
+            )
+            _draw_text_lines(
+                pdf,
+                [value],
+                x=cx + 10.0,
+                top_y=rect.top + 22.0,
+                width=card_w - 20.0,
+                page_height=page_height,
+                font_name=bold_font,
+                font_size=16.0,
+                line_height=1.2,
+                color_hex="#0F172A",
+                style=FontStyle.BOLD,
+            )
+            if delta:
+                delta_col = "#16A34A" if delta.strip().startswith("+") else block.accent_color
+                _draw_text_lines(
+                    pdf,
+                    [delta],
+                    x=cx + 10.0,
+                    top_y=rect.top + 46.0,
+                    width=card_w - 20.0,
+                    page_height=page_height,
+                    font_name=bold_font,
+                    font_size=8.5,
+                    line_height=1.2,
+                    color_hex=delta_col,
+                    style=FontStyle.BOLD,
+                )
+        return
+
+    if isinstance(block, Footnote):
+        pdf.setStrokeColor(_rl_color("#CBD5E1"))
+        pdf.setLineWidth(0.5)
+        rule_y = page_height - (rect.top - 3.0)
+        pdf.line(rect.left, rule_y, rect.left + min(140.0, rect.width * 0.35), rule_y)
+        reg_font = FontRegistry.resolve_reportlab_name("sans", FontStyle.REGULAR)
+        fn_lines, _, _ = FontRegistry.wrap_and_measure_text(
+            f"[{block.ref_id}] {block.text}",
+            family="sans",
+            style=FontStyle.REGULAR,
+            font_size=block.font_size,
+            max_width=rect.width,
+            line_height=1.35,
+        )
+        _draw_text_lines(
+            pdf,
+            fn_lines,
+            x=rect.left,
+            top_y=rect.top,
+            width=rect.width,
+            page_height=page_height,
+            font_name=reg_font,
+            font_size=block.font_size,
+            line_height=1.35,
+            color_hex="#64748B",
+        )
         return
 
     if isinstance(block, Heading):
@@ -468,11 +563,17 @@ def _draw_layout_box(pdf: rl_canvas.Canvas, box: LayoutBox, page_height: float) 
             font_name=font_name,
             font_size=block.font_size,
             line_height=block.line_height,
-            color_hex=block.color,
+            color_hex="#2563EB" if block.link_url else block.color,
             align=block.align,
             family="sans",
             style=FontStyle.REGULAR,
         )
+        if block.link_url:
+            pdf.linkURL(
+                block.link_url,
+                (rect.left, page_height - rect.bottom, rect.right, page_height - rect.top),
+                relative=0,
+            )
         return
 
     if isinstance(block, BulletList):

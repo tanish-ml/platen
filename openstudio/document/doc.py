@@ -33,8 +33,10 @@ from openstudio.document.blocks import (
     CanvasEmbed,
     Chart,
     Divider,
+    Footnote,
     Grid,
     Heading,
+    MetricStrip,
     Page,
     PageBreak,
     PageSize,
@@ -44,6 +46,7 @@ from openstudio.document.blocks import (
     TableOfContents,
 )
 from openstudio.document.docx_exporter import DocxExporter
+from openstudio.document.docx_importer import import_docx_to_document
 from openstudio.document.exporter import DocumentExporter
 from openstudio.document.layout import DocumentLayoutSolver
 
@@ -145,6 +148,7 @@ def _deserialize_block_from_project(data: dict[str, Any]) -> Block:
             line_height=float(data.get("line_height", 1.45)),
             color=str(data.get("color", "#334155")),
             align=str(data.get("align", "left")),
+            link_url=data.get("link_url"),
             id=bid,
             space_after=space_after,
         )
@@ -204,6 +208,7 @@ def _deserialize_block_from_project(data: dict[str, Any]) -> Block:
             variant=str(data.get("variant", "info")),
             font_size=float(data.get("font_size", 10.5)),
             padding=float(data.get("padding", 12.0)),
+            link_url=data.get("link_url"),
             id=bid,
             space_after=space_after,
         )
@@ -242,6 +247,25 @@ def _deserialize_block_from_project(data: dict[str, Any]) -> Block:
             font_size=float(data.get("font_size", 10.5)),
             max_level=int(data.get("max_level", 3)),
             entries=entries,
+            id=bid,
+            space_after=space_after,
+        )
+    if btype == "MetricStrip":
+        raw_metrics = data.get("metrics", [])
+        metrics = [(str(m[0]), str(m[1]), str(m[2])) for m in raw_metrics if len(m) >= 3]
+        return MetricStrip(
+            metrics=metrics,
+            accent_color=str(data.get("accent_color", "#0284C7")),
+            bg_color=str(data.get("bg_color", "#F8FAFC")),
+            height=float(data.get("height", 68.0)),
+            id=bid,
+            space_after=space_after,
+        )
+    if btype == "Footnote":
+        return Footnote(
+            ref_id=str(data.get("ref_id", "1")),
+            text=str(data.get("text", "")),
+            font_size=float(data.get("font_size", 8.5)),
             id=bid,
             space_after=space_after,
         )
@@ -512,16 +536,18 @@ class Document:
         line_height: float = 1.45,
         color: str = "#334155",
         align: str = "left",
+        link_url: str | None = None,
         space_after: float = 10.0,
         id: str | None = None,
     ) -> Paragraph:
-        """Append a wrapped ``Paragraph`` block to the active page."""
+        """Append a wrapped ``Paragraph`` block (with optional hyperlink) to the active page."""
         block = Paragraph(
             text=text,
             font_size=font_size,
             line_height=line_height,
             color=color,
             align=align,
+            link_url=link_url,
             space_after=space_after,
             id=id if id is not None else f"para_{uuid4().hex[:8]}",
         )
@@ -663,6 +689,7 @@ class Document:
         variant: str = "info",
         font_size: float = 10.5,
         padding: float = 12.0,
+        link_url: str | None = None,
         space_after: float = 14.0,
         id: str | None = None,
     ) -> Callout:
@@ -680,6 +707,8 @@ class Document:
             Body copy font size in points.
         padding : float, default=12.0
             Interior card padding in points.
+        link_url : str or None, default=None
+            Optional clickable hyperlink URI for PDF and DOCX export.
         space_after : float, default=14.0
             Trailing vertical space below the callout in points.
         id : str or None, default=None
@@ -696,8 +725,87 @@ class Document:
             variant=variant,
             font_size=font_size,
             padding=padding,
+            link_url=link_url,
             space_after=space_after,
             id=id if id is not None else f"callout_{uuid4().hex[:8]}",
+        )
+        self._append_block(block)
+        return block
+
+    def add_metric_strip(
+        self,
+        metrics: list[tuple[str, str, str]],
+        *,
+        accent_color: str = "#0284C7",
+        bg_color: str = "#F8FAFC",
+        height: float = 68.0,
+        space_after: float = 14.0,
+        id: str | None = None,
+    ) -> MetricStrip:
+        """Append a horizontal KPI ``MetricStrip`` card banner to the active page.
+
+        Parameters
+        ----------
+        metrics : list[tuple[str, str, str]]
+            Ordered KPI cards as ``(label, value, delta)`` tuples.
+        accent_color : str, default="#0284C7"
+            Accent hex color for KPI card top border and non-positive delta text.
+        bg_color : str, default="#F8FAFC"
+            Card background tint hex color.
+        height : float, default=68.0
+            Strip height in typographic points.
+        space_after : float, default=14.0
+            Trailing vertical spacing in points.
+        id : str or None, default=None
+            Optional stable block identifier.
+
+        Returns
+        -------
+        MetricStrip
+            Created KPI metric strip block.
+        """
+        block = MetricStrip(
+            metrics=[(str(m[0]), str(m[1]), str(m[2])) for m in metrics],
+            accent_color=accent_color,
+            bg_color=bg_color,
+            height=height,
+            space_after=space_after,
+            id=id if id is not None else f"metrics_{uuid4().hex[:8]}",
+        )
+        self._append_block(block)
+        return block
+
+    def add_footnote(
+        self,
+        ref_id: str,
+        text: str,
+        *,
+        font_size: float = 8.5,
+        id: str | None = None,
+    ) -> Footnote:
+        """Attach a page ``Footnote`` rendered above the running footer on the active page.
+
+        Parameters
+        ----------
+        ref_id : str
+            Footnote reference marker (for example ``"1"`` or ``"*"``).
+        text : str
+            Footnote explanatory text.
+        font_size : float, default=8.5
+            Footnote text size in points.
+        id : str or None, default=None
+            Optional stable block identifier.
+
+        Returns
+        -------
+        Footnote
+            Created footnote block.
+        """
+        block = Footnote(
+            ref_id=ref_id,
+            text=text,
+            font_size=font_size,
+            id=id if id is not None else f"footnote_{uuid4().hex[:8]}",
         )
         self._append_block(block)
         return block
@@ -865,6 +973,12 @@ class Document:
                 blk.title = _sub(blk.title)
                 blk.body = _sub(blk.body)
                 return blk
+            if isinstance(blk, MetricStrip):
+                blk.metrics = [(_sub(m[0]), _sub(m[1]), _sub(m[2])) for m in blk.metrics]
+                return blk
+            if isinstance(blk, Footnote):
+                blk.text = _sub(blk.text)
+                return blk
             if isinstance(blk, CanvasEmbed) and blk.caption is not None:
                 blk.caption = _sub(blk.caption)
                 return blk
@@ -882,6 +996,36 @@ class Document:
         for page in self._graph.state:
             page.blocks = [_hydrate_block(blk) for blk in page.blocks]
         return self
+
+    @classmethod
+    def from_docx(
+        cls,
+        path: str | Path,
+        *,
+        size: str | PageSize = "A4",
+        margins: Padding | float = 48.0,
+        session: Session | None = None,
+    ) -> Document:
+        """Ingest an existing Microsoft Word ``.docx`` file into an editable ``Document``.
+
+        Parameters
+        ----------
+        path : str or Path
+            Filesystem path to an existing ``.docx`` file.
+        size : str or PageSize, default="A4"
+            Target page size preset.
+        margins : Padding or float, default=48.0
+            Page margins in points.
+        session : Session or None, default=None
+            Optional ``Session`` coordinator.
+
+        Returns
+        -------
+        Document
+            Parsed, layout-verified ``Document`` ready for editing, ``fill_slots()``,
+            and re-export to PDF or ``.docx``.
+        """
+        return import_docx_to_document(cls, path, size=size, margins=margins, session=session)
 
     @classmethod
     def from_markdown(

@@ -128,13 +128,14 @@ class Heading(Block):
 
 @dataclass(slots=True)
 class Paragraph(Block):
-    """Represent a word-wrapped body paragraph block."""
+    """Represent a word-wrapped body paragraph block with optional hyperlink URI."""
 
     text: str = ""
     font_size: float = 11.0
     line_height: float = 1.45
     color: str = "#334155"
     align: str = "left"
+    link_url: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize paragraph block attributes into a JSON-compatible dictionary."""
@@ -146,6 +147,7 @@ class Paragraph(Block):
                 "line_height": self.line_height,
                 "color": self.color,
                 "align": self.align,
+                "link_url": self.link_url,
             }
         )
         return data
@@ -306,6 +308,7 @@ class Callout(Block):
     variant: str = "info"
     font_size: float = 10.5
     padding: float = 12.0
+    link_url: str | None = None
 
     def __post_init__(self) -> None:
         """Validate callout semantic variant."""
@@ -325,6 +328,7 @@ class Callout(Block):
                 "variant": self.variant,
                 "font_size": self.font_size,
                 "padding": self.padding,
+                "link_url": self.link_url,
             }
         )
         return data
@@ -435,6 +439,67 @@ class TableOfContents(Block):
 
 
 @dataclass(slots=True)
+class MetricStrip(Block):
+    """Represent a horizontal KPI metric card strip showing ``(label, value, delta)`` tuples.
+
+    Parameters
+    ----------
+    metrics : Sequence[tuple[str, str, str]], optional
+        Ordered KPI entries as ``(label, primary_value, delta_badge)``.
+    accent_color : str, default="#0284C7"
+        Accent hex color for KPI values and card accents.
+    bg_color : str, default="#F8FAFC"
+        Card background tint hex color.
+    height : float, default=68.0
+        Fixed KPI strip height in typographic points.
+    """
+
+    metrics: Sequence[tuple[str, str, str]] = ()
+    accent_color: str = "#0284C7"
+    bg_color: str = "#F8FAFC"
+    height: float = 68.0
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize KPI metric strip entries and colors into a JSON-compatible dict."""
+        data = Block.to_dict(self)
+        data.update(
+            {
+                "metrics": [list(m) for m in self.metrics],
+                "accent_color": self.accent_color,
+                "bg_color": self.bg_color,
+                "height": self.height,
+            }
+        )
+        return data
+
+
+@dataclass(slots=True)
+class Footnote(Block):
+    """Represent a page footnote rendered above the running footer on its referencing page.
+
+    Parameters
+    ----------
+    ref_id : str, default="1"
+        Footnote reference marker (for example ``"1"`` or ``"*"``).
+    text : str, default=""
+        Footnote explanatory text.
+    font_size : float, default=8.5
+        Footnote font size in typographic points.
+    """
+
+    ref_id: str = "1"
+    text: str = ""
+    font_size: float = 8.5
+    space_after: float = 4.0
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize footnote reference ID and text into a JSON-compatible dict."""
+        data = Block.to_dict(self)
+        data.update({"ref_id": self.ref_id, "text": self.text, "font_size": self.font_size})
+        return data
+
+
+@dataclass(slots=True)
 class Page:
     """Represent a single page container inside a multi-page ``Document``."""
 
@@ -463,8 +528,10 @@ __all__ = [
     "CanvasEmbed",
     "Chart",
     "Divider",
+    "Footnote",
     "Grid",
     "Heading",
+    "MetricStrip",
     "Page",
     "PageBreak",
     "PageSize",

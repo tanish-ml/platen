@@ -29,6 +29,7 @@ from openstudio import (
     Easing,
     FlexContainer,
     FontStyle,
+    Footnote,
     Grid,
     GroupLayer,
     Heading,
@@ -36,6 +37,7 @@ from openstudio import (
     Keyframe,
     LayerFilter,
     LinearGradient,
+    MetricStrip,
     Padding,
     Page,
     PageBreak,
@@ -300,6 +302,8 @@ def build_api_schemas() -> dict[str, dict[str, Any]]:
                 Divider,
                 PageBreak,
                 TableOfContents,
+                MetricStrip,
+                Footnote,
             )
         ],
     }

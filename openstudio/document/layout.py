@@ -15,8 +15,10 @@ from openstudio.document.blocks import (
     CanvasEmbed,
     Chart,
     Divider,
+    Footnote,
     Grid,
     Heading,
+    MetricStrip,
     Page,
     PageBreak,
     PageSize,
@@ -232,6 +234,20 @@ def _measure_block_height(block: Block, avail_width: float, page_index: int) -> 
 
     if isinstance(block, Chart):
         return float(block.height)
+
+    if isinstance(block, MetricStrip):
+        return float(block.height) if block.metrics else 0.0
+
+    if isinstance(block, Footnote):
+        _, _, fh = FontRegistry.wrap_and_measure_text(
+            f"[{block.ref_id}] {block.text}",
+            family="sans",
+            style=FontStyle.REGULAR,
+            font_size=block.font_size,
+            max_width=avail_width,
+            line_height=1.35,
+        )
+        return fh
 
     if isinstance(block, Callout):
         inner_w = max(24.0, avail_width - 2.0 * block.padding - 6.0)
@@ -471,7 +487,20 @@ class DocumentLayoutSolver:
                 phys_idx = len(solved_pages) - 1
                 cursor_y = top
 
-            blocks = logical_page.blocks
+            blocks = [b for b in logical_page.blocks if not isinstance(b, Footnote)]
+            page_footnotes = [b for b in logical_page.blocks if isinstance(b, Footnote)]
+            footnote_reserve = 0.0
+            if page_footnotes:
+                footnote_reserve = 10.0 + sum(
+                    _measure_block_height(fn, content.width, phys_idx) + max(0.0, fn.space_after)
+                    for fn in page_footnotes
+                )
+                content = Rect(
+                    content.x,
+                    content.y,
+                    content.width,
+                    max(40.0, content.height - footnote_reserve),
+                )
             for b_idx, block in enumerate(blocks):
                 if isinstance(block, PageBreak):
                     _start_new_page()
@@ -648,6 +677,16 @@ class DocumentLayoutSolver:
                 current_boxes.append(box)
                 trailing = 0.0 if isinstance(block, Spacer) else max(0.0, block.space_after)
                 cursor_y += block_h + trailing
+
+            if page_footnotes:
+                fn_y = content.bottom + 8.0
+                for fn in page_footnotes:
+                    fn_h = _measure_block_height(fn, content.width, phys_idx)
+                    fn_box = _build_layout_box(
+                        fn, content.left, fn_y, content.width, fn_h, phys_idx
+                    )
+                    current_boxes.append(fn_box)
+                    fn_y += fn_h + max(0.0, fn.space_after)
 
         return solved_pages, backgrounds
 
