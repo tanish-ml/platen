@@ -18,12 +18,14 @@ import numpy as np
 from numpy.typing import NDArray
 from PIL import Image
 
+from openstudio.canvas.adjustments import AdjustmentSpec
 from openstudio.canvas.effects import (
     BlendMode,
     ColorAdjustment,
     DropShadow,
     FillSpec,
     LayerFilter,
+    LayerStyle,
     LinearGradient,
     RadialGradient,
     deserialize_fill,
@@ -32,6 +34,7 @@ from openstudio.canvas.effects import (
     serialize_fill,
 )
 from openstudio.canvas.layers import (
+    AdjustmentLayer,
     ArrowHead,
     GroupLayer,
     ImageLayer,
@@ -52,6 +55,7 @@ from openstudio.canvas.math_art import (
     lsystem_to_polylines,
 )
 from openstudio.canvas.renderer import CanvasRenderer, _load_source_image, layout_rich_text
+from openstudio.canvas.smart_design import compute_collage_rects
 from openstudio.canvas.vector import VectorPath
 from openstudio.core.errors import (
     ContrastError,
@@ -531,6 +535,8 @@ class Canvas:
         rotation: float = 0.0,
         scale: float = 1.0,
         clip_shape: str | None = None,
+        layer_style: LayerStyle | None = None,
+        clip_to: str | None = None,
         z_index: int | None = None,
         id: str | None = None,
     ) -> ShapeLayer:
@@ -615,6 +621,8 @@ class Canvas:
             corner_radius=float(corner_radius),
             points=pts_tuple,
             clip_shape=clip_shape,
+            layer_style=layer_style,
+            clip_to=clip_to,
         )
         self._register_layer(layer)
         return layer
@@ -632,10 +640,13 @@ class Canvas:
         max_width: float | None = None,
         line_height: float = 1.25,
         text_align: str = "left",
+        auto_contrast_pill: bool = False,
         opacity: float = 1.0,
         blend_mode: BlendMode | str = BlendMode.NORMAL,
         shadow: DropShadow | None = None,
         layer_filter: LayerFilter | None = None,
+        layer_style: LayerStyle | None = None,
+        clip_to: str | None = None,
         rotation: float = 0.0,
         scale: float = 1.0,
         z_index: int | None = None,
@@ -719,6 +730,9 @@ class Canvas:
             max_width=max_width,
             line_height=float(line_height),
             text_align=text_align,
+            auto_contrast_pill=bool(auto_contrast_pill),
+            layer_style=layer_style,
+            clip_to=clip_to,
         )
         self._register_layer(layer)
         return layer
@@ -741,6 +755,8 @@ class Canvas:
         shadow: DropShadow | None = None,
         adjustment: ColorAdjustment | None = None,
         layer_filter: LayerFilter | None = None,
+        layer_style: LayerStyle | None = None,
+        clip_to: str | None = None,
         rotation: float = 0.0,
         scale: float = 1.0,
         z_index: int | None = None,
@@ -824,6 +840,8 @@ class Canvas:
             clip_shape=clip_shape,
             crop_rect=crop_rect,
             focal_point=focal_point,
+            layer_style=layer_style,
+            clip_to=clip_to,
         )
         self._register_layer(layer)
         return layer
@@ -1407,6 +1425,131 @@ class Canvas:
             )
         return created
 
+    def add_adjustment_layer(
+        self,
+        adjustment_spec: AdjustmentSpec,
+        *,
+        clip_to_layer_id: str | None = None,
+        opacity: float = 1.0,
+        z_index: int | None = None,
+        id: str | None = None,
+    ) -> AdjustmentLayer:
+        """Add a non-destructive Photoshop-style ``AdjustmentLayer`` to the canvas stack.
+
+        Parameters
+        ----------
+        adjustment_spec : AdjustmentSpec
+            Adjustment operation (``CurvesAdjustment``, ``LevelsAdjustment``,
+            ``HSLAdjustment``, or ``GradientMapAdjustment``).
+        clip_to_layer_id : str or None, default=None
+            When ``None``, adjusts all layers below it in z-order. When set to a
+            sibling layer ID, applies exclusively to that target layer.
+        opacity : float, default=1.0
+            Adjustment blend strength in ``[0.0, 1.0]``.
+        z_index : int or None, default=None
+            Explicit stacking order; defaults to top of stack.
+        id : str or None, default=None
+            Optional deterministic layer ID.
+
+        Returns
+        -------
+        AdjustmentLayer
+            Registered ``AdjustmentLayer``.
+
+        Examples
+        --------
+        >>> adj = canvas.add_adjustment_layer(
+        ...     GradientMapAdjustment("#0F172A", "#38BDF8"), opacity=0.75
+        ... )
+        """
+        if clip_to_layer_id is not None:
+            self.get_layer(clip_to_layer_id)
+        layer = AdjustmentLayer(
+            id=id if id is not None else f"adjust_{uuid4().hex[:8]}",
+            x=0.0,
+            y=0.0,
+            width=float(self._width),
+            height=float(self._height),
+            opacity=float(opacity),
+            z_index=self._next_z_index() if z_index is None else int(z_index),
+            adjustment_spec=adjustment_spec,
+            clip_to_layer_id=clip_to_layer_id,
+        )
+        self._register_layer(layer)
+        return layer
+
+    def add_collage_grid(
+        self,
+        images: Sequence[Image.Image | NDArray[np.uint8] | Path | str],
+        *,
+        layout: str = "hero_left",
+        bounds: Rect | None = None,
+        gap: float = 12.0,
+        corner_radius: float = 12.0,
+        focal_point: tuple[float, float] = (0.5, 0.5),
+        shadow: DropShadow | None = None,
+        id: str | None = None,
+    ) -> list[ImageLayer]:
+        """Arrange multiple images into a Canva-style multi-photo collage grid.
+
+        Parameters
+        ----------
+        images : Sequence[Image.Image | NDArray[np.uint8] | Path | str]
+            Ordered image sources to populate the collage slots.
+        layout : str, default="hero_left"
+            Collage preset (``"hero_left"``, ``"triptych"``, ``"bento_4"``, or ``"magazine"``).
+        bounds : Rect or None, default=None
+            Outer bounding rectangle; defaults to a 48px-inset canvas frame.
+        gap : float, default=12.0
+            Gutter spacing in pixels between photo slots.
+        corner_radius : float, default=12.0
+            Rounded corner clipping radius applied to each photo frame.
+        focal_point : tuple[float, float], default=(0.5, 0.5)
+            Normalized ``"cover"`` crop focal point applied to all slots.
+        shadow : DropShadow or None, default=None
+            Optional drop shadow on each collage frame.
+        id : str or None, default=None
+            Base ID prefix for generated ``ImageLayer`` frames.
+
+        Returns
+        -------
+        list[ImageLayer]
+            Ordered list of registered ``ImageLayer`` frames.
+
+        Examples
+        --------
+        >>> frames = canvas.add_collage_grid([img1, img2, img3], layout="hero_left")
+        """
+        target = (
+            bounds
+            if bounds is not None
+            else Rect(
+                x=48.0,
+                y=48.0,
+                width=max(1.0, float(self._width) - 96.0),
+                height=max(1.0, float(self._height) - 96.0),
+            )
+        )
+        rects = compute_collage_rects(len(images), layout, target, gap=gap)
+        base_id = id if id is not None else f"collage_{uuid4().hex[:8]}"
+        created: list[ImageLayer] = []
+        for idx, (src, slot) in enumerate(zip(images, rects, strict=True)):
+            created.append(
+                self.add_image(
+                    src,
+                    x=slot.x,
+                    y=slot.y,
+                    width=slot.width,
+                    height=slot.height,
+                    fit="cover",
+                    corner_radius=corner_radius,
+                    focal_point=focal_point,
+                    shadow=shadow,
+                    id=f"{base_id}_{idx}",
+                )
+            )
+        return created
+
     def get_layer(self, layer_id: str) -> Layer:
         """Retrieve a layer from the scene graph by its ``layer_id``.
 
@@ -1921,7 +2064,7 @@ class Canvas:
         """Verify that every visible layer fits inside the canvas inset by ``padding``."""
         safe_bounds = self.bounds.inset(padding)
         for layer in self.layers:
-            if not layer.visible:
+            if not layer.visible or isinstance(layer, AdjustmentLayer):
                 continue
             if not safe_bounds.contains(layer.bounds):
                 deltas = layer.bounds.overflow_deltas(safe_bounds)
@@ -2026,7 +2169,7 @@ class Canvas:
             Raised (``OS-E005``) with missing characters, layer ID, and remediation guidance.
         """
         for layer in self.layers:
-            if not layer.visible:
+            if not layer.visible or isinstance(layer, AdjustmentLayer):
                 continue
             if isinstance(layer, TextLayer):
                 missing = FontRegistry.check_glyph_coverage(

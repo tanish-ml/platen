@@ -13,6 +13,7 @@ import numpy as np
 from numpy.typing import NDArray
 from PIL import Image, ImageDraw
 
+from openstudio.canvas.adjustments import apply_adjustment_spec
 from openstudio.canvas.effects import (
     BlendMode,
     ConicGradient,
@@ -21,13 +22,17 @@ from openstudio.canvas.effects import (
     PatternFill,
     RadialGradient,
     apply_color_adjustment,
+    apply_inner_shadow,
     apply_layer_filter,
     apply_opacity,
     build_drop_shadow,
+    build_outer_glow,
+    build_stroke_outline,
     parse_hex_color,
     render_fill_image,
 )
 from openstudio.canvas.layers import (
+    AdjustmentLayer,
     ArrowHead,
     GroupLayer,
     ImageLayer,
@@ -726,6 +731,7 @@ class CanvasRenderer:
         # Compute inherited visibility & opacity from any parent GroupLayer.
         hidden_ids: set[str] = set()
         opacity_mult: dict[str, float] = {}
+        clipped_adjustments: dict[str, list[AdjustmentLayer]] = {}
         for layer in layers:
             if isinstance(layer, GroupLayer):
                 for cid in layer.children:
@@ -746,10 +752,74 @@ class CanvasRenderer:
         )
 
         for layer in ordered:
+            if isinstance(layer, AdjustmentLayer) and layer.clip_to_layer_id is not None:
+                clipped_adjustments.setdefault(layer.clip_to_layer_id, []).append(layer)
+
+        layer_alpha_masks: dict[str, tuple[Image.Image, int, int]] = {}
+
+        def _rasterize_base_layer(target_layer: Layer) -> tuple[Image.Image, int, int] | None:
+            if isinstance(target_layer, ShapeLayer):
+                return _rasterize_shape(target_layer)
+            if isinstance(target_layer, TextLayer):
+                return _rasterize_text(target_layer)
+            if isinstance(target_layer, RichTextLayer):
+                return _rasterize_rich_text(target_layer)
+            if isinstance(target_layer, PathLayer):
+                return _rasterize_path(target_layer)
+            if isinstance(target_layer, TextOnPathLayer):
+                return _rasterize_text_on_path(target_layer)
+            if isinstance(target_layer, ImageLayer):
+                return _rasterize_image(target_layer)
+            return None
+
+        def _apply_clipping_mask(patch: Image.Image, ox: int, oy: int, mask_id: str) -> Image.Image:
+            mask_entry = layer_alpha_masks.get(mask_id)
+            if mask_entry is None:
+                target_l = next((item for item in layers if item.id == mask_id), None)
+                if target_l is None:
+                    return patch
+                base = _rasterize_base_layer(target_l)
+                if base is None:
+                    return patch
+                m_patch, m_ox, m_oy = _apply_transform(
+                    base[0], base[1], base[2], scale=target_l.scale, rotation=target_l.rotation
+                )
+                mask_entry = (m_patch.getchannel("A"), m_ox, m_oy)
+                layer_alpha_masks[mask_id] = mask_entry
+            mask_alpha, m_ox, m_oy = mask_entry
+            pw, ph = patch.size
+            aligned = Image.new("L", (pw, ph), 0)
+            aligned.paste(mask_alpha, (m_ox - ox, m_oy - oy))
+            out = patch.convert("RGBA")
+            p_arr = np.array(out.getchannel("A"), dtype=np.float32)
+            m_arr = np.array(aligned, dtype=np.float32) / 255.0
+            out.putalpha(
+                Image.fromarray(np.clip(np.round(p_arr * m_arr), 0, 255).astype(np.uint8), mode="L")
+            )
+            return out
+
+        for layer in ordered:
             eff_opacity = layer.opacity * opacity_mult.get(layer.id, 1.0)
+            if isinstance(layer, AdjustmentLayer):
+                if layer.clip_to_layer_id is None:
+                    arr = np.array(canvas_img, dtype=np.uint8)
+                    adjusted = apply_adjustment_spec(
+                        arr, layer.adjustment_spec, opacity=eff_opacity
+                    )
+                    canvas_img = Image.fromarray(adjusted, mode="RGBA")
+                continue
+
+            clipped_for_layer = clipped_adjustments.get(layer.id, [])
+            use_cache = (
+                cache is not None
+                and not clipped_for_layer
+                and layer.clip_to is None
+                and layer.layer_style is None
+                and not (isinstance(layer, TextLayer) and layer.auto_contrast_pill)
+            )
             cache_key: str | None = None
             cached_entry: tuple[Image.Image, int, int, Image.Image | None, int] | None = None
-            if cache is not None:
+            if use_cache and cache is not None:
                 key_payload: dict[str, object] = {
                     "layer": layer.to_dict(),
                     "eff_opacity": round(eff_opacity, 5),
@@ -759,28 +829,35 @@ class CanvasRenderer:
                 cache_key = compute_content_key(key_payload)
                 cached_entry = cache.get(cache_key)
 
+            glow_patch: Image.Image | None = None
+            glow_pad = 0
+            outline_patch: Image.Image | None = None
+            outline_pad = 0
+            active_shadow = layer.shadow or (
+                layer.layer_style.drop_shadow if layer.layer_style is not None else None
+            )
+
             if cached_entry is not None:
                 patch, ox, oy, shadow_patch, pad = cached_entry
             else:
-                if isinstance(layer, ShapeLayer):
-                    patch, ox, oy = _rasterize_shape(layer)
-                elif isinstance(layer, TextLayer):
-                    patch, ox, oy = _rasterize_text(layer)
-                elif isinstance(layer, RichTextLayer):
-                    patch, ox, oy = _rasterize_rich_text(layer)
-                elif isinstance(layer, PathLayer):
-                    patch, ox, oy = _rasterize_path(layer)
-                elif isinstance(layer, TextOnPathLayer):
-                    patch, ox, oy = _rasterize_text_on_path(layer)
-                elif isinstance(layer, ImageLayer):
-                    patch, ox, oy = _rasterize_image(layer)
-                else:
+                base_res = _rasterize_base_layer(layer)
+                if base_res is None:
                     continue
+                patch, ox, oy = base_res
 
                 if layer.adjustment is not None and not layer.adjustment.is_identity:
                     patch = apply_color_adjustment(patch, layer.adjustment)
                 if layer.layer_filter is not None and not layer.layer_filter.is_identity:
                     patch = apply_layer_filter(patch, layer.layer_filter)
+                for adj_layer in clipped_for_layer:
+                    adj_op = adj_layer.opacity * opacity_mult.get(adj_layer.id, 1.0)
+                    arr = np.array(patch, dtype=np.uint8)
+                    patch = Image.fromarray(
+                        apply_adjustment_spec(arr, adj_layer.adjustment_spec, opacity=adj_op),
+                        mode="RGBA",
+                    )
+                if layer.layer_style is not None and layer.layer_style.inner_shadow is not None:
+                    patch = apply_inner_shadow(patch, layer.layer_style.inner_shadow)
                 if eff_opacity < 1.0:
                     patch = apply_opacity(patch, eff_opacity)
 
@@ -788,19 +865,57 @@ class CanvasRenderer:
                     patch, ox, oy, scale=layer.scale, rotation=layer.rotation
                 )
 
+                if layer.clip_to is not None:
+                    patch = _apply_clipping_mask(patch, ox, oy, layer.clip_to)
+
                 shadow_patch = None
                 pad = 0
-                if layer.shadow is not None:
-                    shadow_patch, pad = build_drop_shadow(patch, layer.shadow)
+                if active_shadow is not None:
+                    shadow_patch, pad = build_drop_shadow(patch, active_shadow)
+                if layer.layer_style is not None and layer.layer_style.outer_glow is not None:
+                    glow_patch, glow_pad = build_outer_glow(patch, layer.layer_style.outer_glow)
+                if layer.layer_style is not None and layer.layer_style.stroke_outline is not None:
+                    outline_patch, outline_pad = build_stroke_outline(
+                        patch, layer.layer_style.stroke_outline
+                    )
 
-                if cache is not None and cache_key is not None:
+                if use_cache and cache is not None and cache_key is not None:
                     cache.put(cache_key, (patch, ox, oy, shadow_patch, pad))
 
-            if shadow_patch is not None and layer.shadow is not None:
-                shadow_ox = ox - pad + round(layer.shadow.offset_x)
-                shadow_oy = oy - pad + round(layer.shadow.offset_y)
+            layer_alpha_masks[layer.id] = (patch.getchannel("A"), ox, oy)
+
+            if isinstance(layer, TextLayer) and layer.auto_contrast_pill:
+                backdrop_arr = np.array(canvas_img, dtype=np.uint8)
+                ratio = cls.measure_contrast_ratio(layer, backdrop_arr)
+                if ratio < 4.5:
+                    fg_r, fg_g, fg_b, _ = parse_hex_color(layer.color)
+                    fg_lum = _srgb_relative_luminance((float(fg_r), float(fg_g), float(fg_b)))
+                    pill_rgba = (15, 23, 42, 224) if fg_lum >= 0.35 else (255, 255, 255, 232)
+                    pad_x = max(10, round(layer.font_size * 0.4))
+                    pad_y = max(6, round(layer.font_size * 0.25))
+                    pw = patch.width + 2 * pad_x
+                    ph = patch.height + 2 * pad_y
+                    pill_img = Image.new("RGBA", (pw, ph), (0, 0, 0, 0))
+                    pdraw = ImageDraw.Draw(pill_img)
+                    rad = min(14.0, ph / 2.0)
+                    pdraw.rounded_rectangle([(0, 0), (pw - 1, ph - 1)], radius=rad, fill=pill_rgba)
+                    _composite_patch_onto_image(
+                        canvas_img, pill_img, ox - pad_x, oy - pad_y, BlendMode.NORMAL
+                    )
+
+            if shadow_patch is not None and active_shadow is not None:
+                shadow_ox = ox - pad + round(active_shadow.offset_x)
+                shadow_oy = oy - pad + round(active_shadow.offset_y)
                 _composite_patch_onto_image(
                     canvas_img, shadow_patch, shadow_ox, shadow_oy, BlendMode.NORMAL
+                )
+            if glow_patch is not None:
+                _composite_patch_onto_image(
+                    canvas_img, glow_patch, ox - glow_pad, oy - glow_pad, BlendMode.NORMAL
+                )
+            if outline_patch is not None:
+                _composite_patch_onto_image(
+                    canvas_img, outline_patch, ox - outline_pad, oy - outline_pad, BlendMode.NORMAL
                 )
 
             _composite_patch_onto_image(canvas_img, patch, ox, oy, layer.blend_mode)

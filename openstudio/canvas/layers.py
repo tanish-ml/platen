@@ -11,12 +11,14 @@ import numpy as np
 from numpy.typing import NDArray
 from PIL import Image
 
+from openstudio.canvas.adjustments import AdjustmentSpec, CurvesAdjustment
 from openstudio.canvas.effects import (
     BlendMode,
     ColorAdjustment,
     DropShadow,
     FillSpec,
     LayerFilter,
+    LayerStyle,
     serialize_fill,
 )
 from openstudio.canvas.vector import VectorPath
@@ -75,6 +77,8 @@ class Layer:
     z_index: int = 0
     visible: bool = True
     locked: bool = False
+    layer_style: LayerStyle | None = None
+    clip_to: str | None = None
 
     def __post_init__(self) -> None:
         """Validate layer geometry, scale, and opacity constraints."""
@@ -130,6 +134,8 @@ class Layer:
             "z_index": self.z_index,
             "visible": self.visible,
             "locked": self.locked,
+            "layer_style": asdict(self.layer_style) if self.layer_style is not None else None,
+            "clip_to": self.clip_to,
         }
 
 
@@ -219,6 +225,7 @@ class TextLayer(Layer):
     max_width: float | None = None
     line_height: float = 1.25
     text_align: str = "left"
+    auto_contrast_pill: bool = False
 
     def __post_init__(self) -> None:
         """Validate text layer base constraints and alignment option."""
@@ -247,6 +254,7 @@ class TextLayer(Layer):
                 "max_width": self.max_width,
                 "line_height": self.line_height,
                 "text_align": self.text_align,
+                "auto_contrast_pill": self.auto_contrast_pill,
             }
         )
         return data
@@ -585,7 +593,40 @@ class TextOnPathLayer(Layer):
         return data
 
 
+@dataclass(slots=True)
+class AdjustmentLayer(Layer):
+    """Represent a non-destructive Photoshop-style adjustment layer.
+
+    When ``clip_to_layer_id`` is ``None``, the adjustment modifies all composited
+    layers beneath it in the z-order stack. When ``clip_to_layer_id`` references
+    a sibling layer ID, the adjustment applies exclusively to that target layer.
+
+    Parameters
+    ----------
+    adjustment_spec : AdjustmentSpec
+        Adjustment definition (``CurvesAdjustment``, ``LevelsAdjustment``,
+        ``HSLAdjustment``, or ``GradientMapAdjustment``).
+    clip_to_layer_id : str or None, default=None
+        Optional sibling layer ID to restrict the adjustment exclusively to that layer.
+    """
+
+    adjustment_spec: AdjustmentSpec = field(default_factory=CurvesAdjustment)
+    clip_to_layer_id: str | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize adjustment layer metadata into a JSON-compatible dictionary."""
+        data = Layer.to_dict(self)
+        data.update(
+            {
+                "adjustment_spec": self.adjustment_spec.to_dict(),
+                "clip_to_layer_id": self.clip_to_layer_id,
+            }
+        )
+        return data
+
+
 __all__ = [
+    "AdjustmentLayer",
     "ArrowHead",
     "GroupLayer",
     "ImageLayer",

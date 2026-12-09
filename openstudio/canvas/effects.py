@@ -13,15 +13,25 @@ from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
 
 
 class BlendMode(StrEnum):
-    """Enumerate supported 2D porter-duff and separable RGB blend modes."""
+    """Enumerate all 16 supported Photoshop-compatible 2D compositing blend modes."""
 
     NORMAL = "normal"
+    DARKEN = "darken"
     MULTIPLY = "multiply"
+    COLOR_BURN = "color_burn"
+    LIGHTEN = "lighten"
     SCREEN = "screen"
+    COLOR_DODGE = "color_dodge"
     OVERLAY = "overlay"
     SOFT_LIGHT = "soft_light"
     HARD_LIGHT = "hard_light"
+    VIVID_LIGHT = "vivid_light"
     DIFFERENCE = "difference"
+    EXCLUSION = "exclusion"
+    HUE = "hue"
+    SATURATION = "saturation"
+    COLOR = "color"
+    LUMINOSITY = "luminosity"
 
 
 @dataclass(frozen=True, slots=True)
@@ -257,6 +267,115 @@ class DropShadow:
             raise ValueError(f"blur_radius must be >= 0.0, got {self.blur_radius}.")
         if not 0.0 <= self.opacity <= 1.0:
             raise ValueError(f"opacity must be in [0.0, 1.0], got {self.opacity}.")
+
+
+@dataclass(frozen=True, slots=True)
+class OuterGlow:
+    """Specify a luminous outer glow halo rendered behind a layer.
+
+    Parameters
+    ----------
+    radius : float, default=12.0
+        Glow blur radius in pixels.
+    color : str, default="#38BDF8"
+        Hex color of the glow.
+    opacity : float, default=0.7
+        Glow alpha multiplier in ``[0.0, 1.0]``.
+    """
+
+    radius: float = 12.0
+    color: str = "#38BDF8"
+    opacity: float = 0.7
+
+    def __post_init__(self) -> None:
+        """Validate glow radius, color, and opacity."""
+        if self.radius < 0.0:
+            raise ValueError(f"OuterGlow radius must be >= 0.0, got {self.radius}.")
+        if not 0.0 <= self.opacity <= 1.0:
+            raise ValueError(f"OuterGlow opacity must be in [0.0, 1.0], got {self.opacity}.")
+        parse_hex_color(self.color)
+
+
+@dataclass(frozen=True, slots=True)
+class InnerShadow:
+    """Specify an inset shadow cast inside a layer's alpha silhouette.
+
+    Parameters
+    ----------
+    offset_x : float, default=0.0
+        Horizontal shadow shift inside the silhouette.
+    offset_y : float, default=4.0
+        Vertical shadow shift inside the silhouette.
+    blur_radius : float, default=8.0
+        Gaussian blur radius in pixels.
+    color : str, default="#000000"
+        Shadow hex color.
+    opacity : float, default=0.4
+        Shadow alpha multiplier in ``[0.0, 1.0]``.
+    """
+
+    offset_x: float = 0.0
+    offset_y: float = 4.0
+    blur_radius: float = 8.0
+    color: str = "#000000"
+    opacity: float = 0.4
+
+    def __post_init__(self) -> None:
+        """Validate inner shadow parameters."""
+        if self.blur_radius < 0.0:
+            raise ValueError(f"InnerShadow blur_radius must be >= 0.0, got {self.blur_radius}.")
+        if not 0.0 <= self.opacity <= 1.0:
+            raise ValueError(f"InnerShadow opacity must be in [0.0, 1.0], got {self.opacity}.")
+        parse_hex_color(self.color)
+
+
+@dataclass(frozen=True, slots=True)
+class StrokeOutline:
+    """Specify a crisp sticker / typography outer contour around a layer silhouette.
+
+    Parameters
+    ----------
+    width : float, default=4.0
+        Outline expansion width in pixels.
+    color : str, default="#FFFFFF"
+        Outline hex color.
+    opacity : float, default=1.0
+        Outline alpha multiplier in ``[0.0, 1.0]``.
+    """
+
+    width: float = 4.0
+    color: str = "#FFFFFF"
+    opacity: float = 1.0
+
+    def __post_init__(self) -> None:
+        """Validate stroke outline parameters."""
+        if self.width <= 0.0:
+            raise ValueError(f"StrokeOutline width must be > 0.0, got {self.width}.")
+        if not 0.0 <= self.opacity <= 1.0:
+            raise ValueError(f"StrokeOutline opacity must be in [0.0, 1.0], got {self.opacity}.")
+        parse_hex_color(self.color)
+
+
+@dataclass(frozen=True, slots=True)
+class LayerStyle:
+    """Bundle Photoshop-style non-destructive layer effects onto any ``Layer``.
+
+    Parameters
+    ----------
+    drop_shadow : DropShadow or None, default=None
+        Optional drop shadow cast behind the layer.
+    inner_shadow : InnerShadow or None, default=None
+        Optional inset shadow clipped inside the layer's alpha silhouette.
+    outer_glow : OuterGlow or None, default=None
+        Optional neon / luminous halo behind the layer.
+    stroke_outline : StrokeOutline or None, default=None
+        Optional sticker / typography outer outline around the layer silhouette.
+    """
+
+    drop_shadow: DropShadow | None = None
+    inner_shadow: InnerShadow | None = None
+    outer_glow: OuterGlow | None = None
+    stroke_outline: StrokeOutline | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -613,6 +732,70 @@ def build_drop_shadow(layer_image: Image.Image, shadow: DropShadow) -> tuple[Ima
     return shadow_img, pad
 
 
+def build_outer_glow(layer_image: Image.Image, glow: OuterGlow) -> tuple[Image.Image, int]:
+    """Generate a luminous blurred RGBA outer glow halo from ``layer_image``'s alpha mask."""
+    return build_drop_shadow(
+        layer_image,
+        DropShadow(
+            offset_x=0.0,
+            offset_y=0.0,
+            blur_radius=glow.radius,
+            color=glow.color,
+            opacity=glow.opacity,
+        ),
+    )
+
+
+def apply_inner_shadow(layer_image: Image.Image, shadow: InnerShadow) -> Image.Image:
+    """Composite an inset shadow clipped inside ``layer_image``'s alpha channel."""
+    rgba = layer_image.convert("RGBA")
+    w, h = rgba.size
+    alpha = rgba.getchannel("A")
+    inv_alpha = alpha.point(lambda p: 255 - p)
+    shifted = Image.new("L", (w, h), 255)
+    shifted.paste(inv_alpha, (round(shadow.offset_x), round(shadow.offset_y)))
+    if shadow.blur_radius > 0.0:
+        shifted = shifted.filter(ImageFilter.GaussianBlur(radius=shadow.blur_radius))
+
+    alpha_arr = np.array(alpha, dtype=np.float32) / 255.0
+    sh_arr = np.array(shifted, dtype=np.float32) / 255.0
+    r, g, b, a = parse_hex_color(shadow.color)
+    eff = (a / 255.0) * shadow.opacity
+    mask = np.clip(alpha_arr * sh_arr * eff, 0.0, 1.0)
+
+    out = np.array(rgba, dtype=np.float32)
+    out[:, :, 0] = out[:, :, 0] * (1.0 - mask) + r * mask
+    out[:, :, 1] = out[:, :, 1] * (1.0 - mask) + g * mask
+    out[:, :, 2] = out[:, :, 2] * (1.0 - mask) + b * mask
+    return Image.fromarray(np.clip(np.round(out), 0, 255).astype(np.uint8), mode="RGBA")
+
+
+def build_stroke_outline(
+    layer_image: Image.Image, outline: StrokeOutline
+) -> tuple[Image.Image, int]:
+    """Generate a crisp expanded outer stroke contour behind ``layer_image``."""
+    radius = max(1, int(math.ceil(outline.width)))
+    pad = radius + 2
+    w, h = layer_image.size
+    out_w = w + 2 * pad
+    out_h = h + 2 * pad
+    alpha = layer_image.convert("RGBA").getchannel("A")
+    padded = Image.new("L", (out_w, out_h), 0)
+    padded.paste(alpha, (pad, pad))
+    # Dilate alpha via Pillow MaxFilter (odd kernel size).
+    ksize = max(3, radius * 2 + 1)
+    if ksize % 2 == 0:
+        ksize += 1
+    dilated = padded.filter(ImageFilter.MaxFilter(size=ksize))
+    r, g, b, a = parse_hex_color(outline.color)
+    eff = (a / 255.0) * outline.opacity
+    if eff < 1.0:
+        dilated = dilated.point(lambda p: round(p * eff))
+    stroke_img = Image.new("RGBA", (out_w, out_h), (r, g, b, 0))
+    stroke_img.putalpha(dilated)
+    return stroke_img, pad
+
+
 def _srgb_luminance(rgb: NDArray[np.float32]) -> float:
     """Compute WCAG relative luminance for an RGB triplet in ``[0, 255]``."""
     lin = []
@@ -696,14 +879,21 @@ __all__ = [
     "ConicGradient",
     "DropShadow",
     "FillSpec",
+    "InnerShadow",
     "LayerFilter",
+    "LayerStyle",
     "LinearGradient",
+    "OuterGlow",
     "PatternFill",
     "RadialGradient",
+    "StrokeOutline",
     "apply_color_adjustment",
+    "apply_inner_shadow",
     "apply_layer_filter",
     "apply_opacity",
     "build_drop_shadow",
+    "build_outer_glow",
+    "build_stroke_outline",
     "deserialize_fill",
     "extract_palette_from_image",
     "parse_hex_color",

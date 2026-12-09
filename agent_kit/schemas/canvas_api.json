@@ -120,6 +120,148 @@
     ],
     "methods": [
       {
+        "name": "add_adjustment_layer",
+        "summary": "Add a non-destructive Photoshop-style ``AdjustmentLayer`` to the canvas stack.",
+        "parameters": [
+          {
+            "name": "adjustment_spec",
+            "annotation": "AdjustmentSpec",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "Adjustment operation (``CurvesAdjustment``, ``LevelsAdjustment``, ``HSLAdjustment``, or ``GradientMapAdjustment``)."
+          },
+          {
+            "name": "clip_to_layer_id",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "When ``None``, adjusts all layers below it in z-order. When set to a sibling layer ID, applies exclusively to that target layer."
+          },
+          {
+            "name": "opacity",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 1.0,
+            "description": "Adjustment blend strength in ``[0.0, 1.0]``."
+          },
+          {
+            "name": "z_index",
+            "annotation": "int | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Explicit stacking order; defaults to top of stack."
+          },
+          {
+            "name": "id",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Optional deterministic layer ID."
+          }
+        ],
+        "return_type": "AdjustmentLayer",
+        "returns": [
+          {
+            "name": "AdjustmentLayer",
+            "type": "",
+            "description": "Registered ``AdjustmentLayer``."
+          }
+        ],
+        "raises": [],
+        "examples": [
+          ">>> adj = canvas.add_adjustment_layer(",
+          "...     GradientMapAdjustment(\"#0F172A\", \"#38BDF8\"), opacity=0.75",
+          "... )"
+        ]
+      },
+      {
+        "name": "add_collage_grid",
+        "summary": "Arrange multiple images into a Canva-style multi-photo collage grid.",
+        "parameters": [
+          {
+            "name": "images",
+            "annotation": "Sequence[Image.Image | NDArray[np.uint8] | Path | str]",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "Ordered image sources to populate the collage slots."
+          },
+          {
+            "name": "layout",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "hero_left",
+            "description": "Collage preset (``\"hero_left\"``, ``\"triptych\"``, ``\"bento_4\"``, or ``\"magazine\"``)."
+          },
+          {
+            "name": "bounds",
+            "annotation": "Rect | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Outer bounding rectangle; defaults to a 48px-inset canvas frame."
+          },
+          {
+            "name": "gap",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 12.0,
+            "description": "Gutter spacing in pixels between photo slots."
+          },
+          {
+            "name": "corner_radius",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 12.0,
+            "description": "Rounded corner clipping radius applied to each photo frame."
+          },
+          {
+            "name": "focal_point",
+            "annotation": "tuple[float, float]",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "(0.5, 0.5)",
+            "description": "Normalized ``\"cover\"`` crop focal point applied to all slots."
+          },
+          {
+            "name": "shadow",
+            "annotation": "DropShadow | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Optional drop shadow on each collage frame."
+          },
+          {
+            "name": "id",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Base ID prefix for generated ``ImageLayer`` frames."
+          }
+        ],
+        "return_type": "list[ImageLayer]",
+        "returns": [
+          {
+            "name": "list[ImageLayer]",
+            "type": "",
+            "description": "Ordered list of registered ``ImageLayer`` frames."
+          }
+        ],
+        "raises": [],
+        "examples": [
+          ">>> frames = canvas.add_collage_grid([img1, img2, img3], layout=\"hero_left\")"
+        ]
+      },
+      {
         "name": "add_flex_container",
         "summary": "Create an auto-layout ``FlexContainer`` that manages child layer coordinates.",
         "parameters": [
@@ -354,6 +496,22 @@
             "required": false,
             "default": null,
             "description": "Optional raster blur/sharpen/vignette filter."
+          },
+          {
+            "name": "layer_style",
+            "annotation": "LayerStyle | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "clip_to",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": ""
           },
           {
             "name": "rotation",
@@ -1260,6 +1418,22 @@
             "description": "Optional clipping mask (``\"circle\"``, ``\"ellipse\"``, or ``\"rounded_rect\"``)."
           },
           {
+            "name": "layer_style",
+            "annotation": "LayerStyle | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "clip_to",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
             "name": "z_index",
             "annotation": "int | None",
             "kind": "keyword_only",
@@ -1372,6 +1546,14 @@
             "description": "Horizontal alignment (``\"left\"``, ``\"center\"``, or ``\"right\"``)."
           },
           {
+            "name": "auto_contrast_pill",
+            "annotation": "bool",
+            "kind": "keyword_only",
+            "required": false,
+            "default": false,
+            "description": ""
+          },
+          {
             "name": "opacity",
             "annotation": "float",
             "kind": "keyword_only",
@@ -1402,6 +1584,22 @@
             "required": false,
             "default": null,
             "description": "Optional raster blur/sharpen/vignette filter."
+          },
+          {
+            "name": "layer_style",
+            "annotation": "LayerStyle | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "clip_to",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": ""
           },
           {
             "name": "rotation",
@@ -3733,7 +3931,7 @@
     {
       "class_name": "BlendMode",
       "module": "openstudio.canvas.effects",
-      "summary": "Enumerate supported 2D porter-duff and separable RGB blend modes.",
+      "summary": "Enumerate all 16 supported Photoshop-compatible 2D compositing blend modes.",
       "constructor": {
         "name": "__init__",
         "summary": "Initialize self.  See help(type(self)) for accurate signature.",
@@ -4382,6 +4580,22 @@
             "description": ""
           },
           {
+            "name": "layer_style",
+            "annotation": "LayerStyle | None",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "clip_to",
+            "annotation": "str | None",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
             "name": "children",
             "annotation": "list[str]",
             "kind": "positional_or_keyword",
@@ -4535,6 +4749,22 @@
             "kind": "positional_or_keyword",
             "required": false,
             "default": false,
+            "description": ""
+          },
+          {
+            "name": "layer_style",
+            "annotation": "LayerStyle | None",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "clip_to",
+            "annotation": "str | None",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": null,
             "description": ""
           },
           {
@@ -4748,6 +4978,22 @@
             "description": ""
           },
           {
+            "name": "layer_style",
+            "annotation": "LayerStyle | None",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "clip_to",
+            "annotation": "str | None",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
             "name": "text",
             "annotation": "str",
             "kind": "positional_or_keyword",
@@ -4809,6 +5055,14 @@
             "kind": "positional_or_keyword",
             "required": false,
             "default": "left",
+            "description": ""
+          },
+          {
+            "name": "auto_contrast_pill",
+            "annotation": "bool",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": false,
             "description": ""
           }
         ],
@@ -4963,6 +5217,22 @@
             "kind": "positional_or_keyword",
             "required": false,
             "default": false,
+            "description": ""
+          },
+          {
+            "name": "layer_style",
+            "annotation": "LayerStyle | None",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "clip_to",
+            "annotation": "str | None",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": null,
             "description": ""
           },
           {
@@ -5253,6 +5523,22 @@
             "description": ""
           },
           {
+            "name": "layer_style",
+            "annotation": "LayerStyle | None",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "clip_to",
+            "annotation": "str | None",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
             "name": "points",
             "annotation": "tuple[tuple[float, float], ...]",
             "kind": "positional_or_keyword",
@@ -5530,6 +5816,22 @@
             "kind": "positional_or_keyword",
             "required": false,
             "default": false,
+            "description": ""
+          },
+          {
+            "name": "layer_style",
+            "annotation": "LayerStyle | None",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "clip_to",
+            "annotation": "str | None",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": null,
             "description": ""
           },
           {
