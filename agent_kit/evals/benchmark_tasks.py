@@ -1,4 +1,4 @@
-"""Eighteen graded benchmark tasks spanning Canvas, Document, Timeline, and Cross-App pipelines."""
+"""Twenty-four graded benchmark tasks across Canvas, Document, Timeline, Vector, and Compositing."""
 
 from __future__ import annotations
 
@@ -544,6 +544,148 @@ def get_benchmark_tasks() -> list[BenchmarkTask]:
                 "result = Document(size='A4', margins=48.0, id='x3')\n"
                 "with result.transaction('fitted'):\n"
                 "    result.add_canvas_embed(ch, width=460.0, id='wide_embed')\n"
+            ),
+        ),
+        # --- Vector & Math Illustration (3 tasks) ---
+        BenchmarkTask(
+            task_id="V1",
+            category="Vector & Math",
+            title="Boolean VectorPath Ring with ConicGradient",
+            prompt=(
+                "Create a 500x400 Canvas named `result` containing a boolean-subtracted "
+                "VectorPath ring filled with a ConicGradient."
+            ),
+            verifier=lambda ns: _verify_canvas_non_uniform(ns, min_layers=1) and None,
+            turn1_code=(
+                "result = Canvas(500, 400, background='#0F172A', id='v1')\n"
+                "outer = VectorPath.circle(250, 200, 120)\n"
+                "ring = outer.subtract(VectorPath.circle(250, 200, 60))\n"
+                "with result.transaction('ring'):\n"
+                "    result.add_vector_path(\n"
+                "        ring, closed=True,\n"
+                "        fill=ConicGradient(colors=('#38BDF8', '#A855F7', '#22C55E', '#38BDF8')),\n"
+                "        stroke='#F8FAFC', stroke_width=2.0, id='emblem',\n"
+                "    )\n"
+            ),
+            repaired_code="",
+        ),
+        BenchmarkTask(
+            task_id="V2",
+            category="Vector & Math",
+            title="Pure-Math Parametric, Polar & Voronoi Composition",
+            prompt=(
+                "Create a 600x450 Canvas named `result` combining Voronoi cells, a parametric "
+                "Lissajous curve, and a polar rose curve."
+            ),
+            verifier=lambda ns: _verify_canvas_non_uniform(ns, min_layers=6) and None,
+            turn1_code=(
+                "result = Canvas(600, 450, background='#0B1120', id='v2')\n"
+                "with result.transaction('math_art', validate_bounds=False):\n"
+                "    result.add_voronoi(8, palette=['#0F172A', '#1E293B'], seed=7, id='vor')\n"
+                "    result.add_parametric_curve('sin(3*t)', 'sin(4*t)', scale=120.0, id='liss')\n"
+                "    result.add_polar_curve('cos(5*theta)', scale=100.0, id='rose')\n"
+            ),
+            repaired_code="",
+        ),
+        BenchmarkTask(
+            task_id="V3",
+            category="Vector & Math",
+            title="Unsafe Math Expression Self-Repair + Text-on-Path",
+            prompt=(
+                "Plot a safe parametric curve and curved text-on-path on a 500x360 Canvas "
+                "named `result`, recovering from any SafeMathExpr validation error."
+            ),
+            verifier=lambda ns: _verify_canvas_non_uniform(ns, min_layers=2) and None,
+            turn1_code=(
+                "result = Canvas(500, 360, background='#0F172A', id='v3')\n"
+                "with result.transaction('unsafe_math', validate_bounds=False):\n"
+                "    result.add_parametric_curve('__import__(\"os\")', 'sin(t)', id='bad')\n"
+            ),
+            repaired_code=(
+                "result = Canvas(500, 360, background='#0F172A', id='v3')\n"
+                "arc = VectorPath().move_to(60, 260).quad_to(250, 60, 440, 260)\n"
+                "with result.transaction('safe_math', validate_bounds=False):\n"
+                "    result.add_parametric_curve('sin(2*t)', 'cos(3*t)', scale=90.0, id='ok')\n"
+                "    result.add_text_on_path('OPENSTUDIO', arc, font_size=24, id='curved')\n"
+            ),
+        ),
+        # --- Photoshop & Canva Compositing (3 tasks) ---
+        BenchmarkTask(
+            task_id="P1",
+            category="Photoshop & Canva",
+            title="SmartPalette Collage Grid with Auto-Contrast Pill",
+            prompt=(
+                "Create a 600x420 Canvas named `result` using SmartPalette, a 3-photo "
+                "hero_left collage grid, and an auto_contrast_pill headline."
+            ),
+            verifier=lambda ns: _verify_canvas_non_uniform(ns, min_layers=4) and None,
+            turn1_code=(
+                "from PIL import Image\n"
+                "theme = SmartPalette.from_seed('#38BDF8', harmony='triadic')\n"
+                "result = Canvas(600, 420, theme=theme, id='p1')\n"
+                "imgs = [\n"
+                "    Image.new('RGBA', (120, 120), (40 + i*60, 120, 200, 255)) for i in range(3)\n"
+                "]\n"
+                "with result.transaction('collage'):\n"
+                "    result.add_collage_grid(\n"
+                "        imgs, layout='hero_left', bounds=Rect(24, 24, 552, 300)\n"
+                "    )\n"
+                "    t = result.add_text('SMART STUDIO', font_size=26, color='#FFFFFF', "
+                "auto_contrast_pill=True, id='title')\n"
+                "    result.align_to(t.id, anchor=Anchor.BOTTOM_CENTER, margin=24.0)\n"
+            ),
+            repaired_code="",
+        ),
+        BenchmarkTask(
+            task_id="P2",
+            category="Photoshop & Canva",
+            title="Non-Destructive Clipped GradientMap & LayerStyle",
+            prompt=(
+                "Create a 500x360 Canvas named `result` with a styled glowing badge, "
+                "clipped GradientMapAdjustment, and global CurvesAdjustment."
+            ),
+            verifier=lambda ns: _verify_canvas_non_uniform(ns, min_layers=3) and None,
+            turn1_code=(
+                "result = Canvas(500, 360, background='#0F172A', id='p2')\n"
+                "with result.transaction('grade'):\n"
+                "    card = result.add_shape('rect', width=260, height=180, fill='#6366F1', "
+                "corner_radius=18.0, layer_style=LayerStyle("
+                "outer_glow=OuterGlow(radius=14.0, color='#38BDF8'), "
+                "stroke_outline=StrokeOutline(width=3.0, color='#FFFFFF')), id='card')\n"
+                "    result.align_to(card.id, anchor=Anchor.CENTER)\n"
+                "    result.add_adjustment_layer("
+                "GradientMapAdjustment('#0F172A', '#38BDF8'), clip_to_layer_id='card', id='gm')\n"
+                "    result.add_adjustment_layer("
+                "CurvesAdjustment(rgb_points=((0, 0), (128, 170), (255, 255))), id='crv')\n"
+            ),
+            repaired_code="",
+        ),
+        BenchmarkTask(
+            task_id="P3",
+            category="Photoshop & Canva",
+            title="Invalid Harmony Self-Repair + ClippingMask Spotlight",
+            prompt=(
+                "Create a 500x360 Canvas named `result` using SmartPalette and a circular "
+                "ClippingMask over a photo, repairing any invalid harmony error."
+            ),
+            verifier=lambda ns: _verify_canvas_non_uniform(ns, min_layers=2) and None,
+            turn1_code=(
+                "theme = SmartPalette.from_seed('#38BDF8', harmony='neon_chaos')\n"
+                "result = Canvas(500, 360, theme=theme, id='p3')\n"
+            ),
+            repaired_code=(
+                "from PIL import Image\n"
+                "theme = SmartPalette.from_seed('#38BDF8', harmony='complementary')\n"
+                "result = Canvas(500, 360, theme=theme, id='p3')\n"
+                "photo = Image.new('RGBA', (240, 240), (56, 189, 248, 255))\n"
+                "with result.transaction('mask'):\n"
+                "    m = result.add_shape(\n"
+                "        'circle', width=180, height=180, fill='#1E293B', id='m'\n"
+                "    )\n"
+                "    result.align_to(m.id, anchor=Anchor.CENTER)\n"
+                "    img = result.add_image(photo, width=220, height=220, fit='cover', "
+                "clip_to='m', id='clipped')\n"
+                "    result.align_to(img.id, anchor=Anchor.CENTER)\n"
             ),
         ),
     ]

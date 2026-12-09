@@ -1,4 +1,4 @@
-"""Verification tests for the 18-task OpenStudio benchmark harness and Markdown report."""
+"""Verification tests for the 24-task OpenStudio benchmark harness and Markdown report."""
 
 from __future__ import annotations
 
@@ -9,19 +9,26 @@ from agent_kit.evals.benchmark_tasks import get_benchmark_tasks
 
 
 def test_offline_oracle_benchmark_suite_and_report(tmp_path: Path) -> None:
-    """Verify all 18 tasks pass with OfflineOracleProvider and produce BENCHMARK_REPORT.md."""
+    """Verify all 24 tasks pass with OfflineOracleProvider and produce BENCHMARK_REPORT.md."""
     tasks = get_benchmark_tasks()
-    assert len(tasks) == 18
-    assert {t.category for t in tasks} == {"Canvas", "Document", "Timeline", "Cross-App"}
+    assert len(tasks) == 24
+    assert {t.category for t in tasks} == {
+        "Canvas",
+        "Document",
+        "Timeline",
+        "Cross-App",
+        "Vector & Math",
+        "Photoshop & Canva",
+    }
 
     runner = BenchmarkRunner(provider=OfflineOracleProvider())
     results = runner.run_all(tasks)
-    assert len(results) == 18
+    assert len(results) == 24
     assert all(r.repaired_pass for r in results)
 
     # Confirm genuine self-repair occurred on error-seeded tasks.
     repaired_after_error = [r for r in results if not r.first_shot_pass and r.repaired_pass]
-    assert len(repaired_after_error) == 8
+    assert len(repaired_after_error) == 10
     caught_codes = {exc for r in repaired_after_error for exc in r.exceptions_caught}
     assert any("OS-E001" in code for code in caught_codes)
     assert any("OS-E002" in code for code in caught_codes)
@@ -34,4 +41,4 @@ def test_offline_oracle_benchmark_suite_and_report(tmp_path: Path) -> None:
     report_path = runner.write_markdown_report(results, tmp_path / "BENCHMARK_REPORT.md")
     text = report_path.read_text(encoding="utf-8")
     assert "# OpenStudio LLM Benchmark Report" in text
-    assert "18/18 (100.0%)" in text
+    assert "24/24 (100.0%)" in text
