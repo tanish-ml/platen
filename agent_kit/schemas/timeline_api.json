@@ -78,6 +78,11 @@
         "summary": "Return all audio cues registered on this timeline."
       },
       {
+        "name": "audio_track",
+        "type": "AudioTrack",
+        "summary": "Return the active PCM ``AudioTrack`` mixed into MP4 exports."
+      },
+      {
         "name": "camera",
         "type": "Camera2D",
         "summary": "Return the 2D virtual camera rig attached to this timeline."
@@ -129,6 +134,30 @@
       }
     ],
     "methods": [
+      {
+        "name": "add_audio_clip",
+        "summary": "Add a PCM ``AudioClip`` to the timeline's ``AudioTrack`` for MP4 muxing.",
+        "parameters": [
+          {
+            "name": "clip",
+            "annotation": "AudioClip",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "Mono PCM audio clip (e.g. from ``AudioClip.tone(...)`` or ``AudioClip.from_wav(...)``)."
+          }
+        ],
+        "return_type": "AudioClip",
+        "returns": [
+          {
+            "name": "AudioClip",
+            "type": "",
+            "description": "Registered audio clip."
+          }
+        ],
+        "raises": [],
+        "examples": []
+      },
       {
         "name": "add_audio_cue",
         "summary": "Register a timed ``AudioCue`` on the timeline for audio-video sync validation.",
@@ -608,11 +637,91 @@
         "examples": []
       },
       {
+        "name": "render_frames_parallel",
+        "summary": "Render all frames concurrently using a thread pool while preserving exact order.",
+        "parameters": [
+          {
+            "name": "max_workers",
+            "annotation": "int | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Optional maximum worker thread count; defaults to Python's executor default."
+          }
+        ],
+        "return_type": "list[Image.Image]",
+        "returns": [
+          {
+            "name": "list[Image.Image]",
+            "type": "",
+            "description": "Ordered list of rendered RGBA Pillow frames identical to sequential rendering."
+          }
+        ],
+        "raises": [],
+        "examples": []
+      },
+      {
         "name": "render_image",
         "summary": "Render the midpoint hero frame so ``Timeline`` satisfies ``RenderableCanvas``.",
         "parameters": [],
         "return_type": "Image.Image",
         "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      {
+        "name": "render_waveform_canvas",
+        "summary": "Visualize the mixed ``AudioTrack`` waveform as a standalone ``Canvas``.",
+        "parameters": [
+          {
+            "name": "width",
+            "annotation": "int",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 800,
+            "description": "Output canvas width in pixels."
+          },
+          {
+            "name": "height",
+            "annotation": "int",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 120,
+            "description": "Output canvas height in pixels."
+          },
+          {
+            "name": "color",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "#38BDF8",
+            "description": "Waveform bar hex color."
+          },
+          {
+            "name": "background",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "#0F172A",
+            "description": "Canvas background hex color."
+          },
+          {
+            "name": "bars",
+            "annotation": "int",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 64,
+            "description": "Number of symmetric amplitude bars across the width."
+          }
+        ],
+        "return_type": "Canvas",
+        "returns": [
+          {
+            "name": "Canvas",
+            "type": "",
+            "description": "Rendered ``Canvas`` containing the waveform visualization."
+          }
+        ],
         "raises": [],
         "examples": []
       },
@@ -853,7 +962,7 @@
     {
       "class_name": "Track",
       "module": "openstudio.timeline.tracks",
-      "summary": "Represent a z-ordered timeline layer track holding non-overlapping ``Clip`` objects.",
+      "summary": "Represent a z-ordered timeline layer track holding sequential or timed ``Clip`` objects.",
       "constructor": {
         "name": "__init__",
         "summary": "Initialize self.  See help(type(self)) for accurate signature.",
@@ -881,6 +990,14 @@
             "required": false,
             "default": "<factory>",
             "description": ""
+          },
+          {
+            "name": "_cursor",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 0.0,
+            "description": ""
           }
         ],
         "return_type": "None",
@@ -888,8 +1005,148 @@
         "raises": [],
         "examples": []
       },
-      "properties": [],
+      "properties": [
+        {
+          "name": "cursor",
+          "type": "float",
+          "summary": "Return the current sequential append timestamp cursor in seconds."
+        }
+      ],
       "methods": [
+        {
+          "name": "add_pause",
+          "summary": "Advance the sequential choreography cursor by ``seconds`` of empty pause.",
+          "parameters": [
+            {
+              "name": "seconds",
+              "annotation": "float",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": ""
+            }
+          ],
+          "return_type": "Track",
+          "returns": [],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "append_clip",
+          "summary": "Append a ``Clip`` sequentially at the track cursor without manual timestamp math.",
+          "parameters": [
+            {
+              "name": "source",
+              "annotation": "ClipSource",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": ""
+            },
+            {
+              "name": "duration",
+              "annotation": "float",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": ""
+            },
+            {
+              "name": "transition",
+              "annotation": "Transition | None",
+              "kind": "keyword_only",
+              "required": false,
+              "default": null,
+              "description": ""
+            },
+            {
+              "name": "overlap_transition",
+              "annotation": "float",
+              "kind": "keyword_only",
+              "required": false,
+              "default": 0.0,
+              "description": ""
+            },
+            {
+              "name": "x",
+              "annotation": "AnimatableFloat",
+              "kind": "keyword_only",
+              "required": false,
+              "default": 0.0,
+              "description": ""
+            },
+            {
+              "name": "y",
+              "annotation": "AnimatableFloat",
+              "kind": "keyword_only",
+              "required": false,
+              "default": 0.0,
+              "description": ""
+            },
+            {
+              "name": "opacity",
+              "annotation": "AnimatableFloat",
+              "kind": "keyword_only",
+              "required": false,
+              "default": 1.0,
+              "description": ""
+            },
+            {
+              "name": "scale",
+              "annotation": "AnimatableFloat",
+              "kind": "keyword_only",
+              "required": false,
+              "default": 1.0,
+              "description": ""
+            },
+            {
+              "name": "rotation",
+              "annotation": "AnimatableFloat",
+              "kind": "keyword_only",
+              "required": false,
+              "default": 0.0,
+              "description": ""
+            },
+            {
+              "name": "id",
+              "annotation": "str | None",
+              "kind": "keyword_only",
+              "required": false,
+              "default": null,
+              "description": ""
+            }
+          ],
+          "return_type": "Clip",
+          "returns": [],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "set_clip_duration",
+          "summary": "Resize ``clip_id`` to ``new_duration`` and ripple-shift all downstream clips.",
+          "parameters": [
+            {
+              "name": "clip_id",
+              "annotation": "str",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": ""
+            },
+            {
+              "name": "new_duration",
+              "annotation": "float",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": ""
+            }
+          ],
+          "return_type": "Clip",
+          "returns": [],
+          "raises": [],
+          "examples": []
+        },
         {
           "name": "to_dict",
           "summary": "Serialize track ordering and clips into a JSON-compatible dictionary.",
@@ -1517,6 +1774,671 @@
         {
           "name": "to_dict",
           "summary": "Serialize audio cue metadata into a JSON-compatible dictionary.",
+          "parameters": [],
+          "return_type": "dict[str, Any]",
+          "returns": [],
+          "raises": [],
+          "examples": []
+        }
+      ],
+      "examples": []
+    },
+    {
+      "class_name": "AudioTrack",
+      "module": "openstudio.timeline.audio",
+      "summary": "Mix multiple ``AudioClip`` assets deterministically into a mono PCM WAV buffer.",
+      "constructor": {
+        "name": "__init__",
+        "summary": "Initialize self.  See help(type(self)) for accurate signature.",
+        "parameters": [
+          {
+            "name": "id",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "audio_main",
+            "description": ""
+          },
+          {
+            "name": "sample_rate",
+            "annotation": "int",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 44100,
+            "description": ""
+          },
+          {
+            "name": "clips",
+            "annotation": "list[AudioClip]",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "<factory>",
+            "description": ""
+          }
+        ],
+        "return_type": "None",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      "properties": [],
+      "methods": [
+        {
+          "name": "add_clip",
+          "summary": "Append ``clip`` to this audio track and return it.",
+          "parameters": [
+            {
+              "name": "clip",
+              "annotation": "AudioClip",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": ""
+            }
+          ],
+          "return_type": "AudioClip",
+          "returns": [],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "mix_samples",
+          "summary": "Mix all audio clips into a clipped ``[-1.0, 1.0]`` float32 mono buffer.",
+          "parameters": [
+            {
+              "name": "total_duration",
+              "annotation": "float",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": ""
+            }
+          ],
+          "return_type": "NDArray[np.float32]",
+          "returns": [],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "render_wav_bytes",
+          "summary": "Render the mixed audio track into an in-memory 16-bit PCM WAV byte buffer.",
+          "parameters": [
+            {
+              "name": "total_duration",
+              "annotation": "float",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": ""
+            }
+          ],
+          "return_type": "bytes",
+          "returns": [],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "to_dict",
+          "summary": "Serialize audio track metadata and clip list into a JSON-compatible dictionary.",
+          "parameters": [],
+          "return_type": "dict[str, Any]",
+          "returns": [],
+          "raises": [],
+          "examples": []
+        }
+      ],
+      "examples": []
+    },
+    {
+      "class_name": "AudioClip",
+      "module": "openstudio.timeline.audio",
+      "summary": "Represent a mono float32 PCM audio clip placed on an ``AudioTrack``.",
+      "constructor": {
+        "name": "__init__",
+        "summary": "Initialize self.  See help(type(self)) for accurate signature.",
+        "parameters": [
+          {
+            "name": "samples",
+            "annotation": "NDArray[np.float32]",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "sample_rate",
+            "annotation": "int",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 44100,
+            "description": ""
+          },
+          {
+            "name": "start",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 0.0,
+            "description": ""
+          },
+          {
+            "name": "gain_db",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 0.0,
+            "description": ""
+          },
+          {
+            "name": "fade_in",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 0.0,
+            "description": ""
+          },
+          {
+            "name": "fade_out",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 0.0,
+            "description": ""
+          },
+          {
+            "name": "label",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "",
+            "description": ""
+          },
+          {
+            "name": "id",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "<factory>",
+            "description": ""
+          }
+        ],
+        "return_type": "None",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      "properties": [
+        {
+          "name": "duration",
+          "type": "float",
+          "summary": "Return clip duration in seconds."
+        },
+        {
+          "name": "end",
+          "type": "float",
+          "summary": "Return clip end timestamp in seconds."
+        }
+      ],
+      "methods": [
+        {
+          "name": "from_wav",
+          "summary": "Load a 16-bit PCM ``.wav`` file into a normalized mono ``AudioClip``.",
+          "parameters": [
+            {
+              "name": "path",
+              "annotation": "str | Path",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": ""
+            },
+            {
+              "name": "start",
+              "annotation": "float",
+              "kind": "keyword_only",
+              "required": false,
+              "default": 0.0,
+              "description": ""
+            },
+            {
+              "name": "gain_db",
+              "annotation": "float",
+              "kind": "keyword_only",
+              "required": false,
+              "default": 0.0,
+              "description": ""
+            },
+            {
+              "name": "fade_in",
+              "annotation": "float",
+              "kind": "keyword_only",
+              "required": false,
+              "default": 0.0,
+              "description": ""
+            },
+            {
+              "name": "fade_out",
+              "annotation": "float",
+              "kind": "keyword_only",
+              "required": false,
+              "default": 0.0,
+              "description": ""
+            },
+            {
+              "name": "label",
+              "annotation": "str | None",
+              "kind": "keyword_only",
+              "required": false,
+              "default": null,
+              "description": ""
+            },
+            {
+              "name": "id",
+              "annotation": "str | None",
+              "kind": "keyword_only",
+              "required": false,
+              "default": null,
+              "description": ""
+            }
+          ],
+          "return_type": "AudioClip",
+          "returns": [],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "to_dict",
+          "summary": "Serialize audio clip timing and gain metadata (excluding raw PCM bytes).",
+          "parameters": [],
+          "return_type": "dict[str, Any]",
+          "returns": [],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "tone",
+          "summary": "Synthesize a deterministic procedural UI tone or ambient chord bed.",
+          "parameters": [
+            {
+              "name": "freq_hz",
+              "annotation": "float",
+              "kind": "positional_or_keyword",
+              "required": false,
+              "default": 440.0,
+              "description": "Fundamental frequency in Hz."
+            },
+            {
+              "name": "duration",
+              "annotation": "float",
+              "kind": "positional_or_keyword",
+              "required": false,
+              "default": 1.0,
+              "description": "Duration in seconds (must be ``> 0.0``)."
+            },
+            {
+              "name": "start",
+              "annotation": "float",
+              "kind": "keyword_only",
+              "required": false,
+              "default": 0.0,
+              "description": "Start timestamp in seconds."
+            },
+            {
+              "name": "gain_db",
+              "annotation": "float",
+              "kind": "keyword_only",
+              "required": false,
+              "default": -6.0,
+              "description": "Volume gain in decibels."
+            },
+            {
+              "name": "fade_in",
+              "annotation": "float",
+              "kind": "keyword_only",
+              "required": false,
+              "default": 0.05,
+              "description": "Fade-in duration in seconds."
+            },
+            {
+              "name": "fade_out",
+              "annotation": "float",
+              "kind": "keyword_only",
+              "required": false,
+              "default": 0.05,
+              "description": "Fade-out duration in seconds."
+            },
+            {
+              "name": "waveform",
+              "annotation": "str",
+              "kind": "keyword_only",
+              "required": false,
+              "default": "sine",
+              "description": "Synthesis mode (``\"sine\"`` or ``\"chord\"`` for a warm major triad bed)."
+            },
+            {
+              "name": "sample_rate",
+              "annotation": "int",
+              "kind": "keyword_only",
+              "required": false,
+              "default": 44100,
+              "description": "Sample rate in Hz."
+            },
+            {
+              "name": "label",
+              "annotation": "str",
+              "kind": "keyword_only",
+              "required": false,
+              "default": "tone",
+              "description": "Descriptive label."
+            },
+            {
+              "name": "id",
+              "annotation": "str | None",
+              "kind": "keyword_only",
+              "required": false,
+              "default": null,
+              "description": "Optional deterministic clip ID."
+            }
+          ],
+          "return_type": "AudioClip",
+          "returns": [
+            {
+              "name": "AudioClip",
+              "type": "",
+              "description": "Synthesized mono float32 ``AudioClip``."
+            }
+          ],
+          "raises": [],
+          "examples": []
+        }
+      ],
+      "examples": []
+    },
+    {
+      "class_name": "AnimatedCounterClip",
+      "module": "openstudio.timeline.widgets",
+      "summary": "Animate a numeric KPI counter from ``start_val`` to ``end_val`` over ``duration``.",
+      "constructor": {
+        "name": "__init__",
+        "summary": "Initialize self.  See help(type(self)) for accurate signature.",
+        "parameters": [
+          {
+            "name": "start_val",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "end_val",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "prefix",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "",
+            "description": ""
+          },
+          {
+            "name": "suffix",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "",
+            "description": ""
+          },
+          {
+            "name": "duration",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 1.5,
+            "description": ""
+          },
+          {
+            "name": "easing",
+            "annotation": "Easing | str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "ease_out",
+            "description": ""
+          },
+          {
+            "name": "decimals",
+            "annotation": "int",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 0,
+            "description": ""
+          },
+          {
+            "name": "font_size",
+            "annotation": "int",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 64,
+            "description": ""
+          },
+          {
+            "name": "color",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "#F8FAFC",
+            "description": ""
+          },
+          {
+            "name": "background",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "#0F172A",
+            "description": ""
+          },
+          {
+            "name": "label",
+            "annotation": "str | None",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": null,
+            "description": ""
+          }
+        ],
+        "return_type": "None",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      "properties": [],
+      "methods": [
+        {
+          "name": "render_at",
+          "summary": "Render the animated numeric counter frame at ``local_t``.",
+          "parameters": [
+            {
+              "name": "local_t",
+              "annotation": "float",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": ""
+            },
+            {
+              "name": "width",
+              "annotation": "int",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": ""
+            },
+            {
+              "name": "height",
+              "annotation": "int",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": ""
+            }
+          ],
+          "return_type": "Image.Image",
+          "returns": [],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "to_dict",
+          "summary": "Serialize animated counter configuration into a JSON-compatible dictionary.",
+          "parameters": [],
+          "return_type": "dict[str, Any]",
+          "returns": [],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "value_at",
+          "summary": "Evaluate the eased numeric counter value at clip-local timestamp ``local_t``.",
+          "parameters": [
+            {
+              "name": "local_t",
+              "annotation": "float",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": ""
+            }
+          ],
+          "return_type": "float",
+          "returns": [],
+          "raises": [],
+          "examples": []
+        }
+      ],
+      "examples": []
+    },
+    {
+      "class_name": "AnimatedChartClip",
+      "module": "openstudio.timeline.widgets",
+      "summary": "Animate a bar or line chart growing smoothly over ``duration`` seconds.",
+      "constructor": {
+        "name": "__init__",
+        "summary": "Initialize self.  See help(type(self)) for accurate signature.",
+        "parameters": [
+          {
+            "name": "kind",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "bar",
+            "description": ""
+          },
+          {
+            "name": "labels",
+            "annotation": "Sequence[str]",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "()",
+            "description": ""
+          },
+          {
+            "name": "series",
+            "annotation": "Mapping[str, Sequence[float]]",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "<factory>",
+            "description": ""
+          },
+          {
+            "name": "duration",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 2.0,
+            "description": ""
+          },
+          {
+            "name": "easing",
+            "annotation": "Easing | str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "ease_out",
+            "description": ""
+          },
+          {
+            "name": "title",
+            "annotation": "str | None",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "colors",
+            "annotation": "Sequence[str] | None",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "background",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "#0F172A",
+            "description": ""
+          }
+        ],
+        "return_type": "None",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      "properties": [],
+      "methods": [
+        {
+          "name": "render_at",
+          "summary": "Render the animated chart frame at clip-local timestamp ``local_t``.",
+          "parameters": [
+            {
+              "name": "local_t",
+              "annotation": "float",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": ""
+            },
+            {
+              "name": "width",
+              "annotation": "int",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": ""
+            },
+            {
+              "name": "height",
+              "annotation": "int",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": ""
+            }
+          ],
+          "return_type": "Image.Image",
+          "returns": [],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "to_dict",
+          "summary": "Serialize animated chart configuration into a JSON-compatible dictionary.",
           "parameters": [],
           "return_type": "dict[str, Any]",
           "returns": [],

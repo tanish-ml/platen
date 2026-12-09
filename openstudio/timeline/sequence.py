@@ -7,6 +7,7 @@ import copy
 import io
 import time
 from collections.abc import Iterator, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -26,12 +27,14 @@ from openstudio.canvas.effects import (
     render_gradient_image,
     serialize_fill,
 )
+from openstudio.canvas.project import Canvas
 from openstudio.core.errors import OpenStudioError, TimelineOverlapError, TimelineSyncError
 from openstudio.core.graph import StateDiff, TransactionRecord, VersionedStateGraph
 from openstudio.core.ipc import ViewportEvent
 from openstudio.core.protocols import RenderableCanvas
 from openstudio.core.session import Session
 from openstudio.core.theme import BrandTheme
+from openstudio.timeline.audio import AudioClip, AudioTrack
 from openstudio.timeline.camera import Camera2D
 from openstudio.timeline.captions import (
     AudioCue,
@@ -41,6 +44,7 @@ from openstudio.timeline.captions import (
 )
 from openstudio.timeline.tracks import AnimatableFloat, Clip, ClipSource, Track, Transition
 from openstudio.timeline.video_exporter import export_mp4 as _export_mp4_file
+from openstudio.timeline.widgets import TimeRenderable
 
 
 def _clone_clip(clip: Clip) -> Clip:
@@ -62,13 +66,14 @@ def _clone_clip(clip: Clip) -> Clip:
 
 @dataclass(slots=True)
 class _TimelineState:
-    """Internal versioned snapshot container for tracks, camera, captions, and audio cues."""
+    """Internal versioned snapshot container for tracks, camera, captions, and audio."""
 
     tracks: dict[str, Track] = field(default_factory=dict)
     camera: Camera2D = field(default_factory=Camera2D)
     captions: list[Caption] = field(default_factory=list)
     caption_style: str = "pill_dark"
     audio_cues: list[AudioCue] = field(default_factory=list)
+    audio_track: AudioTrack = field(default_factory=AudioTrack)
 
 
 def _clone_timeline_state(state: _TimelineState) -> _TimelineState:
@@ -79,6 +84,7 @@ def _clone_timeline_state(state: _TimelineState) -> _TimelineState:
                 id=tr.id,
                 z_index=tr.z_index,
                 clips=[_clone_clip(c) for c in tr.clips],
+                _cursor=tr._cursor,
             )
             for tid, tr in state.tracks.items()
         },
@@ -86,6 +92,23 @@ def _clone_timeline_state(state: _TimelineState) -> _TimelineState:
         captions=copy.deepcopy(state.captions),
         caption_style=state.caption_style,
         audio_cues=copy.deepcopy(state.audio_cues),
+        audio_track=AudioTrack(
+            id=state.audio_track.id,
+            sample_rate=state.audio_track.sample_rate,
+            clips=[
+                AudioClip(
+                    samples=c.samples,
+                    sample_rate=c.sample_rate,
+                    start=c.start,
+                    gain_db=c.gain_db,
+                    fade_in=c.fade_in,
+                    fade_out=c.fade_out,
+                    label=c.label,
+                    id=c.id,
+                )
+                for c in state.audio_track.clips
+            ],
+        ),
     )
 
 
@@ -267,6 +290,11 @@ class Timeline:
     def audio_cues(self) -> tuple[AudioCue, ...]:
         """Return all audio cues registered on this timeline."""
         return tuple(self._graph.state.audio_cues)
+
+    @property
+    def audio_track(self) -> AudioTrack:
+        """Return the active PCM ``AudioTrack`` mixed into MP4 exports."""
+        return self._graph.state.audio_track
 
     @property
     def duration(self) -> float:
@@ -454,6 +482,83 @@ class Timeline:
         self._graph.state.audio_cues.append(cue)
         return cue
 
+    def add_audio_clip(self, clip: AudioClip) -> AudioClip:
+        """Add a PCM ``AudioClip`` to the timeline's ``AudioTrack`` for MP4 muxing.
+
+        Parameters
+        ----------
+        clip : AudioClip
+            Mono PCM audio clip (e.g. from ``AudioClip.tone(...)`` or ``AudioClip.from_wav(...)``).
+
+        Returns
+        -------
+        AudioClip
+            Registered audio clip.
+        """
+        return self._graph.state.audio_track.add_clip(clip)
+
+    def render_waveform_canvas(
+        self,
+        width: int = 800,
+        height: int = 120,
+        *,
+        color: str = "#38BDF8",
+        background: str = "#0F172A",
+        bars: int = 64,
+    ) -> Canvas:
+        """Visualize the mixed ``AudioTrack`` waveform as a standalone ``Canvas``.
+
+        Parameters
+        ----------
+        width : int, default=800
+            Output canvas width in pixels.
+        height : int, default=120
+            Output canvas height in pixels.
+        color : str, default="#38BDF8"
+            Waveform bar hex color.
+        background : str, default="#0F172A"
+            Canvas background hex color.
+        bars : int, default=64
+            Number of symmetric amplitude bars across the width.
+
+        Returns
+        -------
+        Canvas
+            Rendered ``Canvas`` containing the waveform visualization.
+        """
+        mix = self._graph.state.audio_track.mix_samples(max(0.1, self.duration))
+        n_bars = max(4, int(bars))
+        chunks = np.array_split(np.abs(mix), n_bars)
+        peaks = [float(np.max(ch)) if ch.size > 0 else 0.0 for ch in chunks]
+        max_peak = max(peaks, default=1.0)
+        if max_peak <= 1e-6:
+            max_peak = 1.0
+
+        pad_x = 16.0
+        usable_w = max(20.0, float(width) - 2.0 * pad_x)
+        step = usable_w / float(n_bars)
+        bar_w = max(2.0, step * 0.65)
+        max_bar_h = max(8.0, float(height) - 20.0)
+        mid_y = float(height) / 2.0
+
+        wf_canvas = Canvas(width=width, height=height, background=background, id=f"{self._id}_wf")
+        with wf_canvas.transaction("draw_waveform", validate_bounds=True):
+            for idx, peak in enumerate(peaks):
+                bh = max(4.0, (peak / max_peak) * max_bar_h)
+                bx = pad_x + idx * step
+                by = mid_y - bh / 2.0
+                wf_canvas.add_shape(
+                    "rect",
+                    x=bx,
+                    y=by,
+                    width=bar_w,
+                    height=bh,
+                    fill=color,
+                    corner_radius=min(3.0, bar_w / 2.0),
+                    id=f"wf_bar_{idx}",
+                )
+        return wf_canvas
+
     def assert_audio_video_sync(self, *, tolerance: float = 0.05) -> None:
         """Assert that all ``AudioCue`` segments stay within video duration plus ``tolerance``.
 
@@ -543,7 +648,9 @@ class Timeline:
                 },
             )
 
-    def _render_clip_source(self, source: ClipSource) -> Image.Image:
+    def _render_clip_source(self, source: ClipSource, local_t: float = 0.0) -> Image.Image:
+        if isinstance(source, TimeRenderable):
+            return source.render_at(local_t, self._width, self._height).convert("RGBA")
         if isinstance(source, RenderableCanvas):
             return source.render_image()
         if isinstance(source, Image.Image):
@@ -593,7 +700,7 @@ class Timeline:
                 if opacity <= 0.0:
                     continue
 
-                patch = self._render_clip_source(clip.source)
+                patch = self._render_clip_source(clip.source, local_t=max(0.0, t - clip.start))
                 if opacity < 1.0:
                     patch = apply_opacity(patch, opacity)
 
@@ -653,6 +760,23 @@ class Timeline:
             np.array(self.render_frame(idx / float(self._fps)), dtype=np.uint8) for idx in range(n)
         ]
         return np.stack(frames, axis=0)
+
+    def render_frames_parallel(self, *, max_workers: int | None = None) -> list[Image.Image]:
+        """Render all frames concurrently using a thread pool while preserving exact order.
+
+        Parameters
+        ----------
+        max_workers : int or None, default=None
+            Optional maximum worker thread count; defaults to Python's executor default.
+
+        Returns
+        -------
+        list[Image.Image]
+            Ordered list of rendered RGBA Pillow frames identical to sequential rendering.
+        """
+        timestamps = [idx / float(self._fps) for idx in range(self.frame_count)]
+        with ThreadPoolExecutor(max_workers=max_workers) as pool:
+            return list(pool.map(self.render_frame, timestamps))
 
     def export_gif(self, path: str | Path, *, loop: int = 0) -> Path:
         """Render and save the timeline sequence as an animated GIF.
@@ -766,6 +890,7 @@ class Timeline:
             "caption_style": self._graph.state.caption_style,
             "captions": [c.to_dict() for c in self._graph.state.captions],
             "audio_cues": [cue.to_dict() for cue in self._graph.state.audio_cues],
+            "audio_track": self._graph.state.audio_track.to_dict(),
         }
 
 

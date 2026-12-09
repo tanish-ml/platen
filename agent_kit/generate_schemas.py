@@ -10,8 +10,12 @@ from typing import Any
 
 from openstudio import (
     Anchor,
+    AnimatedChartClip,
+    AnimatedCounterClip,
     ArrowHead,
+    AudioClip,
     AudioCue,
+    AudioTrack,
     BlendMode,
     BrandTheme,
     BulletList,
@@ -323,6 +327,10 @@ def build_api_schemas() -> dict[str, dict[str, Any]]:
                 Camera2D,
                 Caption,
                 AudioCue,
+                AudioTrack,
+                AudioClip,
+                AnimatedCounterClip,
+                AnimatedChartClip,
             )
         ],
     }

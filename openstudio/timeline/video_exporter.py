@@ -1,11 +1,14 @@
-"""Headless H.264 MP4 video exporter powered by ``imageio`` and ``imageio-ffmpeg``."""
+"""Headless H.264 MP4 video exporter with optional mixed AAC audio muxing."""
 
 from __future__ import annotations
 
+import subprocess
+import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import imageio.v2 as iio
+import imageio_ffmpeg
 import numpy as np
 from PIL import Image
 
@@ -33,7 +36,7 @@ def export_mp4(
     crf: int = 20,
     preset: str = "medium",
 ) -> Path:
-    """Render and encode a ``Timeline`` into an H.264 ``.mp4`` video file headlessly.
+    """Render and encode a ``Timeline`` into an H.264 ``.mp4`` (with audio muxing if present).
 
     Parameters
     ----------
@@ -53,23 +56,69 @@ def export_mp4(
     """
     out_path = Path(path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    writer = iio.get_writer(
-        str(out_path),
-        format="FFMPEG",
-        mode="I",
-        fps=timeline.fps,
-        codec="libx264",
-        pixelformat="yuv420p",
-        macro_block_size=1,
-        ffmpeg_params=["-crf", str(int(crf)), "-preset", str(preset)],
-    )
-    try:
-        for idx in range(timeline.frame_count):
-            t = idx / float(timeline.fps)
-            frame = timeline.render_frame(t)
-            writer.append_data(_ensure_even_rgb(frame))
-    finally:
-        writer.close()
+    has_audio = bool(timeline.audio_track.clips)
+
+    if not has_audio:
+        writer = iio.get_writer(
+            str(out_path),
+            format="FFMPEG",
+            mode="I",
+            fps=timeline.fps,
+            codec="libx264",
+            pixelformat="yuv420p",
+            macro_block_size=1,
+            ffmpeg_params=["-crf", str(int(crf)), "-preset", str(preset)],
+        )
+        try:
+            for idx in range(timeline.frame_count):
+                t = idx / float(timeline.fps)
+                writer.append_data(_ensure_even_rgb(timeline.render_frame(t)))
+        finally:
+            writer.close()
+        return out_path.resolve()
+
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        tmp_root = Path(tmp_dir)
+        video_only = tmp_root / "video.mp4"
+        audio_wav = tmp_root / "mix.wav"
+
+        writer = iio.get_writer(
+            str(video_only),
+            format="FFMPEG",
+            mode="I",
+            fps=timeline.fps,
+            codec="libx264",
+            pixelformat="yuv420p",
+            macro_block_size=1,
+            ffmpeg_params=["-crf", str(int(crf)), "-preset", str(preset)],
+        )
+        try:
+            for idx in range(timeline.frame_count):
+                t = idx / float(timeline.fps)
+                writer.append_data(_ensure_even_rgb(timeline.render_frame(t)))
+        finally:
+            writer.close()
+
+        audio_wav.write_bytes(timeline.audio_track.render_wav_bytes(timeline.duration))
+        ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
+        cmd = [
+            ffmpeg_exe,
+            "-y",
+            "-i",
+            str(video_only),
+            "-i",
+            str(audio_wav),
+            "-c:v",
+            "copy",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "128k",
+            "-shortest",
+            str(out_path),
+        ]
+        subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
     return out_path.resolve()
 
 

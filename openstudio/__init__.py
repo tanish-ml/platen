@@ -61,7 +61,11 @@ from openstudio.document import (
     TableOfContents,
 )
 from openstudio.timeline import (
+    AnimatedChartClip,
+    AnimatedCounterClip,
+    AudioClip,
     AudioCue,
+    AudioTrack,
     Camera2D,
     Caption,
     Clip,
@@ -74,8 +78,12 @@ from openstudio.timeline import (
 
 __all__ = [
     "Anchor",
+    "AnimatedChartClip",
+    "AnimatedCounterClip",
     "ArrowHead",
+    "AudioClip",
     "AudioCue",
+    "AudioTrack",
     "BlendMode",
     "Block",
     "BrandTheme",

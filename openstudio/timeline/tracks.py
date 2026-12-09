@@ -11,9 +11,10 @@ from PIL import Image
 from openstudio.canvas.effects import FillSpec, serialize_fill
 from openstudio.core.protocols import RenderableCanvas
 from openstudio.timeline.keyframes import Keyframe, interpolate_keyframes
+from openstudio.timeline.widgets import TimeRenderable
 
 AnimatableFloat = float | list[Keyframe]
-ClipSource = RenderableCanvas | Image.Image | FillSpec
+ClipSource = RenderableCanvas | TimeRenderable | Image.Image | FillSpec
 
 
 def _default_clip_id() -> str:
@@ -137,6 +138,8 @@ class Clip:
         """Serialize clip metadata and animated property tracks into a JSON-compatible dict."""
         if isinstance(self.source, RenderableCanvas):
             src_desc: Any = f"Canvas({self.source.id}, {self.source.width}x{self.source.height})"
+        elif isinstance(self.source, TimeRenderable):
+            src_desc = type(self.source).__name__
         elif isinstance(self.source, Image.Image):
             src_desc = f"PIL.Image({self.source.width}x{self.source.height})"
         else:
@@ -158,11 +161,80 @@ class Clip:
 
 @dataclass(slots=True)
 class Track:
-    """Represent a z-ordered timeline layer track holding non-overlapping ``Clip`` objects."""
+    """Represent a z-ordered timeline layer track holding sequential or timed ``Clip`` objects."""
 
     id: str = field(default_factory=_default_track_id)
     z_index: int = 0
     clips: list[Clip] = field(default_factory=list)
+    _cursor: float = 0.0
+
+    @property
+    def cursor(self) -> float:
+        """Return the current sequential append timestamp cursor in seconds."""
+        max_end = max((c.end for c in self.clips), default=0.0)
+        return max(self._cursor, max_end)
+
+    def add_pause(self, seconds: float) -> Track:
+        """Advance the sequential choreography cursor by ``seconds`` of empty pause."""
+        if seconds < 0.0:
+            raise ValueError(f"Pause duration must be >= 0.0, got {seconds}.")
+        self._cursor = self.cursor + float(seconds)
+        return self
+
+    def append_clip(
+        self,
+        source: ClipSource,
+        duration: float,
+        *,
+        transition: Transition | None = None,
+        overlap_transition: float = 0.0,
+        x: AnimatableFloat = 0.0,
+        y: AnimatableFloat = 0.0,
+        opacity: AnimatableFloat = 1.0,
+        scale: AnimatableFloat = 1.0,
+        rotation: AnimatableFloat = 0.0,
+        id: str | None = None,
+    ) -> Clip:
+        """Append a ``Clip`` sequentially at the track cursor without manual timestamp math."""
+        if overlap_transition < 0.0:
+            raise ValueError(f"overlap_transition must be >= 0.0, got {overlap_transition}.")
+        start_t = max(0.0, self.cursor - float(overlap_transition))
+        clip = Clip(
+            source=source,
+            start=start_t,
+            duration=duration,
+            x=x,
+            y=y,
+            opacity=opacity,
+            scale=scale,
+            rotation=rotation,
+            transition_in=transition,
+            id=id if id is not None else _default_clip_id(),
+        )
+        self.clips.append(clip)
+        self._cursor = max(self._cursor, clip.end)
+        return clip
+
+    def set_clip_duration(self, clip_id: str, new_duration: float) -> Clip:
+        """Resize ``clip_id`` to ``new_duration`` and ripple-shift all downstream clips."""
+        if new_duration <= 0.0:
+            raise ValueError(f"new_duration must be > 0.0, got {new_duration}.")
+        ordered = sorted(self.clips, key=lambda c: c.start)
+        target_idx: int | None = None
+        for idx, clip in enumerate(ordered):
+            if clip.id == clip_id:
+                target_idx = idx
+                break
+        if target_idx is None:
+            raise KeyError(f"Clip {clip_id!r} not found on track {self.id!r}.")
+
+        target = ordered[target_idx]
+        delta = float(new_duration) - target.duration
+        target.duration = float(new_duration)
+        for downstream in ordered[target_idx + 1 :]:
+            downstream.start = max(0.0, downstream.start + delta)
+        self._cursor = max(0.0, self._cursor + delta)
+        return target
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize track ordering and clips into a JSON-compatible dictionary."""

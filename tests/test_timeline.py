@@ -179,3 +179,89 @@ def test_phase13_camera2d_captions_srt_mp4_and_sync_rollback(tmp_path: Path) -> 
     assert tl.version == pre_version
     assert len(tl.audio_cues) == 1
     assert tl.audio_cues[0].id == "vo_intro"
+
+
+def test_phase17_choreography_audio_mux_widgets_and_parallel_render(tmp_path: Path) -> None:
+    """Verify append_clip ripple, AudioTrack MP4 muxing, waveform, data widgets, and parallel."""
+    from openstudio import (
+        AnimatedChartClip,
+        AnimatedCounterClip,
+        AudioClip,
+        AudioTrack,
+    )
+
+    tl = Timeline(width=320, height=180, fps=8, background="#0B1120", id="p17_tl")
+    counter = AnimatedCounterClip(
+        start_val=0.0,
+        end_val=100.0,
+        suffix="%",
+        duration=0.75,
+        label="Uptime",
+    )
+    chart = AnimatedChartClip(
+        kind="bar",
+        labels=["Q1", "Q2", "Q3"],
+        series={"Rev": [20.0, 55.0, 90.0]},
+        duration=0.75,
+        title="Growth",
+    )
+
+    with tl.transaction("choreograph"):
+        tr = tl.add_track("main")
+        c1 = tr.append_clip(counter, duration=0.75, id="counter_clip")
+        tr.add_pause(0.25)
+        c2 = tr.append_clip(chart, duration=0.75, id="chart_clip")
+        assert c1.start == pytest.approx(0.0)
+        assert c2.start == pytest.approx(1.0)
+
+        # Rippling c1 duration from 0.75 -> 1.0 shifts c2 from 1.0 -> 1.25 automatically!
+        tr.set_clip_duration(c1.id, 1.0)
+        assert c2.start == pytest.approx(1.25)
+        assert tl.duration == pytest.approx(2.0)
+
+        # Synthesize procedural chord bed + WAV roundtrip.
+        bed = AudioClip.tone(
+            freq_hz=261.63,
+            duration=1.8,
+            start=0.0,
+            gain_db=-8.0,
+            fade_in=0.1,
+            fade_out=0.1,
+            waveform="chord",
+            id="chord_bed",
+        )
+        tl.add_audio_clip(bed)
+        assert isinstance(tl.audio_track, AudioTrack)
+
+    # Test WAV roundtrip via AudioClip.from_wav
+    wav_path = tmp_path / "bed.wav"
+    wav_path.write_bytes(tl.audio_track.render_wav_bytes(tl.duration))
+    reloaded_audio = AudioClip.from_wav(wav_path)
+    assert reloaded_audio.duration > 1.5
+
+    # Waveform visualization Canvas
+    wf_canvas = tl.render_waveform_canvas(width=400, height=80, bars=32)
+    assert wf_canvas.width == 400
+    assert len(wf_canvas.layers) == 32
+    wf_arr = wf_canvas.render_array()
+    assert float(np.std(wf_arr[:, :, :3])) > 3.0
+
+    # Parallel frame rendering is byte-identical to sequential rendering
+    seq_frames = [
+        np.array(tl.render_frame(i / float(tl.fps)), dtype=np.uint8) for i in range(tl.frame_count)
+    ]
+    par_frames = [np.array(img, dtype=np.uint8) for img in tl.render_frames_parallel(max_workers=4)]
+    assert len(seq_frames) == len(par_frames) == tl.frame_count
+    for s_arr, p_arr in zip(seq_frames, par_frames, strict=True):
+        assert np.array_equal(s_arr, p_arr)
+
+    # Verify counter & chart frames actually animate across time
+    assert not np.array_equal(seq_frames[0], seq_frames[6])
+    assert not np.array_equal(seq_frames[10], seq_frames[-1])
+
+    # Export real audio-muxed H.264 + AAC MP4
+    mp4_out = tl.export_mp4(tmp_path / "muxed.mp4", crf=26, preset="ultrafast")
+    assert mp4_out.exists()
+    mp4_bytes = mp4_out.read_bytes()
+    assert len(mp4_bytes) > 2000
+    assert b"ftyp" in mp4_bytes[:32]
