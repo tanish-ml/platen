@@ -64,7 +64,6 @@ from openstudio.core.errors import (
     LayerOverlapError,
     OpenStudioError,
     SpatialBoundsError,
-    UnsupportedGlyphError,
 )
 from openstudio.core.fonts import FontRegistry, FontStyle
 from openstudio.core.geometry import (
@@ -456,6 +455,7 @@ class Canvas:
         def _validate(_state: dict[str, Layer]) -> None:
             if check_bounds:
                 self.assert_within_bounds(padding=0.0)
+                self.assert_no_full_occlusion()
             if forbid_text_overlap:
                 self.assert_no_overlaps(only_text=True)
 
@@ -1734,33 +1734,31 @@ class Canvas:
                     child.x += new_cx - child_cx
                     child.y += new_cy - child_cy
 
-        if isinstance(layer, TextLayer) and any(
-            k in changes
-            for k in ("text", "font_family", "font_style", "font_size", "max_width", "line_height")
-        ):
-            _, measured_w, measured_h = FontRegistry.wrap_and_measure_text(
-                layer.text,
-                family=layer.font_family,
-                style=layer.font_style,
-                font_size=float(layer.font_size),
-                max_width=layer.max_width,
-                line_height=layer.line_height,
+        if (
+            isinstance(layer, TextLayer)
+            and any(
+                k in changes
+                for k in (
+                    "text",
+                    "font_family",
+                    "font_style",
+                    "font_size",
+                    "max_width",
+                    "width",
+                    "line_height",
+                )
             )
-            layer.width = float(measured_w)
-            layer.height = float(measured_h)
-        elif isinstance(layer, RichTextLayer) and any(
-            k in changes for k in ("spans", "font_family", "font_size", "max_width", "line_height")
-        ):
-            _, measured_w, measured_h = layout_rich_text(
-                layer.spans,
-                font_family=layer.font_family,
-                font_size=layer.font_size,
-                default_color=layer.color,
-                max_width=layer.max_width,
-                line_height=layer.line_height,
+        ) or (
+            isinstance(layer, RichTextLayer)
+            and any(
+                k in changes
+                for k in ("spans", "font_family", "font_size", "max_width", "width", "line_height")
             )
-            layer.width = max(1.0, float(measured_w))
-            layer.height = max(1.0, float(measured_h))
+        ):
+            self._sync_text_bounds(
+                layer,
+                treat_width_as_max=("width" in changes and "max_width" not in changes),
+            )
 
         if any(
             k in changes
@@ -2060,12 +2058,46 @@ class Canvas:
             updated.append(self._move_layer_to_bounds(layer, nr))
         return updated
 
+    def _sync_text_bounds(self, layer: Layer, *, treat_width_as_max: bool = False) -> None:
+        """Recompute exact wrapped pixel dimensions for ``TextLayer`` and ``RichTextLayer``."""
+        if isinstance(layer, TextLayer):
+            effective_max_w = layer.max_width
+            if treat_width_as_max and effective_max_w is None and layer.width > 0.0:
+                effective_max_w = layer.width
+                layer.max_width = effective_max_w
+            _, measured_w, measured_h = FontRegistry.wrap_and_measure_text(
+                layer.text,
+                family=layer.font_family,
+                style=layer.font_style,
+                font_size=float(layer.font_size),
+                max_width=effective_max_w,
+                line_height=layer.line_height,
+            )
+            layer.width = float(measured_w)
+            layer.height = float(measured_h)
+        elif isinstance(layer, RichTextLayer):
+            effective_max_w = layer.max_width
+            if treat_width_as_max and effective_max_w is None and layer.width > 0.0:
+                effective_max_w = layer.width
+                layer.max_width = effective_max_w
+            _, measured_w, measured_h = layout_rich_text(
+                layer.spans,
+                font_family=layer.font_family,
+                font_size=layer.font_size,
+                default_color=layer.color,
+                max_width=effective_max_w,
+                line_height=layer.line_height,
+            )
+            layer.width = max(1.0, float(measured_w))
+            layer.height = max(1.0, float(measured_h))
+
     def assert_within_bounds(self, padding: float = 0.0) -> None:
         """Verify that every visible layer fits inside the canvas inset by ``padding``."""
         safe_bounds = self.bounds.inset(padding)
         for layer in self.layers:
             if not layer.visible or isinstance(layer, AdjustmentLayer):
                 continue
+            self._sync_text_bounds(layer)
             if not safe_bounds.contains(layer.bounds):
                 deltas = layer.bounds.overflow_deltas(safe_bounds)
                 overflow_parts = [
@@ -2090,6 +2122,72 @@ class Canvas:
                     },
                 )
 
+    def assert_no_full_occlusion(self, *, coverage_threshold: float = 0.90) -> None:
+        """Verify no opaque layer covering >= ``coverage_threshold`` occludes layers below.
+
+        Parameters
+        ----------
+        coverage_threshold : float, default=0.90
+            Fraction of total canvas area (``0.0..1.0``) above which an opaque normal-blend
+            layer is treated as a full-canvas background occluder.
+
+        Raises
+        ------
+        LayerOverlapError
+            Raised (``OS-E002``) when a full-canvas opaque layer sits above visible sibling
+            layers in z-order and hides them.
+        """
+        canvas_area = max(1.0, self.bounds.area)
+        visible_layers = [
+            layer
+            for layer in self.layers
+            if layer.visible and not isinstance(layer, (GroupLayer, AdjustmentLayer))
+        ]
+        for idx, occluder in enumerate(visible_layers):
+            if occluder.opacity < 0.85 or occluder.blend_mode != BlendMode.NORMAL:
+                continue
+            if occluder.clip_to is not None:
+                continue
+            if isinstance(occluder, ShapeLayer) and (
+                occluder.fill is None or occluder.clip_shape is not None
+            ):
+                continue
+            inter_canvas = occluder.bounds.intersection(self.bounds)
+            if inter_canvas is None:
+                continue
+            coverage = inter_canvas.area / canvas_area
+            if coverage < coverage_threshold:
+                continue
+            occluded_ids: list[str] = []
+            for lower in visible_layers[:idx]:
+                if lower.z_index >= occluder.z_index:
+                    continue
+                inter = lower.bounds.intersection(occluder.bounds)
+                if (
+                    inter is not None
+                    and lower.bounds.area > 0.0
+                    and inter.area / lower.bounds.area >= 0.90
+                ):
+                    occluded_ids.append(lower.id)
+            if occluded_ids:
+                min_z = min(layer.z_index for layer in visible_layers)
+                raise LayerOverlapError(
+                    f"Layer {occluder.id!r} covers {coverage * 100.0:.1f}% of the canvas "
+                    f"at z_index={occluder.z_index} and fully occludes {len(occluded_ids)} "
+                    f"underlying layer(s): {occluded_ids}.",
+                    remediation=(
+                        f"Send the background layer to the bottom of the stack with "
+                        f"canvas.reorder_layer({occluder.id!r}, {min(0, min_z - 1)}) "
+                        "or pass z_index=0 when creating it."
+                    ),
+                    details={
+                        "occluder_id": occluder.id,
+                        "coverage_ratio": round(coverage, 4),
+                        "occluded_layer_ids": occluded_ids,
+                        "occluder_z_index": occluder.z_index,
+                    },
+                )
+
     def assert_no_overlaps(
         self,
         layer_ids: list[str] | None = None,
@@ -2100,9 +2198,18 @@ class Canvas:
         if layer_ids is not None:
             candidates = [self.get_layer(lid) for lid in layer_ids]
         else:
-            candidates = [layer for layer in self.layers if layer.visible]
+            candidates = [
+                layer
+                for layer in self.layers
+                if layer.visible and not isinstance(layer, (GroupLayer, AdjustmentLayer))
+            ]
         if only_text:
-            candidates = [layer for layer in candidates if isinstance(layer, TextLayer)]
+            candidates = [
+                layer for layer in candidates if isinstance(layer, (TextLayer, RichTextLayer))
+            ]
+
+        for layer in candidates:
+            self._sync_text_bounds(layer)
 
         for idx, layer_a in enumerate(candidates):
             for layer_b in candidates[idx + 1 :]:
@@ -2161,54 +2268,38 @@ class Canvas:
         return ratio
 
     def assert_glyphs_supported(self) -> None:
-        """Assert that every ``TextLayer`` and ``RichTextLayer`` glyph exists in its active font.
+        """Assert that every text layer glyph exists in its active font.
 
         Raises
         ------
         UnsupportedGlyphError
-            Raised (``OS-E005``) with missing characters, layer ID, and remediation guidance.
+            Raised (``OS-E005``) with missing characters, ASCII fallbacks, and remediation.
         """
         for layer in self.layers:
             if not layer.visible or isinstance(layer, AdjustmentLayer):
                 continue
             if isinstance(layer, TextLayer):
-                missing = FontRegistry.check_glyph_coverage(
-                    layer.text, family=layer.font_family, style=layer.font_style
+                FontRegistry.assert_text_glyphs(
+                    layer.text,
+                    family=layer.font_family,
+                    style=layer.font_style,
+                    layer_id=layer.id,
                 )
-                if missing:
-                    raise UnsupportedGlyphError(
-                        f"TextLayer {layer.id!r} contains unsupported glyph(s) {missing!r} "
-                        f"for font family {layer.font_family!r}.",
-                        remediation=(
-                            "Register a Unicode font via FontRegistry.register_font("
-                            f"{layer.font_family!r}, '/path/to/unicode.ttf') or replace the "
-                            "unsupported characters."
-                        ),
-                        details={
-                            "layer_id": layer.id,
-                            "font_family": layer.font_family,
-                            "missing_chars": missing,
-                        },
-                    )
             elif isinstance(layer, RichTextLayer):
                 for span in layer.spans:
-                    missing = FontRegistry.check_glyph_coverage(
-                        span.text, family=layer.font_family, style=span.resolved_style()
+                    FontRegistry.assert_text_glyphs(
+                        span.text,
+                        family=layer.font_family,
+                        style=span.resolved_style(),
+                        layer_id=layer.id,
                     )
-                    if missing:
-                        raise UnsupportedGlyphError(
-                            f"RichTextLayer {layer.id!r} contains unsupported glyph(s) {missing!r} "
-                            f"for font family {layer.font_family!r}.",
-                            remediation=(
-                                "Register a Unicode font via FontRegistry.register_font(...) "
-                                "or replace the unsupported characters."
-                            ),
-                            details={
-                                "layer_id": layer.id,
-                                "font_family": layer.font_family,
-                                "missing_chars": missing,
-                            },
-                        )
+            elif isinstance(layer, TextOnPathLayer):
+                FontRegistry.assert_text_glyphs(
+                    layer.text,
+                    family=layer.font_family,
+                    style=layer.font_style,
+                    layer_id=layer.id,
+                )
 
     def render_image(self) -> Image.Image:
         """Render the current canvas scene graph into an RGBA ``PIL.Image.Image``."""

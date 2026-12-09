@@ -172,6 +172,10 @@ class WorkspaceRuntime:
                 target = value
                 break
         if target is None:
+            registered = getattr(self._session, "_projects", None)
+            if isinstance(registered, dict):
+                target = registered.get(artifact_id)
+        if target is None:
             return {
                 "ok": False,
                 "error": f"Artifact {artifact_id!r} not found in active workspace.",
@@ -180,8 +184,50 @@ class WorkspaceRuntime:
         key = fmt.strip().lower().lstrip(".")
         out = Path(output_path)
         if isinstance(target, Canvas):
+            try:
+                target.assert_no_full_occlusion()
+                target.assert_glyphs_supported()
+            except OpenStudioError as exc:
+                return {
+                    "ok": False,
+                    "error": str(exc),
+                    "diagnostics": exc.to_dict(),
+                }
             if key == "png":
                 written = target.export_png(out)
+                # Post-render sanity check: verify visible foreground layers painted pixels.
+                visible_fg = [
+                    layer
+                    for layer in target.layers
+                    if layer.visible
+                    and type(layer).__name__ not in {"GroupLayer", "AdjustmentLayer"}
+                    and layer.opacity > 0.0
+                ]
+                if visible_fg:
+                    import numpy as np
+
+                    from openstudio.canvas.effects import render_fill_image
+
+                    rendered_arr = np.array(target.render_image(), dtype=np.uint8)
+                    bg_arr = np.array(
+                        render_fill_image(target.width, target.height, target.background),
+                        dtype=np.uint8,
+                    )
+                    if np.array_equal(rendered_arr, bg_arr):
+                        return {
+                            "ok": False,
+                            "error": (
+                                f"[OS-E002] Render sanity check failed for canvas {artifact_id!r}: "
+                                f"0 visible foreground pixels across {len(visible_fg)} visible "
+                                "layer(s) (image matches pure background). Check z-order, "
+                                "clip_to masks, and layer colors."
+                            ),
+                            "diagnostics": {
+                                "code": "OS-E002",
+                                "artifact_id": artifact_id,
+                                "visible_layers": len(visible_fg),
+                            },
+                        }
             elif key == "svg":
                 written = target.export_svg(out)
             else:

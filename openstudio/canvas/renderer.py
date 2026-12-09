@@ -253,12 +253,28 @@ def _rasterize_shape(layer: ShapeLayer) -> tuple[Image.Image, int, int]:
 
 def _rasterize_text(layer: TextLayer) -> tuple[Image.Image, int, int]:
     """Rasterize a ``TextLayer`` into a local RGBA patch and origin ``(ox, oy)``."""
+    FontRegistry.assert_text_glyphs(
+        layer.text,
+        family=layer.font_family,
+        style=layer.font_style,
+        layer_id=layer.id,
+    )
+    effective_max_w = layer.max_width
+    if effective_max_w is None and layer.width > 0.0:
+        single_w, _ = FontRegistry.measure_text(
+            layer.text.replace("\n", " "),
+            family=layer.font_family,
+            style=layer.font_style,
+            font_size=float(layer.font_size),
+        )
+        if single_w > layer.width + 1.0:
+            effective_max_w = layer.width
     lines, measured_w, measured_h = FontRegistry.wrap_and_measure_text(
         layer.text,
         family=layer.font_family,
         style=layer.font_style,
         font_size=float(layer.font_size),
-        max_width=layer.max_width,
+        max_width=effective_max_w,
         line_height=layer.line_height,
     )
     box_w = max(1, int(np.ceil(max(layer.width, measured_w)))) + 4
@@ -374,6 +390,13 @@ def layout_rich_text(
 
 def _rasterize_rich_text(layer: RichTextLayer) -> tuple[Image.Image, int, int]:
     """Rasterize a ``RichTextLayer`` with mixed styles, underlines, and highlight pills."""
+    for span in layer.spans:
+        FontRegistry.assert_text_glyphs(
+            span.text,
+            family=layer.font_family,
+            style=span.resolved_style(),
+            layer_id=layer.id,
+        )
     lines, measured_w, measured_h = layout_rich_text(
         layer.spans,
         font_family=layer.font_family,
@@ -563,6 +586,12 @@ def _rasterize_path(layer: PathLayer) -> tuple[Image.Image, int, int]:
 
 def _rasterize_text_on_path(layer: TextOnPathLayer) -> tuple[Image.Image, int, int]:
     """Rasterize glyphs of ``layer.text`` rotated tangentially along ``layer.path``."""
+    FontRegistry.assert_text_glyphs(
+        layer.text,
+        family=layer.font_family,
+        style=layer.font_style,
+        layer_id=layer.id,
+    )
     pts = layer.path.sample_points(segments_per_curve=32)
     pad = max(12, int(math.ceil(layer.font_size * 1.5)))
     ox = round(layer.x) - pad

@@ -2095,7 +2095,7 @@
       },
       {
         "name": "assert_glyphs_supported",
-        "summary": "Assert that every ``TextLayer`` and ``RichTextLayer`` glyph exists in its active font.",
+        "summary": "Assert that every text layer glyph exists in its active font.",
         "parameters": [],
         "return_type": "None",
         "returns": [],
@@ -2103,7 +2103,31 @@
           {
             "name": "UnsupportedGlyphError",
             "type": "",
-            "description": "Raised (``OS-E005``) with missing characters, layer ID, and remediation guidance."
+            "description": "Raised (``OS-E005``) with missing characters, ASCII fallbacks, and remediation."
+          }
+        ],
+        "examples": []
+      },
+      {
+        "name": "assert_no_full_occlusion",
+        "summary": "Verify no opaque layer covering >= ``coverage_threshold`` occludes layers below.",
+        "parameters": [
+          {
+            "name": "coverage_threshold",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 0.9,
+            "description": "Fraction of total canvas area (``0.0..1.0``) above which an opaque normal-blend layer is treated as a full-canvas background occluder."
+          }
+        ],
+        "return_type": "None",
+        "returns": [],
+        "raises": [
+          {
+            "name": "LayerOverlapError",
+            "type": "",
+            "description": "Raised (``OS-E002``) when a full-canvas opaque layer sits above visible sibling layers in z-order and hides them."
           }
         ],
         "examples": []

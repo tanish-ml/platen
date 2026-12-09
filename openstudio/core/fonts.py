@@ -11,6 +11,8 @@ from PIL import ImageFont
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont, TTFOpenFile
 
+from openstudio.core.errors import UnsupportedGlyphError
+
 _FONTS_DIR = Path(reportlab.__file__).resolve().parent / "fonts"
 _SYSTEM_FONT_DIRS: tuple[Path, ...] = (
     Path("C:/Windows/Fonts"),
@@ -19,6 +21,33 @@ _SYSTEM_FONT_DIRS: tuple[Path, ...] = (
     Path("/Library/Fonts"),
     Path.home() / "Library" / "Fonts",
 )
+
+_ASCII_FALLBACK_MAP: dict[str, str] = {
+    "\u2192": "->",  # →
+    "\u2190": "<-",  # ←
+    "\u2191": "^",  # ↑
+    "\u2193": "v",  # ↓
+    "\u2194": "<->",  # ↔
+    "\u21d2": "=>",  # ⇒
+    "\u2014": "--",  # —
+    "\u2013": "-",  # –
+    "\u2026": "...",  # …
+    "\u2022": "*",  # •
+    "\u2713": "[ok]",  # ✓
+    "\u2714": "[ok]",  # ✔
+    "\u2717": "[x]",  # ✗
+    "\u2718": "[x]",  # ✘
+    "\u00d7": "x",  # ×
+    "\u00f7": "/",  # ÷
+    "\u00b1": "+/-",  # ±
+    "\u2260": "!=",  # ≠
+    "\u2264": "<=",  # ≤
+    "\u2265": ">=",  # ≥
+    "\u2248": "~",  # ≈
+    "\u2605": "*",  # ★
+    "\u00a9": "(c)",  # ©
+    "\u2122": "(TM)",  # ™
+}
 
 
 class FontStyle(StrEnum):
@@ -217,6 +246,66 @@ class FontRegistry:
                 seen.add(ch)
                 missing.append(ch)
         return missing
+
+    @classmethod
+    def suggest_ascii_fallbacks(cls, missing: list[str]) -> dict[str, str]:
+        """Return a mapping of unsupported Unicode characters to readable ASCII replacements."""
+        return {ch: _ASCII_FALLBACK_MAP[ch] for ch in missing if ch in _ASCII_FALLBACK_MAP}
+
+    @classmethod
+    def assert_text_glyphs(
+        cls,
+        text: str,
+        *,
+        family: str = "sans",
+        style: FontStyle | str = FontStyle.REGULAR,
+        layer_id: str = "<text>",
+    ) -> None:
+        """Raise ``UnsupportedGlyphError`` (``OS-E005``) if ``text`` has missing glyphs.
+
+        Parameters
+        ----------
+        text : str
+            UTF-8 string to validate against the active font's ``cmap`` table.
+        family : str, default="sans"
+            Logical font family or registered custom font name.
+        style : FontStyle or str, default=FontStyle.REGULAR
+            Font weight/posture variant.
+        layer_id : str, default="<text>"
+            Identifier of the layer for compiler-style diagnostics.
+
+        Raises
+        ------
+        UnsupportedGlyphError
+            Raised (``OS-E005``) with missing characters, ASCII fallback hints, and remediation.
+        """
+        missing = cls.check_glyph_coverage(text, family=family, style=style)
+        if not missing:
+            return
+        fallbacks = cls.suggest_ascii_fallbacks(missing)
+        if fallbacks:
+            repl_str = ", ".join(f"{ch!r} -> {asc!r}" for ch, asc in fallbacks.items())
+            remediation = (
+                f"Replace unsupported glyph(s) with ASCII fallbacks ({repl_str}) or "
+                f"register a Unicode font via FontRegistry.register_font({family!r}, "
+                "'/path/to/unicode.ttf')."
+            )
+        else:
+            remediation = (
+                f"Register a Unicode font via FontRegistry.register_font({family!r}, "
+                "'/path/to/unicode.ttf') or replace the unsupported characters with ASCII."
+            )
+        raise UnsupportedGlyphError(
+            f"Layer {layer_id!r} contains unsupported glyph(s) {missing!r} "
+            f"for font family {family!r}.",
+            remediation=remediation,
+            details={
+                "layer_id": layer_id,
+                "font_family": family,
+                "missing_chars": missing,
+                "ascii_fallbacks": fallbacks,
+            },
+        )
 
     @classmethod
     def resolve_ttf_path(
@@ -431,7 +520,17 @@ class FontRegistry:
                 current = chunk
             lines.append(current)
         measured = max((width_of(line) for line in lines), default=0.0)
-        return (lines, measured, len(lines) * font_size * line_height)
+        nominal_h = len(lines) * font_size * line_height
+        # Ensure wrapped pixel height never underestimates rendered Pillow glyph descenders.
+        if lines:
+            pil_font = cls.get_pil_font(family=family, style=style, font_size=font_size)
+            last_bbox = pil_font.getbbox(lines[-1] or "Ag")
+            last_h = float(max(last_bbox[3], font_size))
+            rendered_h = (len(lines) - 1) * font_size * line_height + last_h
+            total_h = max(nominal_h, rendered_h)
+        else:
+            total_h = nominal_h
+        return (lines, measured, total_h)
 
 
 __all__ = ["FontRegistry", "FontStyle"]
