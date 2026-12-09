@@ -1,0 +1,377 @@
+"""Twelve graded benchmark tasks spanning Canvas, Document, Timeline, and Cross-App pipelines."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+import numpy as np
+
+from openstudio import Canvas, Document, Timeline
+
+
+@dataclass(frozen=True, slots=True)
+class BenchmarkTask:
+    """Define a single graded benchmark task with programmatic verification.
+
+    Parameters
+    ----------
+    task_id : str
+        Short identifier (for example ``"C1"``, ``"D3"``, ``"X2"``).
+    category : str
+        Task domain (``"Canvas"``, ``"Document"``, ``"Timeline"``, or ``"Cross-App"``).
+    title : str
+        Concise human-readable task title.
+    prompt : str
+        Natural-language instruction given to an LLM provider.
+    verifier : Callable[[dict[str, Any]], None]
+        Programmatic assertion function inspecting the execution namespace.
+    turn1_code : str
+        Initial script used by ``OfflineOracleProvider`` (may trigger a spatial error).
+    repaired_code : str
+        Self-repaired script used on Turn 2+ after inspecting the compiler error.
+    max_turns : int, default=3
+        Maximum self-repair attempts allowed.
+    """
+
+    task_id: str
+    category: str
+    title: str
+    prompt: str
+    verifier: Callable[[dict[str, Any]], None]
+    turn1_code: str
+    repaired_code: str
+    max_turns: int = 3
+
+
+def _verify_canvas_non_uniform(ns: dict[str, Any], min_layers: int = 2) -> Canvas:
+    obj = ns.get("result")
+    assert isinstance(obj, Canvas), "Expected `result` to be an openstudio.Canvas."
+    assert len(obj.layers) >= min_layers
+    obj.assert_within_bounds(padding=0.0)
+    arr = obj.render_array()
+    assert float(np.std(arr[:, :, :3])) > 5.0, "Rendered canvas lacks visual variance."
+    return obj
+
+
+def _verify_document_pdf(ns: dict[str, Any], min_pages: int = 1) -> Document:
+    obj = ns.get("result")
+    assert isinstance(obj, Document), "Expected `result` to be an openstudio.Document."
+    obj.verify_layout()
+    pdf_bytes = obj.render_pdf_bytes()
+    assert pdf_bytes.startswith(b"%PDF-")
+    pages = obj.render_pages_images(dpi=72)
+    assert len(pages) >= min_pages
+    return obj
+
+
+def _verify_timeline(ns: dict[str, Any], min_frames: int = 5) -> Timeline:
+    obj = ns.get("result")
+    assert isinstance(obj, Timeline), "Expected `result` to be an openstudio.Timeline."
+    obj.assert_no_track_overlaps()
+    frames = obj.render_frames_array()
+    assert frames.shape[0] >= min_frames
+    assert float(np.std(frames[:, :, :, :3])) > 3.0
+    return obj
+
+
+def get_benchmark_tasks() -> list[BenchmarkTask]:
+    """Return the canonical 12-task OpenStudio benchmark suite across 4 categories."""
+    return [
+        # --- Canvas (3) ---
+        BenchmarkTask(
+            task_id="C1",
+            category="Canvas",
+            title="Gradient Hero Card & WCAG Contrast",
+            prompt=(
+                "Create an 800x450 Canvas named `result` with a LinearGradient background, "
+                "a centered card, and WCAG AA verified headline text."
+            ),
+            verifier=lambda ns: (
+                _verify_canvas_non_uniform(ns, min_layers=2).assert_contrast("title", min_ratio=4.5)
+                and None
+            ),
+            turn1_code=(
+                "result = Canvas(800, 450, background=LinearGradient('#0B1120', '#1E3A8A', 45), "
+                "id='c1')\n"
+                "with result.transaction('draft'):\n"
+                "    card = result.add_shape('rect', width=640, height=320, fill='#1E293B', "
+                "id='card')\n"
+                "    result.align_to(card.id, anchor=Anchor.CENTER)\n"
+                "    t = result.add_text('OpenStudio', font_size=44, color='#1E293B', id='title')\n"
+                "    result.align_to(t.id, target=card.id, anchor=Anchor.CENTER)\n"
+                "result.assert_contrast('title', min_ratio=4.5)\n"
+            ),
+            repaired_code=(
+                "result = Canvas(800, 450, background=LinearGradient('#0B1120', '#1E3A8A', 45), "
+                "id='c1')\n"
+                "with result.transaction('repaired'):\n"
+                "    card = result.add_shape('rect', width=640, height=320, fill='#1E293B', "
+                "id='card')\n"
+                "    result.align_to(card.id, anchor=Anchor.CENTER)\n"
+                "    t = result.add_text('OpenStudio', font_size=44, color='#FFFFFF', id='title')\n"
+                "    result.align_to(t.id, target=card.id, anchor=Anchor.CENTER)\n"
+                "result.assert_contrast('title', min_ratio=4.5)\n"
+            ),
+        ),
+        BenchmarkTask(
+            task_id="C2",
+            category="Canvas",
+            title="Rotated Accent Badge & Bounds Repair",
+            prompt=(
+                "Create a 640x360 Canvas named `result` with a rotated accent badge safely "
+                "aligned inside canvas bounds."
+            ),
+            verifier=lambda ns: _verify_canvas_non_uniform(ns, min_layers=2) and None,
+            turn1_code=(
+                "result = Canvas(640, 360, background='#0F172A', id='c2')\n"
+                "with result.transaction('bad_bounds'):\n"
+                "    result.add_shape('rect', x=580, y=20, width=120, height=80, rotation=30.0, "
+                "fill='#38BDF8', id='badge')\n"
+            ),
+            repaired_code=(
+                "result = Canvas(640, 360, background='#0F172A', id='c2')\n"
+                "with result.transaction('repaired_bounds'):\n"
+                "    b = result.add_shape('rect', width=120, height=80, rotation=30.0, "
+                "fill='#38BDF8', id='badge')\n"
+                "    result.align_to(b.id, anchor=Anchor.TOP_RIGHT, margin=48.0)\n"
+                "    t = result.add_text('NEW', font_size=24, color='#FFFFFF', id='lbl')\n"
+                "    result.align_to(t.id, anchor=Anchor.CENTER_LEFT, margin=48.0)\n"
+            ),
+        ),
+        BenchmarkTask(
+            task_id="C3",
+            category="Canvas",
+            title="Distributed 3-Card Row Without Overlap",
+            prompt=(
+                "Create an 800x400 Canvas named `result` with 3 evenly distributed cards and "
+                "non-overlapping text labels."
+            ),
+            verifier=lambda ns: (
+                _verify_canvas_non_uniform(ns, min_layers=3).assert_no_overlaps(only_text=True)
+                and None
+            ),
+            turn1_code=(
+                "result = Canvas(800, 400, background='#FFFFFF', id='c3')\n"
+                "with result.transaction('overlap', forbid_text_overlap=True):\n"
+                "    result.add_text('Card A', x=40, y=40, font_size=28, id='t1')\n"
+                "    result.add_text('Card B', x=44, y=44, font_size=28, id='t2')\n"
+            ),
+            repaired_code=(
+                "result = Canvas(800, 400, background='#FFFFFF', id='c3')\n"
+                "with result.transaction('clean_row', forbid_text_overlap=True):\n"
+                "    ids = []\n"
+                "    for idx, col in enumerate(['#38BDF8', '#22C55E', '#A855F7']):\n"
+                "        box = result.add_shape('rect', width=180, height=120, fill=col, "
+                "id=f'card_{idx}')\n"
+                "        ids.append(box.id)\n"
+                "    result.distribute_horizontally(ids, bounds=Rect(60, 120, 680, 140))\n"
+                "    result.align_group(ids, edge='top')\n"
+                "    t1 = result.add_text('Card A', font_size=22, color='#0F172A', id='t1')\n"
+                "    result.place_below(t1.id, 'card_0', gap=12.0, align='center')\n"
+                "    t2 = result.add_text('Card B', font_size=22, color='#0F172A', id='t2')\n"
+                "    result.place_below(t2.id, 'card_1', gap=12.0, align='center')\n"
+            ),
+        ),
+        # --- Document (3) ---
+        BenchmarkTask(
+            task_id="D1",
+            category="Document",
+            title="A4 Report with Native Bar Chart & Callout",
+            prompt=(
+                "Create an A4 Document named `result` containing a heading, Callout card, "
+                "native bar Chart, and running footer."
+            ),
+            verifier=lambda ns: _verify_document_pdf(ns, min_pages=1) and None,
+            turn1_code=(
+                "result = Document(size='A4', title='KPI Report', id='d1')\n"
+                "result.set_footer('Page {page} of {total}')\n"
+                "with result.transaction('build'):\n"
+                "    result.add_heading('Quarterly Metrics', level=1)\n"
+                "    result.add_callout('Target Met', 'Latency stayed below 100ms.', "
+                "variant='success')\n"
+                "    result.add_chart('bar', ['Q1', 'Q2', 'Q3'], {'ms': [120, 95, 70]}, "
+                "title='Latency')\n"
+            ),
+            repaired_code="",
+        ),
+        BenchmarkTask(
+            task_id="D2",
+            category="Document",
+            title="Markdown-to-Document Compiler with GFM Table",
+            prompt=(
+                "Compile a Markdown report with heading, bullets, and GFM table into `result`."
+            ),
+            verifier=lambda ns: _verify_document_pdf(ns, min_pages=1) and None,
+            turn1_code=(
+                "md = '# Architecture\\n\\n- Fast\\n- Headless\\n\\n"
+                "| Engine | Status |\\n| --- | --- |\\n| Canvas | PASS |\\n'\n"
+                "result = Document.from_markdown(md, title='MD Bench')\n"
+            ),
+            repaired_code="",
+        ),
+        BenchmarkTask(
+            task_id="D3",
+            category="Document",
+            title="16:9 Slide Deck Overflow Recovery",
+            prompt=(
+                "Create a 16:9 Document named `result` with 18 bullet items split cleanly "
+                "across slides with zero LayoutOverflowError."
+            ),
+            verifier=lambda ns: _verify_document_pdf(ns, min_pages=2) and None,
+            turn1_code=(
+                "result = Document(size='16:9', margins=40.0, id='d3')\n"
+                "items = [f'Milestone item {i} with measurable impact.' for i in range(18)]\n"
+                "with result.transaction('packed'):\n"
+                "    result.add_heading('All Milestones', level=1)\n"
+                "    result.add_bullet_list(items, font_size=14.0, item_gap=10.0)\n"
+            ),
+            repaired_code=(
+                "result = Document(size='16:9', margins=40.0, id='d3')\n"
+                "items = [f'Milestone item {i} with measurable impact.' for i in range(18)]\n"
+                "with result.transaction('split_slides'):\n"
+                "    result.add_heading('Milestones (1/2)', level=1)\n"
+                "    result.add_bullet_list(items[:9], font_size=13.0, item_gap=8.0)\n"
+                "    result.add_page()\n"
+                "    result.add_heading('Milestones (2/2)', level=1)\n"
+                "    result.add_bullet_list(items[9:], font_size=13.0, item_gap=8.0)\n"
+            ),
+        ),
+        # --- Timeline (3) ---
+        BenchmarkTask(
+            task_id="T1",
+            category="Timeline",
+            title="Keyframed Opacity & Easing Intro",
+            prompt=(
+                "Create a 320x180 10fps Timeline named `result` with a keyframed fade-in clip."
+            ),
+            verifier=lambda ns: _verify_timeline(ns, min_frames=10) and None,
+            turn1_code=(
+                "c = Canvas(320, 180, background='#0F172A', id='t1_c')\n"
+                "with c.transaction('b'):\n"
+                "    s = c.add_shape('rect', width=140, height=70, fill='#38BDF8', id='s1')\n"
+                "    c.align_to(s.id, anchor=Anchor.CENTER)\n"
+                "result = Timeline(320, 180, fps=10, id='t1')\n"
+                "with result.transaction('seq'):\n"
+                "    result.add_clip('main', c, start=0.0, duration=1.0, "
+                "opacity=[Keyframe(0.0, 0.0), Keyframe(0.5, 1.0, Easing.EASE_OUT)])\n"
+            ),
+            repaired_code="",
+        ),
+        BenchmarkTask(
+            task_id="T2",
+            category="Timeline",
+            title="Track Overlap Detection & Self-Repair",
+            prompt=(
+                "Create a 320x180 10fps Timeline named `result` sequencing two non-overlapping "
+                "clips on a single track."
+            ),
+            verifier=lambda ns: _verify_timeline(ns, min_frames=10) and None,
+            turn1_code=(
+                "result = Timeline(320, 180, fps=10, id='t2')\n"
+                "with result.transaction('bad_overlap'):\n"
+                "    result.add_clip('main', '#38BDF8', start=0.0, duration=0.8, id='a')\n"
+                "    result.add_clip('main', '#22C55E', start=0.4, duration=0.8, id='b')\n"
+            ),
+            repaired_code=(
+                "result = Timeline(320, 180, fps=10, id='t2')\n"
+                "with result.transaction('fixed_seq'):\n"
+                "    result.add_clip('main', '#38BDF8', start=0.0, duration=0.5, id='a')\n"
+                "    result.add_clip('main', '#22C55E', start=0.5, duration=0.5, id='b')\n"
+            ),
+        ),
+        BenchmarkTask(
+            task_id="T3",
+            category="Timeline",
+            title="Multi-Track Slide Transition Sequence",
+            prompt=(
+                "Create a 320x180 10fps Timeline named `result` using a slide_left transition."
+            ),
+            verifier=lambda ns: _verify_timeline(ns, min_frames=10) and None,
+            turn1_code=(
+                "result = Timeline(320, 180, fps=10, id='t3')\n"
+                "with result.transaction('slides'):\n"
+                "    result.add_clip('bg', LinearGradient('#0F172A', '#1E3A8A', 90), "
+                "start=0.0, duration=1.0)\n"
+                "    result.add_clip('fg', '#38BDF8', start=0.2, duration=0.8, "
+                "transition_in=Transition('slide_left', 0.3))\n"
+            ),
+            repaired_code="",
+        ),
+        # --- Cross-App (3) ---
+        BenchmarkTask(
+            task_id="X1",
+            category="Cross-App",
+            title="Zero-Copy Canvas Embedded in 16:9 Document Grid",
+            prompt=(
+                "Build a Canvas chart and embed it zero-copy inside a 2-column 16:9 Document "
+                "named `result`."
+            ),
+            verifier=lambda ns: _verify_document_pdf(ns, min_pages=1) and None,
+            turn1_code=(
+                "ch = Canvas(400, 220, background='#0F172A', id='x1_ch')\n"
+                "with ch.transaction('d'):\n"
+                "    b = ch.add_shape('rect', width=120, height=120, fill='#38BDF8', id='b')\n"
+                "    ch.align_to(b.id, anchor=Anchor.CENTER)\n"
+                "result = Document(size='16:9', margins=40.0, id='x1')\n"
+                "with result.transaction('slide'):\n"
+                "    result.add_heading('Cross-App Grid', level=1)\n"
+                "    result.add_grid([Paragraph('Left copy.'), CanvasEmbed(ch, width=360.0)])\n"
+            ),
+            repaired_code="",
+        ),
+        BenchmarkTask(
+            task_id="X2",
+            category="Cross-App",
+            title="3-Way Pipeline: Canvas -> Timeline -> Document",
+            prompt=(
+                "Compose a Canvas, sequence it on a Timeline, and embed a sampled keyframe "
+                "directly into a Document named `result`."
+            ),
+            verifier=lambda ns: _verify_document_pdf(ns, min_pages=1) and None,
+            turn1_code=(
+                "c = Canvas(320, 180, background='#0F172A', id='x2_c')\n"
+                "with c.transaction('c'):\n"
+                "    s = c.add_shape('ellipse', width=90, height=90, fill='#22C55E', id='e')\n"
+                "    c.align_to(s.id, anchor=Anchor.CENTER)\n"
+                "tl = Timeline(320, 180, fps=10, id='x2_tl')\n"
+                "with tl.transaction('tl'):\n"
+                "    tl.add_clip('main', c, start=0.0, duration=1.0)\n"
+                "result = Document(size='16:9', margins=40.0, id='x2_doc')\n"
+                "with result.transaction('doc'):\n"
+                "    result.add_heading('3-Way Hero Frame', level=1)\n"
+                "    result.add_canvas_embed(tl.frame_as_canvas(0.5), width=360.0)\n"
+            ),
+            repaired_code="",
+        ),
+        BenchmarkTask(
+            task_id="X3",
+            category="Cross-App",
+            title="Cross-App Embed Width Overflow Self-Repair",
+            prompt=(
+                "Embed a Canvas in an A4 Document named `result` and repair any horizontal "
+                "LayoutOverflowError."
+            ),
+            verifier=lambda ns: _verify_document_pdf(ns, min_pages=1) and None,
+            turn1_code=(
+                "ch = Canvas(400, 200, background='#0F172A', id='x3_ch')\n"
+                "with ch.transaction('c'):\n"
+                "    ch.add_shape('rect', x=20, y=20, width=80, height=80, fill='#38BDF8')\n"
+                "result = Document(size='A4', margins=48.0, id='x3')\n"
+                "with result.transaction('too_wide'):\n"
+                "    result.add_canvas_embed(ch, width=700.0, id='wide_embed')\n"
+            ),
+            repaired_code=(
+                "ch = Canvas(400, 200, background='#0F172A', id='x3_ch')\n"
+                "with ch.transaction('c'):\n"
+                "    ch.add_shape('rect', x=20, y=20, width=80, height=80, fill='#38BDF8')\n"
+                "result = Document(size='A4', margins=48.0, id='x3')\n"
+                "with result.transaction('fitted'):\n"
+                "    result.add_canvas_embed(ch, width=460.0, id='wide_embed')\n"
+            ),
+        ),
+    ]
+
+
+__all__ = ["BenchmarkTask", "get_benchmark_tasks"]

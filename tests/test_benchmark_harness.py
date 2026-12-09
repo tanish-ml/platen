@@ -1,0 +1,35 @@
+"""Verification tests for the 12-task OpenStudio benchmark harness and Markdown report."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from agent_kit.benchmark_runner import BenchmarkRunner, OfflineOracleProvider
+from agent_kit.evals.benchmark_tasks import get_benchmark_tasks
+
+
+def test_offline_oracle_benchmark_suite_and_report(tmp_path: Path) -> None:
+    """Verify all 12 tasks pass with OfflineOracleProvider and produce BENCHMARK_REPORT.md."""
+    tasks = get_benchmark_tasks()
+    assert len(tasks) == 12
+    assert {t.category for t in tasks} == {"Canvas", "Document", "Timeline", "Cross-App"}
+
+    runner = BenchmarkRunner(provider=OfflineOracleProvider())
+    results = runner.run_all(tasks)
+    assert len(results) == 12
+    assert all(r.repaired_pass for r in results)
+
+    # Confirm genuine self-repair occurred on error-seeded tasks.
+    repaired_after_error = [r for r in results if not r.first_shot_pass and r.repaired_pass]
+    assert len(repaired_after_error) == 6
+    caught_codes = {exc for r in repaired_after_error for exc in r.exceptions_caught}
+    assert any("OS-E001" in code for code in caught_codes)
+    assert any("OS-E002" in code for code in caught_codes)
+    assert any("OS-E003" in code for code in caught_codes)
+    assert any("OS-E101" in code for code in caught_codes)
+    assert any("OS-E301" in code for code in caught_codes)
+
+    report_path = runner.write_markdown_report(results, tmp_path / "BENCHMARK_REPORT.md")
+    text = report_path.read_text(encoding="utf-8")
+    assert "# OpenStudio LLM Benchmark Report" in text
+    assert "12/12 (100.0%)" in text
