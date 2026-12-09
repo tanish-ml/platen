@@ -15,7 +15,7 @@ from openstudio.core.errors import (
 from openstudio.core.fonts import FontRegistry, FontStyle
 from openstudio.core.geometry import Anchor, Padding, Rect
 from openstudio.core.graph import StateDiff, TransactionRecord, VersionedStateGraph
-from openstudio.core.ipc import IPCBroadcaster, ViewportEvent
+from openstudio.core.ipc import IPCBroadcaster, LocalWebSocketHub, ViewportEvent
 from openstudio.core.protocols import RenderableCanvas, StatefulArtifact
 from openstudio.core.session import Session
 
@@ -29,6 +29,7 @@ __all__ = [
     "LayerNotFoundError",
     "LayerOverlapError",
     "LayoutOverflowError",
+    "LocalWebSocketHub",
     "OpenStudioError",
     "Padding",
     "Rect",

@@ -43,6 +43,29 @@ class OpenStudioError(Exception):
         """Return the programmatic remediation suggestion alias for ``remediation``."""
         return self.remediation
 
+    def __str__(self) -> str:
+        """Render a compiler-style diagnostic string with optional remediation."""
+        text = f"[{self.code}] {type(self).__name__}: {self.message}"
+        if self.remediation:
+            text += f"\n  Remediation: {self.remediation}"
+        return text
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize the diagnostic into a structured dictionary.
+
+        Returns
+        -------
+        dict[str, Any]
+            Mapping with ``error_type``, ``code``, ``message``, ``remediation``, ``details``.
+        """
+        return {
+            "error_type": type(self).__name__,
+            "code": self.code,
+            "message": self.message,
+            "remediation": self.remediation,
+            "details": self.details,
+        }
+
 
 class SpatialBoundsError(OpenStudioError):
     """Signal that one or more canvas layers extend beyond permitted canvas boundaries.

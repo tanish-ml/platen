@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+import copy
+import time
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from typing import Any, Generic, TypeVar
+
+from openstudio.core.errors import InvalidTransactionError
 
 StateT = TypeVar("StateT")
 
@@ -28,6 +32,25 @@ class StateDiff:
     modified: tuple[str, ...] = ()
     removed: tuple[str, ...] = ()
 
+    @property
+    def is_empty(self) -> bool:
+        """Return ``True`` when no nodes were added, modified, or removed."""
+        return not (self.added or self.modified or self.removed)
+
+    def to_dict(self) -> dict[str, list[str]]:
+        """Return a JSON-compatible dictionary of the diff.
+
+        Returns
+        -------
+        dict[str, list[str]]
+            Mapping with ``added``, ``modified`` and ``removed`` lists.
+        """
+        return {
+            "added": list(self.added),
+            "modified": list(self.modified),
+            "removed": list(self.removed),
+        }
+
 
 @dataclass(frozen=True, slots=True)
 class TransactionRecord:
@@ -49,6 +72,21 @@ class TransactionRecord:
     label: str
     timestamp: float
     diff: StateDiff
+
+    def to_dict(self) -> dict[str, Any]:
+        """Return a JSON-compatible dictionary of the record.
+
+        Returns
+        -------
+        dict[str, Any]
+            Serialized record including the nested diff dictionary.
+        """
+        return {
+            "version": self.version,
+            "label": self.label,
+            "timestamp": self.timestamp,
+            "diff": self.diff.to_dict(),
+        }
 
 
 class VersionedStateGraph(Generic[StateT]):
@@ -105,6 +143,7 @@ class VersionedStateGraph(Generic[StateT]):
         *,
         validator: Callable[[StateT], None] | None = None,
         on_commit: Callable[[TransactionRecord, StateT], None] | None = None,
+        on_rollback: Callable[[BaseException, StateT], None] | None = None,
     ) -> Iterator[StateT]:
         """Execute mutations inside an atomic copy-on-write transaction context.
 
@@ -116,6 +155,8 @@ class VersionedStateGraph(Generic[StateT]):
             Post-mutation invariant hook; raising any exception rolls back the snapshot.
         on_commit : Callable[[TransactionRecord, StateT], None] or None, default=None
             Callback invoked immediately after a validated transaction commits.
+        on_rollback : Callable[[BaseException, StateT], None] or None, default=None
+            Telemetry callback invoked after rollback; its own errors are suppressed.
 
         Yields
         ------
@@ -127,11 +168,51 @@ class VersionedStateGraph(Generic[StateT]):
         InvalidTransactionError
             Raised when attempting to nest transactions on the same state graph.
         """
-        if self._version >= 0:
-            raise NotImplementedError(
-                "Phase 0 stub: VersionedStateGraph.transaction is implemented in Phase 1."
+        if self._in_transaction:
+            raise InvalidTransactionError(
+                "Nested transaction detected on the same state graph.",
+                remediation=(
+                    "Do not nest `with proj.transaction():` blocks; combine mutations "
+                    "into a single transaction or execute sequentially."
+                ),
+                details={"version": self._version},
             )
-        yield self._state
+        if self._clone_fn is not None:
+            snapshot = self._clone_fn(self._state)
+        else:
+            snapshot = copy.deepcopy(self._state)
+        self._in_transaction = True
+        try:
+            yield self._state
+            if validator is not None:
+                validator(self._state)
+        except BaseException as exc:
+            self._state = snapshot
+            self._in_transaction = False
+            if on_rollback is not None:
+                with suppress(Exception):
+                    on_rollback(exc, self._state)
+            raise
+        diff = self._compute_diff(snapshot, self._state)
+        self._version += 1
+        record = TransactionRecord(
+            version=self._version, label=label, timestamp=time.time(), diff=diff
+        )
+        self._history.append(record)
+        self._in_transaction = False
+        if on_commit is not None:
+            on_commit(record, self._state)
+
+    def _compute_diff(self, before: StateT, after: StateT) -> StateDiff:
+        """Compute the structural diff between two states."""
+        if self._diff_fn is not None:
+            return self._diff_fn(before, after)
+        if isinstance(before, Mapping) and isinstance(after, Mapping):
+            added = tuple(sorted(str(k) for k in after if k not in before))
+            removed = tuple(sorted(str(k) for k in before if k not in after))
+            modified = tuple(sorted(str(k) for k in after if k in before and before[k] != after[k]))
+            return StateDiff(added=added, modified=modified, removed=removed)
+        return StateDiff()
 
     def inspect_history(self) -> list[dict[str, Any]]:
         """Serialize committed transaction history into JSON-compatible dictionaries.
@@ -141,9 +222,7 @@ class VersionedStateGraph(Generic[StateT]):
         list[dict[str, Any]]
             Ordered list of serialized ``TransactionRecord`` dictionaries.
         """
-        raise NotImplementedError(
-            "Phase 0 stub: VersionedStateGraph.inspect_history is implemented in Phase 1."
-        )
+        return [record.to_dict() for record in self._history]
 
 
 __all__ = ["StateDiff", "TransactionRecord", "VersionedStateGraph"]

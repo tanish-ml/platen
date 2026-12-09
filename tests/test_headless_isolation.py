@@ -24,3 +24,13 @@ def test_openstudio_package_contains_zero_pyside6_imports() -> None:
                 assert not node.module.startswith("PySide6"), (
                     f"Forbidden GUI import {node.module!r} in {py_path}"
                 )
+
+
+def test_import_openstudio_does_not_load_pyside6() -> None:
+    """Importing ``openstudio`` in a fresh interpreter must leave PySide6 unloaded."""
+    import subprocess
+    import sys
+
+    code = "import sys, openstudio; sys.exit(1 if 'PySide6' in sys.modules else 0)"
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
