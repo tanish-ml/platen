@@ -1268,6 +1268,21 @@
         "examples": []
       },
       {
+        "name": "preflight_audit",
+        "summary": "Run automated publishing QA checks and return a scored preflight audit report. Checks unfilled ``{{slot}}`` placeholders (``OS-W101``), low-DPI embedded figures (``OS-W102``), tight margins (``OS-W103``), low WCAG text contrast (``OS-W104``), and empty pages or trailing orphan headings (``OS-W105``).",
+        "parameters": [],
+        "return_type": "dict[str, Any]",
+        "returns": [
+          {
+            "name": "dict[str, Any]",
+            "type": "",
+            "description": "Dictionary containing ``score`` (``0..100``), ``passed`` (``bool``), ``warning_count`` (``int``), and ``warnings`` (``list[dict[str, str]]``)."
+          }
+        ],
+        "raises": [],
+        "examples": []
+      },
+      {
         "name": "redo",
         "summary": "Re-apply the most recently undone document snapshot.",
         "parameters": [],
@@ -2864,6 +2879,14 @@
             "description": ""
           },
           {
+            "name": "keep_together",
+            "annotation": "bool",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": true,
+            "description": ""
+          },
+          {
             "name": "id",
             "annotation": "str",
             "kind": "keyword_only",
@@ -2964,6 +2987,14 @@
             "description": ""
           },
           {
+            "name": "keep_together",
+            "annotation": "bool",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": true,
+            "description": ""
+          },
+          {
             "name": "id",
             "annotation": "str",
             "kind": "keyword_only",
@@ -3053,6 +3084,14 @@
             "kind": "positional_or_keyword",
             "required": false,
             "default": "center",
+            "description": ""
+          },
+          {
+            "name": "keep_together",
+            "annotation": "bool",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": true,
             "description": ""
           },
           {
@@ -3401,6 +3440,14 @@
             "kind": "positional_or_keyword",
             "required": false,
             "default": 68.0,
+            "description": ""
+          },
+          {
+            "name": "keep_together",
+            "annotation": "bool",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": true,
             "description": ""
           },
           {

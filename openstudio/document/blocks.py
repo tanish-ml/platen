@@ -261,6 +261,7 @@ class Chart(Block):
     title: str | None = None
     colors: Sequence[str] | None = None
     height: float = 180.0
+    keep_together: bool = True
 
     def __post_init__(self) -> None:
         """Validate chart kind and height."""
@@ -309,6 +310,7 @@ class Callout(Block):
     font_size: float = 10.5
     padding: float = 12.0
     link_url: str | None = None
+    keep_together: bool = True
 
     def __post_init__(self) -> None:
         """Validate callout semantic variant."""
@@ -343,6 +345,7 @@ class CanvasEmbed(Block):
     height: float | None = None
     caption: str | None = None
     align: str = "center"
+    keep_together: bool = True
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize embedded canvas metadata into a JSON-compatible dictionary."""
@@ -458,6 +461,7 @@ class MetricStrip(Block):
     accent_color: str = "#0284C7"
     bg_color: str = "#F8FAFC"
     height: float = 68.0
+    keep_together: bool = True
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize KPI metric strip entries and colors into a JSON-compatible dict."""

@@ -506,6 +506,121 @@ class DocumentLayoutSolver:
                     _start_new_page()
                     continue
 
+                # Cross-page Paragraph splitting when auto_paginate is active
+                if isinstance(block, Paragraph) and auto_paginate:
+                    lines, _, para_h = FontRegistry.wrap_and_measure_text(
+                        block.text,
+                        family="sans",
+                        style=FontStyle.REGULAR,
+                        font_size=block.font_size,
+                        max_width=content.width,
+                        line_height=block.line_height,
+                    )
+                    if cursor_y + para_h > content.bottom + 1e-3 and len(lines) > 1:
+                        line_step = max(1.0, block.font_size * block.line_height)
+                        line_cursor = 0
+                        part_idx = 0
+                        while line_cursor < len(lines):
+                            avail_h = content.bottom - cursor_y
+                            fit_lines = int(avail_h // line_step)
+                            if fit_lines <= 0:
+                                if current_boxes:
+                                    _start_new_page()
+                                    avail_h = content.bottom - cursor_y
+                                    fit_lines = max(1, int(avail_h // line_step))
+                                else:
+                                    fit_lines = 1
+                            chunk_lines = lines[line_cursor : line_cursor + fit_lines]
+                            line_cursor += len(chunk_lines)
+                            is_last = line_cursor >= len(lines)
+                            chunk_h = float(len(chunk_lines)) * line_step
+                            chunk_para = Paragraph(
+                                text="\n".join(chunk_lines),
+                                font_size=block.font_size,
+                                line_height=block.line_height,
+                                color=block.color,
+                                align=block.align,
+                                link_url=block.link_url,
+                                id=block.id if part_idx == 0 else f"{block.id}_p{part_idx + 1}",
+                                space_after=block.space_after if is_last else 0.0,
+                            )
+                            box = _build_layout_box(
+                                chunk_para,
+                                content.left,
+                                cursor_y,
+                                content.width,
+                                chunk_h,
+                                phys_idx,
+                            )
+                            if part_idx == 0:
+                                block.bounds = box.rect
+                            current_boxes.append(box)
+                            cursor_y += chunk_h + (max(0.0, block.space_after) if is_last else 0.0)
+                            part_idx += 1
+                            if not is_last:
+                                _start_new_page()
+                        continue
+
+                # Cross-page BulletList splitting at item boundaries when auto_paginate is active
+                if isinstance(block, BulletList) and auto_paginate and len(block.items) > 1:
+                    list_h = _measure_block_height(block, content.width, phys_idx)
+                    if cursor_y + list_h > content.bottom + 1e-3:
+                        text_w = max(20.0, content.width - block.indent)
+                        item_heights = [
+                            FontRegistry.wrap_and_measure_text(
+                                item,
+                                family="sans",
+                                style=FontStyle.REGULAR,
+                                font_size=block.font_size,
+                                max_width=text_w,
+                                line_height=1.4,
+                            )[2]
+                            for item in block.items
+                        ]
+                        item_cursor = 0
+                        part_idx = 0
+                        while item_cursor < len(block.items):
+                            avail_h = content.bottom - cursor_y
+                            if item_heights[item_cursor] > avail_h + 1e-3 and current_boxes:
+                                _start_new_page()
+                                avail_h = content.bottom - cursor_y
+                            chunk_items: list[str] = []
+                            chunk_h = 0.0
+                            while item_cursor < len(block.items):
+                                ih = item_heights[item_cursor]
+                                gap_add = block.item_gap if chunk_items else 0.0
+                                if chunk_items and chunk_h + gap_add + ih > avail_h + 1e-3:
+                                    break
+                                chunk_items.append(block.items[item_cursor])
+                                chunk_h += gap_add + ih
+                                item_cursor += 1
+                            is_last = item_cursor >= len(block.items)
+                            chunk_list = BulletList(
+                                items=chunk_items,
+                                font_size=block.font_size,
+                                color=block.color,
+                                indent=block.indent,
+                                item_gap=block.item_gap,
+                                id=block.id if part_idx == 0 else f"{block.id}_p{part_idx + 1}",
+                                space_after=block.space_after if is_last else 0.0,
+                            )
+                            box = _build_layout_box(
+                                chunk_list,
+                                content.left,
+                                cursor_y,
+                                content.width,
+                                chunk_h,
+                                phys_idx,
+                            )
+                            if part_idx == 0:
+                                block.bounds = box.rect
+                            current_boxes.append(box)
+                            cursor_y += chunk_h + (max(0.0, block.space_after) if is_last else 0.0)
+                            part_idx += 1
+                            if not is_last:
+                                _start_new_page()
+                        continue
+
                 # Multi-page split table support when auto_paginate is active
                 if isinstance(block, Table) and auto_paginate:
                     header_h, row_heights = _measure_table_parts(block, content.width, phys_idx)

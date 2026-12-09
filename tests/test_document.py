@@ -490,3 +490,46 @@ def test_phase16_from_docx_metric_strip_footnotes_and_hyperlinks(tmp_path: Path)
     assert ingested.render_pdf_bytes().startswith(b"%PDF-")
     reexported = ingested.export_docx(tmp_path / "brief_hydrated.docx")
     assert reexported.exists() and reexported.stat().st_size > 2000
+
+
+def test_phase21_long_paragraph_splitting_keep_together_and_preflight() -> None:
+    """Verify cross-page Paragraph/BulletList splitting, keep_together, and preflight_audit()."""
+    from openstudio import Canvas
+
+    # 1. Cross-page Paragraph & BulletList splitting + keep_together visual block.
+    long_doc = Document(size="A4", margins=48.0, title="Long-Form Spec", auto_paginate=True)
+    long_essay = " ".join(
+        f"Sentence {i} explains deterministic headless typography and box-model flow."
+        for i in range(1, 95)
+    )
+    with long_doc.transaction("long_flow"):
+        long_doc.add_heading("Chapter 1: Long-Form Flow", level=1)
+        long_doc.add_paragraph(long_essay, font_size=12.0, line_height=1.5, id="essay")
+        long_doc.add_bullet_list([f"Bullet item {i}" for i in range(1, 28)], id="long_list")
+        callout = long_doc.add_callout("Keep Together", "Indivisible card block.", id="kt_card")
+        assert callout.keep_together is True
+
+    pages = long_doc.render_pages_images(dpi=72)
+    assert len(pages) >= 2
+    clean_audit = long_doc.preflight_audit()
+    assert clean_audit["score"] == 100
+    assert clean_audit["passed"] is True
+    assert clean_audit["warning_count"] == 0
+
+    # 2. Preflight audit flags OS-W101..OS-W105 on a deliberately flawed document.
+    tiny_canvas = Canvas(width=100, height=50, background="#0F172A", id="low_dpi")
+    with tiny_canvas.transaction("draw"):
+        tiny_canvas.add_shape("rect", x=10, y=10, width=20, height=20, fill="#38BDF8")
+
+    flawed = Document(size="A4", margins=12.0, title="Draft for {{client}}", auto_paginate=True)
+    with flawed.transaction("flawed"):
+        flawed.add_paragraph("Low contrast text.", color="#E2E8F0", id="low_contrast")
+        flawed.add_canvas_embed(tiny_canvas, width=400.0, id="blurry_fig")
+        flawed.add_heading("Trailing Orphan Heading", level=2, keep_with_next=False)
+        flawed.add_page()  # empty page 2
+
+    report = flawed.preflight_audit()
+    codes = {w["code"] for w in report["warnings"]}
+    assert report["passed"] is False
+    assert report["score"] < 50
+    assert {"OS-W101", "OS-W102", "OS-W103", "OS-W104", "OS-W105"} <= codes

@@ -49,6 +49,7 @@ from openstudio.document.docx_exporter import DocxExporter
 from openstudio.document.docx_importer import import_docx_to_document
 from openstudio.document.exporter import DocumentExporter
 from openstudio.document.layout import DocumentLayoutSolver
+from openstudio.document.preflight import run_preflight_audit
 
 
 def _clone_block(block: Block) -> Block:
@@ -1132,6 +1133,21 @@ class Document:
             has_header=self._header is not None,
             has_footer=self._footer is not None,
         )
+
+    def preflight_audit(self) -> dict[str, Any]:
+        """Run automated publishing QA checks and return a scored preflight audit report.
+
+        Checks unfilled ``{{slot}}`` placeholders (``OS-W101``), low-DPI embedded figures
+        (``OS-W102``), tight margins (``OS-W103``), low WCAG text contrast (``OS-W104``),
+        and empty pages or trailing orphan headings (``OS-W105``).
+
+        Returns
+        -------
+        dict[str, Any]
+            Dictionary containing ``score`` (``0..100``), ``passed`` (``bool``),
+            ``warning_count`` (``int``), and ``warnings`` (``list[dict[str, str]]``).
+        """
+        return run_preflight_audit(self)
 
     def render_pdf_bytes(self) -> bytes:
         """Solve layout and generate a complete vector PDF byte buffer in memory."""
