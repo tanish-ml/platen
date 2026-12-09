@@ -415,3 +415,94 @@ def test_canvas_gradients_transforms_filters_and_group_distribution(tmp_path: Pa
     reloaded = Canvas.load_project(proj_path)
     assert reloaded.id == "rich_canvas"
     assert np.array_equal(reloaded.render_array(), arr1)
+
+
+def test_phase11_brand_theme_groups_fit_text_focal_crop_locked_and_svg(tmp_path: Path) -> None:
+    """Verify BrandTheme, GroupLayer, fit_text_to_box, focal cropping, locking, and SVG/Retina."""
+    from openstudio import BrandTheme, GroupLayer, LinearGradient, Rect
+
+    theme = BrandTheme.resolve("midnight_pro")
+    assert set(BrandTheme.list_presets()) == {
+        "editorial_light",
+        "midnight_pro",
+        "swiss_grid",
+        "warm_studio",
+    }
+
+    canvas = Canvas(800, 480, theme=theme, id="p11_canvas")
+    assert canvas.background == theme.background
+    assert canvas.theme == theme
+
+    with canvas.transaction("build_group", validate_bounds=True):
+        bg_card = canvas.add_shape(
+            "rect",
+            x=20,
+            y=20,
+            width=260,
+            height=140,
+            fill=LinearGradient(theme.surface, theme.primary, angle=90.0),
+            corner_radius=theme.radius,
+            id="card_bg",
+        )
+        lbl = canvas.add_text(
+            "Auto-Fitted Headline Inside Compact Card",
+            x=36,
+            y=36,
+            font_size=80,
+            color=theme.text_primary,
+            id="card_lbl",
+        )
+        chosen_size = canvas.fit_text_to_box(lbl.id, max_width=220.0, max_height=90.0)
+        assert 12 <= chosen_size < 80
+        assert lbl.width <= 220.5
+        assert lbl.height <= 90.5
+
+        grp = canvas.group_layers([bg_card.id, lbl.id], id="hero_group")
+        assert isinstance(grp, GroupLayer)
+        old_lbl_x = lbl.x
+        canvas.align_to(grp.id, anchor=Anchor.CENTER)
+        assert lbl.x > old_lbl_x
+
+        # Verify extended blend modes.
+        for mode in (BlendMode.SOFT_LIGHT, BlendMode.HARD_LIGHT, BlendMode.DIFFERENCE):
+            p = np.full((8, 8, 4), [140, 90, 200, 255], dtype=np.uint8)
+            out = CanvasRenderer.blend_rgba(p, p, mode)
+            assert out.shape == (8, 8, 4)
+
+        # Focal-point cover crop on an asymmetric test image (left red, right green).
+        img = Image.new("RGBA", (200, 100), (255, 0, 0, 255))
+        right_half = Image.new("RGBA", (100, 100), (0, 255, 0, 255))
+        img.paste(right_half, (100, 0))
+        pic = canvas.add_image(
+            img,
+            width=80,
+            height=80,
+            fit="cover",
+            focal_point=(0.95, 0.5),
+            crop_rect=Rect(0, 0, 200, 100),
+            id="focal_pic",
+        )
+        canvas.align_to(pic.id, anchor=Anchor.TOP_LEFT, margin=20.0)
+
+        # Locked layer protection.
+        canvas.update_layer(pic.id, locked=True)
+
+    with pytest.raises(InvalidTransactionError) as exc_info:
+        canvas.update_layer("focal_pic", x=100.0)
+    assert exc_info.value.code == "OS-E201"
+
+    # Unlock and ungroup cleanly.
+    canvas.update_layer("focal_pic", locked=False)
+    released = canvas.ungroup_layer("hero_group")
+    assert released == ["card_bg", "card_lbl"]
+
+    # Verify SVG export and 2x Retina PNG export.
+    svg_path = canvas.export_svg(tmp_path / "design.svg")
+    svg_text = svg_path.read_text(encoding="utf-8")
+    assert svg_text.startswith("<svg ")
+    assert "linearGradient" in svg_text
+    assert "card_lbl" in svg_text
+
+    retina_png = canvas.export_png(tmp_path / "design_2x.png", scale=2.0)
+    with Image.open(retina_png) as img_2x:
+        assert img_2x.size == (1600, 960)

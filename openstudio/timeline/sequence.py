@@ -30,6 +30,7 @@ from openstudio.core.graph import StateDiff, TransactionRecord, VersionedStateGr
 from openstudio.core.ipc import ViewportEvent
 from openstudio.core.protocols import RenderableCanvas
 from openstudio.core.session import Session
+from openstudio.core.theme import BrandTheme
 from openstudio.timeline.tracks import AnimatableFloat, Clip, ClipSource, Track, Transition
 
 
@@ -160,22 +161,29 @@ class Timeline:
         width: int = 1280,
         height: int = 720,
         fps: int = 30,
-        background: FillSpec = "#0F172A",
+        background: FillSpec | None = None,
         *,
         id: str | None = None,
         session: Session | None = None,
+        theme: BrandTheme | str | None = None,
     ) -> None:
         if width <= 0 or height <= 0:
             raise ValueError(f"Timeline dimensions must be positive, got {width}x{height}.")
         if fps <= 0:
             raise ValueError(f"Timeline fps must be positive, got {fps}.")
-        if isinstance(background, str):
-            parse_hex_color(background)
+        self._theme: BrandTheme | None = BrandTheme.resolve(theme) if theme is not None else None
+        resolved_bg: FillSpec = (
+            background
+            if background is not None
+            else (self._theme.background if self._theme is not None else "#0F172A")
+        )
+        if isinstance(resolved_bg, str):
+            parse_hex_color(resolved_bg)
         self._id: str = id if id is not None else f"timeline_{uuid4().hex[:8]}"
         self._width: int = int(width)
         self._height: int = int(height)
         self._fps: int = int(fps)
-        self._background: FillSpec = background
+        self._background: FillSpec = resolved_bg
         self._session: Session | None = session
         self._graph: VersionedStateGraph[dict[str, Track]] = VersionedStateGraph(
             {},

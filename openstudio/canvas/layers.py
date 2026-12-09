@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -73,6 +73,7 @@ class Layer:
     scale: float = 1.0
     z_index: int = 0
     visible: bool = True
+    locked: bool = False
 
     def __post_init__(self) -> None:
         """Validate layer geometry, scale, and opacity constraints."""
@@ -127,6 +128,7 @@ class Layer:
             "scale": self.scale,
             "z_index": self.z_index,
             "visible": self.visible,
+            "locked": self.locked,
         }
 
 
@@ -269,12 +271,19 @@ class ImageLayer(Layer):
     fit: str = "contain"
     corner_radius: float = 0.0
     clip_shape: str | None = None
+    crop_rect: Rect | None = None
+    focal_point: tuple[float, float] = (0.5, 0.5)
 
     def __post_init__(self) -> None:
-        """Validate image layer base constraints and scaling fit mode."""
+        """Validate image layer base constraints, scaling fit mode, and focal point."""
         Layer.__post_init__(self)
         if self.fit not in {"contain", "cover", "fill"}:
             raise ValueError(f"fit must be 'contain', 'cover', or 'fill', got {self.fit!r}.")
+        fx, fy = self.focal_point
+        if not (0.0 <= fx <= 1.0 and 0.0 <= fy <= 1.0):
+            raise ValueError(
+                f"focal_point coordinates must be in [0.0, 1.0], got {self.focal_point}."
+            )
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize image layer geometry and source metadata into a JSON-compatible dict.
@@ -297,9 +306,30 @@ class ImageLayer(Layer):
                 "fit": self.fit,
                 "corner_radius": self.corner_radius,
                 "clip_shape": self.clip_shape,
+                "crop_rect": self.crop_rect.to_dict() if self.crop_rect is not None else None,
+                "focal_point": [self.focal_point[0], self.focal_point[1]],
             }
         )
         return data
 
 
-__all__ = ["ImageLayer", "Layer", "ShapeLayer", "TextLayer"]
+@dataclass(slots=True)
+class GroupLayer(Layer):
+    """Represent a hierarchical container grouping multiple child layer IDs.
+
+    Parameters
+    ----------
+    children : list[str], optional
+        Ordered list of child layer IDs controlled as a single composite group.
+    """
+
+    children: list[str] = field(default_factory=list)
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize group container metadata and child IDs into a JSON-compatible dict."""
+        data = Layer.to_dict(self)
+        data["children"] = list(self.children)
+        return data
+
+
+__all__ = ["GroupLayer", "ImageLayer", "Layer", "ShapeLayer", "TextLayer"]

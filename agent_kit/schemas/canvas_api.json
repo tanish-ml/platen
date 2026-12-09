@@ -27,10 +27,10 @@
         },
         {
           "name": "background",
-          "annotation": "FillSpec",
+          "annotation": "FillSpec | None",
           "kind": "positional_or_keyword",
           "required": false,
-          "default": "#FFFFFF",
+          "default": null,
           "description": ""
         },
         {
@@ -55,6 +55,14 @@
           "kind": "keyword_only",
           "required": false,
           "default": true,
+          "description": ""
+        },
+        {
+          "name": "theme",
+          "annotation": "BrandTheme | str | None",
+          "kind": "keyword_only",
+          "required": false,
+          "default": null,
           "description": ""
         }
       ],
@@ -93,6 +101,11 @@
         "name": "strict_bounds",
         "type": "bool",
         "summary": "Return ``True`` when automatic transaction bounds checking is enabled."
+      },
+      {
+        "name": "theme",
+        "type": "BrandTheme | None",
+        "summary": "Return the active ``BrandTheme`` design token preset, if configured."
       },
       {
         "name": "version",
@@ -173,6 +186,22 @@
             "required": false,
             "default": null,
             "description": "Optional clipping mask (``\"circle\"``, ``\"ellipse\"``, or ``\"rounded_rect\"``)."
+          },
+          {
+            "name": "crop_rect",
+            "annotation": "Rect | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "focal_point",
+            "annotation": "tuple[float, float]",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "(0.5, 0.5)",
+            "description": ""
           },
           {
             "name": "opacity",
@@ -888,11 +917,105 @@
             "kind": "positional_or_keyword",
             "required": true,
             "default": null,
-            "description": ""
+            "description": "Destination PNG path."
+          },
+          {
+            "name": "scale",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 1.0,
+            "description": "Export scale multiplier (for example ``2.0`` for Retina/4K output)."
           }
         ],
         "return_type": "Path",
-        "returns": [],
+        "returns": [
+          {
+            "name": "Path",
+            "type": "",
+            "description": "Resolved path to the written PNG file."
+          }
+        ],
+        "raises": [],
+        "examples": []
+      },
+      {
+        "name": "export_svg",
+        "summary": "Render and save the canvas as a standards-compliant vector SVG file.",
+        "parameters": [
+          {
+            "name": "path",
+            "annotation": "str | Path",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "Destination ``.svg`` file path."
+          }
+        ],
+        "return_type": "Path",
+        "returns": [
+          {
+            "name": "Path",
+            "type": "",
+            "description": "Resolved path to the written SVG file."
+          }
+        ],
+        "raises": [],
+        "examples": []
+      },
+      {
+        "name": "fit_text_to_box",
+        "summary": "Auto-scale a ``TextLayer`` via binary search to fit ``max_width x max_height``.",
+        "parameters": [
+          {
+            "name": "layer_id",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "Identifier of the target ``TextLayer``."
+          },
+          {
+            "name": "max_width",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "Maximum allowed text box width in pixels."
+          },
+          {
+            "name": "max_height",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "Maximum allowed text box height in pixels."
+          },
+          {
+            "name": "min_size",
+            "annotation": "int",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 12,
+            "description": "Minimum font size in pixels."
+          },
+          {
+            "name": "max_size",
+            "annotation": "int",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 120,
+            "description": "Maximum font size in pixels."
+          }
+        ],
+        "return_type": "int",
+        "returns": [
+          {
+            "name": "int",
+            "type": "",
+            "description": "Selected largest fitting font size in pixels."
+          }
+        ],
         "raises": [],
         "examples": []
       },
@@ -950,6 +1073,38 @@
             "description": "Raised when ``layer_id`` does not exist in the canvas."
           }
         ],
+        "examples": []
+      },
+      {
+        "name": "group_layers",
+        "summary": "Group multiple existing layers into a hierarchical ``GroupLayer``.",
+        "parameters": [
+          {
+            "name": "layer_ids",
+            "annotation": "list[str]",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "Non-empty list of child layer IDs to group together."
+          },
+          {
+            "name": "id",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Optional deterministic group identifier."
+          }
+        ],
+        "return_type": "GroupLayer",
+        "returns": [
+          {
+            "name": "GroupLayer",
+            "type": "",
+            "description": "Created ``GroupLayer`` with union bounding box over its children."
+          }
+        ],
+        "raises": [],
         "examples": []
       },
       {
@@ -1201,18 +1356,12 @@
             "kind": "positional_or_keyword",
             "required": true,
             "default": null,
-            "description": "Identifier of the layer to delete."
+            "description": ""
           }
         ],
         "return_type": "None",
         "returns": [],
-        "raises": [
-          {
-            "name": "LayerNotFoundError",
-            "type": "",
-            "description": "Raised when ``layer_id`` does not exist in the canvas."
-          }
-        ],
+        "raises": [],
         "examples": []
       },
       {
@@ -1243,7 +1392,7 @@
             "kind": "positional_or_keyword",
             "required": true,
             "default": null,
-            "description": "Identifier of the layer to reorder."
+            "description": ""
           },
           {
             "name": "z_index",
@@ -1251,24 +1400,12 @@
             "kind": "positional_or_keyword",
             "required": true,
             "default": null,
-            "description": "New integer stacking index."
+            "description": ""
           }
         ],
         "return_type": "Layer",
-        "returns": [
-          {
-            "name": "Layer",
-            "type": "",
-            "description": "Updated ``Layer`` instance."
-          }
-        ],
-        "raises": [
-          {
-            "name": "LayerNotFoundError",
-            "type": "",
-            "description": "Raised when ``layer_id`` does not exist in the canvas."
-          }
-        ],
+        "returns": [],
+        "raises": [],
         "examples": []
       },
       {
@@ -1376,6 +1513,30 @@
         "examples": []
       },
       {
+        "name": "ungroup_layer",
+        "summary": "Remove a ``GroupLayer`` while keeping all child layers at their current positions.",
+        "parameters": [
+          {
+            "name": "group_id",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "Identifier of the ``GroupLayer`` to dissolve."
+          }
+        ],
+        "return_type": "list[str]",
+        "returns": [
+          {
+            "name": "list[str]",
+            "type": "",
+            "description": "Ordered list of released child layer IDs."
+          }
+        ],
+        "raises": [],
+        "examples": []
+      },
+      {
         "name": "update_layer",
         "summary": "Mutate attributes on an existing layer and recompute any dependent metrics.",
         "parameters": [
@@ -1385,7 +1546,7 @@
             "kind": "positional_or_keyword",
             "required": true,
             "default": null,
-            "description": "Identifier of the layer to update."
+            "description": ""
           },
           {
             "name": "changes",
@@ -1397,20 +1558,8 @@
           }
         ],
         "return_type": "Layer",
-        "returns": [
-          {
-            "name": "Layer",
-            "type": "",
-            "description": "Updated ``Layer`` instance."
-          }
-        ],
-        "raises": [
-          {
-            "name": "LayerNotFoundError",
-            "type": "",
-            "description": "Raised when ``layer_id`` does not exist in the canvas."
-          }
-        ],
+        "returns": [],
+        "raises": [],
         "examples": []
       }
     ],
@@ -1602,6 +1751,169 @@
             }
           ],
           "return_type": "None",
+          "returns": [],
+          "raises": [],
+          "examples": []
+        }
+      ],
+      "examples": []
+    },
+    {
+      "class_name": "BrandTheme",
+      "module": "openstudio.core.theme",
+      "summary": "Define cohesive color, typography, radius, and spacing tokens for OpenStudio projects.",
+      "constructor": {
+        "name": "__init__",
+        "summary": "Initialize self.  See help(type(self)) for accurate signature.",
+        "parameters": [
+          {
+            "name": "name",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "primary",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "secondary",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "accent",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "background",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "surface",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "text_primary",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "text_secondary",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "font_heading",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "sans",
+            "description": ""
+          },
+          {
+            "name": "font_body",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "sans",
+            "description": ""
+          },
+          {
+            "name": "radius",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 12.0,
+            "description": ""
+          },
+          {
+            "name": "spacing",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 16.0,
+            "description": ""
+          }
+        ],
+        "return_type": "None",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      "properties": [],
+      "methods": [
+        {
+          "name": "list_presets",
+          "summary": "Return sorted names of all built-in ``BrandTheme`` presets.",
+          "parameters": [],
+          "return_type": "list[str]",
+          "returns": [],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "resolve",
+          "summary": "Resolve a built-in theme preset name or return an existing ``BrandTheme``.",
+          "parameters": [
+            {
+              "name": "theme",
+              "annotation": "BrandTheme | str",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": "Preset name (``\"midnight_pro\"``, ``\"editorial_light\"``, ``\"swiss_grid\"``, or ``\"warm_studio\"``) or custom ``BrandTheme`` instance."
+            }
+          ],
+          "return_type": "BrandTheme",
+          "returns": [
+            {
+              "name": "BrandTheme",
+              "type": "",
+              "description": "Resolved theme instance."
+            }
+          ],
+          "raises": [
+            {
+              "name": "ValueError",
+              "type": "",
+              "description": "Raised when ``theme`` is an unknown preset string."
+            }
+          ],
+          "examples": []
+        },
+        {
+          "name": "to_dict",
+          "summary": "Serialize all design tokens into a JSON-compatible dictionary.",
+          "parameters": [],
+          "return_type": "dict[str, Any]",
           "returns": [],
           "raises": [],
           "examples": []
@@ -2556,6 +2868,162 @@
       "examples": []
     },
     {
+      "class_name": "GroupLayer",
+      "module": "openstudio.canvas.layers",
+      "summary": "Represent a hierarchical container grouping multiple child layer IDs.",
+      "constructor": {
+        "name": "__init__",
+        "summary": "Initialize self.  See help(type(self)) for accurate signature.",
+        "parameters": [
+          {
+            "name": "id",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "x",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 0.0,
+            "description": ""
+          },
+          {
+            "name": "y",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 0.0,
+            "description": ""
+          },
+          {
+            "name": "width",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 100.0,
+            "description": ""
+          },
+          {
+            "name": "height",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 100.0,
+            "description": ""
+          },
+          {
+            "name": "opacity",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 1.0,
+            "description": ""
+          },
+          {
+            "name": "blend_mode",
+            "annotation": "BlendMode",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "normal",
+            "description": ""
+          },
+          {
+            "name": "shadow",
+            "annotation": "DropShadow | None",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "adjustment",
+            "annotation": "ColorAdjustment | None",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "layer_filter",
+            "annotation": "LayerFilter | None",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "rotation",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 0.0,
+            "description": ""
+          },
+          {
+            "name": "scale",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 1.0,
+            "description": ""
+          },
+          {
+            "name": "z_index",
+            "annotation": "int",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 0,
+            "description": ""
+          },
+          {
+            "name": "visible",
+            "annotation": "bool",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": true,
+            "description": ""
+          },
+          {
+            "name": "locked",
+            "annotation": "bool",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": false,
+            "description": ""
+          },
+          {
+            "name": "children",
+            "annotation": "list[str]",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "<factory>",
+            "description": ""
+          }
+        ],
+        "return_type": "None",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      "properties": [],
+      "methods": [
+        {
+          "name": "to_dict",
+          "summary": "Serialize group container metadata and child IDs into a JSON-compatible dict.",
+          "parameters": [],
+          "return_type": "dict[str, Any]",
+          "returns": [],
+          "raises": [],
+          "examples": []
+        }
+      ],
+      "examples": []
+    },
+    {
       "class_name": "ShapeLayer",
       "module": "openstudio.canvas.layers",
       "summary": "Represent a vector geometric primitive layer (rectangle, ellipse, polygon, line).",
@@ -2673,6 +3141,14 @@
             "kind": "positional_or_keyword",
             "required": false,
             "default": true,
+            "description": ""
+          },
+          {
+            "name": "locked",
+            "annotation": "bool",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": false,
             "description": ""
           },
           {
@@ -2875,6 +3351,14 @@
             "kind": "positional_or_keyword",
             "required": false,
             "default": true,
+            "description": ""
+          },
+          {
+            "name": "locked",
+            "annotation": "bool",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": false,
             "description": ""
           },
           {
@@ -3088,6 +3572,14 @@
             "description": ""
           },
           {
+            "name": "locked",
+            "annotation": "bool",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": false,
+            "description": ""
+          },
+          {
             "name": "source",
             "annotation": "Image.Image | NDArray[np.uint8] | Path | str",
             "kind": "positional_or_keyword",
@@ -3117,6 +3609,22 @@
             "kind": "positional_or_keyword",
             "required": false,
             "default": null,
+            "description": ""
+          },
+          {
+            "name": "crop_rect",
+            "annotation": "Rect | None",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "focal_point",
+            "annotation": "tuple[float, float]",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "(0.5, 0.5)",
             "description": ""
           }
         ],

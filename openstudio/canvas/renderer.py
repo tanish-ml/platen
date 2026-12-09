@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import base64
+import io
+import math
 from collections.abc import Sequence
+from html import escape as xml_escape
 from pathlib import Path
 
 import numpy as np
@@ -21,7 +25,7 @@ from openstudio.canvas.effects import (
     parse_hex_color,
     render_gradient_image,
 )
-from openstudio.canvas.layers import ImageLayer, Layer, ShapeLayer, TextLayer
+from openstudio.canvas.layers import GroupLayer, ImageLayer, Layer, ShapeLayer, TextLayer
 from openstudio.core.fonts import FontRegistry
 
 
@@ -54,8 +58,15 @@ def _load_source_image(source: Image.Image | NDArray[np.uint8] | Path | str) -> 
         return opened.convert("RGBA")
 
 
-def _fit_image(image: Image.Image, target_w: int, target_h: int, fit: str) -> Image.Image:
-    """Resize an RGBA image into ``(target_w, target_h)`` according to ``fit``."""
+def _fit_image(
+    image: Image.Image,
+    target_w: int,
+    target_h: int,
+    fit: str,
+    *,
+    focal_point: tuple[float, float] = (0.5, 0.5),
+) -> Image.Image:
+    """Resize an RGBA image into ``(target_w, target_h)`` according to ``fit`` & ``focal_point``."""
     if target_w <= 0 or target_h <= 0:
         return Image.new("RGBA", (max(1, target_w), max(1, target_h)), (0, 0, 0, 0))
     if fit == "fill":
@@ -80,8 +91,11 @@ def _fit_image(image: Image.Image, target_w: int, target_h: int, fit: str) -> Im
     new_w = max(1, round(src_w * scale))
     new_h = max(1, round(src_h * scale))
     resized = image.resize((new_w, new_h), Image.Resampling.LANCZOS)
-    left = (new_w - target_w) // 2
-    top = (new_h - target_h) // 2
+    fx, fy = focal_point
+    max_left = max(0, new_w - target_w)
+    max_top = max(0, new_h - target_h)
+    left = max(0, min(max_left, round(fx * new_w - target_w / 2.0)))
+    top = max(0, min(max_top, round(fy * new_h - target_h / 2.0)))
     return resized.crop((left, top, left + target_w, top + target_h))
 
 
@@ -260,9 +274,16 @@ def _rasterize_text(layer: TextLayer) -> tuple[Image.Image, int, int]:
 def _rasterize_image(layer: ImageLayer) -> tuple[Image.Image, int, int]:
     """Rasterize an ``ImageLayer`` into a local RGBA patch and origin ``(ox, oy)``."""
     loaded = _load_source_image(layer.source)
+    if layer.crop_rect is not None:
+        cr = layer.crop_rect
+        x0 = max(0, min(loaded.width - 1, round(cr.left)))
+        y0 = max(0, min(loaded.height - 1, round(cr.top)))
+        x1 = max(x0 + 1, min(loaded.width, round(cr.right)))
+        y1 = max(y0 + 1, min(loaded.height, round(cr.bottom)))
+        loaded = loaded.crop((x0, y0, x1, y1))
     target_w = max(1, int(np.ceil(layer.width)))
     target_h = max(1, int(np.ceil(layer.height)))
-    fitted = _fit_image(loaded, target_w, target_h, layer.fit)
+    fitted = _fit_image(loaded, target_w, target_h, layer.fit, focal_point=layer.focal_point)
     if layer.corner_radius > 0.0 or layer.clip_shape is not None:
         fitted = _apply_clip_mask(
             fitted, corner_radius=layer.corner_radius, clip_shape=layer.clip_shape
@@ -372,8 +393,25 @@ class CanvasRenderer:
         else:
             canvas_img = Image.new("RGBA", (width, height), parse_hex_color(background))
 
+        # Compute inherited visibility & opacity from any parent GroupLayer.
+        hidden_ids: set[str] = set()
+        opacity_mult: dict[str, float] = {}
+        for layer in layers:
+            if isinstance(layer, GroupLayer):
+                for cid in layer.children:
+                    if not layer.visible:
+                        hidden_ids.add(cid)
+                    opacity_mult[cid] = opacity_mult.get(cid, 1.0) * layer.opacity
+
         ordered = sorted(
-            (layer for layer in layers if layer.visible and layer.opacity > 0.0),
+            (
+                layer
+                for layer in layers
+                if not isinstance(layer, GroupLayer)
+                and layer.visible
+                and layer.id not in hidden_ids
+                and layer.opacity * opacity_mult.get(layer.id, 1.0) > 0.0
+            ),
             key=lambda layer: layer.z_index,
         )
 
@@ -391,8 +429,9 @@ class CanvasRenderer:
                 patch = apply_color_adjustment(patch, layer.adjustment)
             if layer.layer_filter is not None and not layer.layer_filter.is_identity:
                 patch = apply_layer_filter(patch, layer.layer_filter)
-            if layer.opacity < 1.0:
-                patch = apply_opacity(patch, layer.opacity)
+            eff_opacity = layer.opacity * opacity_mult.get(layer.id, 1.0)
+            if eff_opacity < 1.0:
+                patch = apply_opacity(patch, eff_opacity)
 
             patch, ox, oy = _apply_transform(
                 patch, ox, oy, scale=layer.scale, rotation=layer.rotation
@@ -481,6 +520,20 @@ class CanvasRenderer:
                 2.0 * dst_rgb * src_rgb,
                 1.0 - 2.0 * (1.0 - dst_rgb) * (1.0 - src_rgb),
             )
+        elif mode == BlendMode.SOFT_LIGHT:
+            blended = np.where(
+                src_rgb <= 0.5,
+                dst_rgb - (1.0 - 2.0 * src_rgb) * dst_rgb * (1.0 - dst_rgb),
+                dst_rgb + (2.0 * src_rgb - 1.0) * (np.sqrt(np.clip(dst_rgb, 0.0, 1.0)) - dst_rgb),
+            )
+        elif mode == BlendMode.HARD_LIGHT:
+            blended = np.where(
+                src_rgb < 0.5,
+                2.0 * dst_rgb * src_rgb,
+                1.0 - 2.0 * (1.0 - dst_rgb) * (1.0 - src_rgb),
+            )
+        elif mode == BlendMode.DIFFERENCE:
+            blended = np.abs(dst_rgb - src_rgb)
         else:
             raise ValueError(f"Unsupported BlendMode: {mode!r}")
 
@@ -559,6 +612,188 @@ class CanvasRenderer:
         fg_r, fg_g, fg_b, _ = parse_hex_color(text_layer.color)
         bg_r, bg_g, bg_b = cls.sample_backdrop_rgb(text_layer, backdrop)
         return _contrast_ratio((float(fg_r), float(fg_g), float(fg_b)), (bg_r, bg_g, bg_b))
+
+    @classmethod
+    def render_svg_string(
+        cls,
+        width: int,
+        height: int,
+        background: FillSpec,
+        layers: Sequence[Layer],
+    ) -> str:
+        """Render the canvas scene graph into a standards-compliant SVG XML string.
+
+        Parameters
+        ----------
+        width : int
+            Canvas width in pixels.
+        height : int
+            Canvas height in pixels.
+        background : FillSpec
+            Solid hex color or gradient background.
+        layers : Sequence[Layer]
+            Ordered scene-graph layers.
+
+        Returns
+        -------
+        str
+            UTF-8 SVG XML document string.
+        """
+        defs: list[str] = []
+        body: list[str] = []
+        grad_counter = 0
+
+        def _register_fill(fill: FillSpec | None) -> str:
+            nonlocal grad_counter
+            if fill is None:
+                return "none"
+            if isinstance(fill, str):
+                return xml_escape(fill)
+            grad_counter += 1
+            gid = f"grad_{grad_counter}"
+            if isinstance(fill, LinearGradient):
+                rad = math.radians(fill.angle)
+                x1 = 50.0 - 50.0 * math.cos(rad)
+                y1 = 50.0 - 50.0 * math.sin(rad)
+                x2 = 50.0 + 50.0 * math.cos(rad)
+                y2 = 50.0 + 50.0 * math.sin(rad)
+                defs.append(
+                    f'    <linearGradient id="{gid}" x1="{x1:.1f}%" y1="{y1:.1f}%" '
+                    f'x2="{x2:.1f}%" y2="{y2:.1f}%">'
+                    f'<stop offset="0%" stop-color="{xml_escape(fill.start_color)}"/>'
+                    f'<stop offset="100%" stop-color="{xml_escape(fill.end_color)}"/>'
+                    "</linearGradient>"
+                )
+            else:
+                defs.append(
+                    f'    <radialGradient id="{gid}" cx="50%" cy="50%" r="50%">'
+                    f'<stop offset="0%" stop-color="{xml_escape(fill.inner_color)}"/>'
+                    f'<stop offset="100%" stop-color="{xml_escape(fill.outer_color)}"/>'
+                    "</radialGradient>"
+                )
+            return f"url(#{gid})"
+
+        bg_fill = _register_fill(background)
+        body.append(f'  <rect x="0" y="0" width="{width}" height="{height}" fill="{bg_fill}"/>')
+
+        hidden_ids: set[str] = set()
+        opacity_mult: dict[str, float] = {}
+        for layer in layers:
+            if isinstance(layer, GroupLayer):
+                for cid in layer.children:
+                    if not layer.visible:
+                        hidden_ids.add(cid)
+                    opacity_mult[cid] = opacity_mult.get(cid, 1.0) * layer.opacity
+
+        ordered = sorted(
+            (
+                layer
+                for layer in layers
+                if not isinstance(layer, GroupLayer)
+                and layer.visible
+                and layer.id not in hidden_ids
+            ),
+            key=lambda layer: layer.z_index,
+        )
+
+        for layer in ordered:
+            eff_opacity = layer.opacity * opacity_mult.get(layer.id, 1.0)
+            cx = layer.x + layer.width / 2.0
+            cy = layer.y + layer.height / 2.0
+            xform_parts: list[str] = []
+            if layer.rotation != 0.0:
+                xform_parts.append(f"rotate({layer.rotation:.2f} {cx:.2f} {cy:.2f})")
+            if layer.scale != 1.0:
+                xform_parts.append(
+                    f"translate({cx:.2f} {cy:.2f}) scale({layer.scale:.4f}) "
+                    f"translate({-cx:.2f} {-cy:.2f})"
+                )
+            xform_attr = f' transform="{" ".join(xform_parts)}"' if xform_parts else ""
+            op_attr = f' opacity="{eff_opacity:.3f}"' if eff_opacity < 1.0 else ""
+
+            if isinstance(layer, ShapeLayer):
+                fill_attr = _register_fill(layer.fill)
+                stroke_attr = (
+                    f' stroke="{xml_escape(layer.stroke)}" stroke-width="{layer.stroke_width:.2f}"'
+                    if layer.stroke and layer.stroke_width > 0.0
+                    else ""
+                )
+                kind = layer.shape_kind.lower()
+                if kind in {"rect", "rounded_rect"}:
+                    rx = f' rx="{layer.corner_radius:.2f}"' if layer.corner_radius > 0.0 else ""
+                    body.append(
+                        f'  <rect id="{xml_escape(layer.id)}" x="{layer.x:.2f}" y="{layer.y:.2f}" '
+                        f'width="{layer.width:.2f}" height="{layer.height:.2f}"{rx} '
+                        f'fill="{fill_attr}"{stroke_attr}{op_attr}{xform_attr}/>'
+                    )
+                elif kind in {"ellipse", "circle"}:
+                    body.append(
+                        f'  <ellipse id="{xml_escape(layer.id)}" cx="{cx:.2f}" cy="{cy:.2f}" '
+                        f'rx="{layer.width / 2.0:.2f}" ry="{layer.height / 2.0:.2f}" '
+                        f'fill="{fill_attr}"{stroke_attr}{op_attr}{xform_attr}/>'
+                    )
+                elif kind == "polygon" and layer.points:
+                    pts_str = " ".join(f"{px:.2f},{py:.2f}" for px, py in layer.points)
+                    body.append(
+                        f'  <polygon id="{xml_escape(layer.id)}" points="{pts_str}" '
+                        f'fill="{fill_attr}"{stroke_attr}{op_attr}{xform_attr}/>'
+                    )
+                elif kind == "line" and layer.points and len(layer.points) >= 2:
+                    p0, p1 = layer.points[0], layer.points[-1]
+                    lcol = xml_escape(
+                        layer.stroke or (layer.fill if isinstance(layer.fill, str) else "#000000")
+                    )
+                    body.append(
+                        f'  <line id="{xml_escape(layer.id)}" x1="{p0[0]:.2f}" y1="{p0[1]:.2f}" '
+                        f'x2="{p1[0]:.2f}" y2="{p1[1]:.2f}" stroke="{lcol}" '
+                        f'stroke-width="{max(1.0, layer.stroke_width):.2f}"{op_attr}{xform_attr}/>'
+                    )
+            elif isinstance(layer, TextLayer):
+                lines, _, _ = FontRegistry.wrap_and_measure_text(
+                    layer.text,
+                    family=layer.font_family,
+                    style=layer.font_style,
+                    font_size=float(layer.font_size),
+                    max_width=layer.max_width,
+                    line_height=layer.line_height,
+                )
+                font_fam = {"sans": "sans-serif", "serif": "serif", "mono": "monospace"}.get(
+                    layer.font_family, "sans-serif"
+                )
+                weight = "bold" if "bold" in str(layer.font_style) else "normal"
+                style = "italic" if "italic" in str(layer.font_style) else "normal"
+                step = float(layer.font_size) * layer.line_height
+                base_y = layer.y + layer.font_size * 0.85
+                tspans = "".join(
+                    f'<tspan x="{layer.x:.2f}" y="{base_y + i * step:.2f}">'
+                    f"{xml_escape(line)}</tspan>"
+                    for i, line in enumerate(lines)
+                )
+                body.append(
+                    f'  <text id="{xml_escape(layer.id)}" font-family="{font_fam}" '
+                    f'font-size="{layer.font_size}" font-weight="{weight}" font-style="{style}" '
+                    f'fill="{xml_escape(layer.color)}"{op_attr}{xform_attr}>{tspans}</text>'
+                )
+            elif isinstance(layer, ImageLayer):
+                patch, ox, oy = _rasterize_image(layer)
+                buf = io.BytesIO()
+                patch.save(buf, format="PNG")
+                b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+                body.append(
+                    f'  <image id="{xml_escape(layer.id)}" x="{ox}" y="{oy}" '
+                    f'width="{patch.width}" height="{patch.height}" '
+                    f'href="data:image/png;base64,{b64}"{op_attr}{xform_attr}/>'
+                )
+
+        defs_block = ["  <defs>", *defs, "  </defs>"] if defs else []
+        svg_lines = [
+            f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
+            f'viewBox="0 0 {width} {height}">',
+            *defs_block,
+            *body,
+            "</svg>",
+        ]
+        return "\n".join(svg_lines) + "\n"
 
 
 __all__ = ["CanvasRenderer"]

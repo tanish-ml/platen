@@ -11,6 +11,7 @@ from typing import Any
 from openstudio import (
     Anchor,
     BlendMode,
+    BrandTheme,
     BulletList,
     Callout,
     Canvas,
@@ -24,6 +25,7 @@ from openstudio import (
     Easing,
     FontStyle,
     Grid,
+    GroupLayer,
     Heading,
     ImageLayer,
     Keyframe,
@@ -241,6 +243,7 @@ def build_api_schemas() -> dict[str, dict[str, Any]]:
             generate_class_schema(cls)
             for cls in (
                 Session,
+                BrandTheme,
                 Rect,
                 Anchor,
                 Padding,
@@ -251,6 +254,7 @@ def build_api_schemas() -> dict[str, dict[str, Any]]:
                 LayerFilter,
                 LinearGradient,
                 RadialGradient,
+                GroupLayer,
                 ShapeLayer,
                 TextLayer,
                 ImageLayer,

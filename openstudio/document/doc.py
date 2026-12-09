@@ -25,6 +25,7 @@ from openstudio.core.graph import StateDiff, TransactionRecord, VersionedStateGr
 from openstudio.core.ipc import ViewportEvent
 from openstudio.core.protocols import RenderableCanvas
 from openstudio.core.session import Session
+from openstudio.core.theme import BrandTheme
 from openstudio.document.blocks import (
     Block,
     BulletList,
@@ -273,6 +274,7 @@ class Document:
         auto_paginate: bool | None = None,
         id: str | None = None,
         session: Session | None = None,
+        theme: BrandTheme | str | None = None,
     ) -> None:
         self._id: str = id if id is not None else f"doc_{uuid4().hex[:8]}"
         self._size: PageSize = PageSize.resolve(size)
@@ -282,10 +284,12 @@ class Document:
             self._size.name != "16:9" if auto_paginate is None else bool(auto_paginate)
         )
         self._session: Session | None = session
+        self._theme: BrandTheme | None = BrandTheme.resolve(theme) if theme is not None else None
         self._header: tuple[str, str] | None = None
         self._footer: tuple[str, str] | None = None
 
-        initial_page = Page(index=0, size=self._size, margins=self._margins, background="#FFFFFF")
+        bg = self._theme.background if self._theme is not None else "#FFFFFF"
+        initial_page = Page(index=0, size=self._size, margins=self._margins, background=bg)
         self._graph: VersionedStateGraph[list[Page]] = VersionedStateGraph(
             [initial_page],
             clone_fn=_clone_pages,

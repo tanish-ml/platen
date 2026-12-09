@@ -35,10 +35,10 @@
         },
         {
           "name": "background",
-          "annotation": "FillSpec",
+          "annotation": "FillSpec | None",
           "kind": "positional_or_keyword",
           "required": false,
-          "default": "#0F172A",
+          "default": null,
           "description": ""
         },
         {
@@ -52,6 +52,14 @@
         {
           "name": "session",
           "annotation": "Session | None",
+          "kind": "keyword_only",
+          "required": false,
+          "default": null,
+          "description": ""
+        },
+        {
+          "name": "theme",
+          "annotation": "BrandTheme | str | None",
           "kind": "keyword_only",
           "required": false,
           "default": null,

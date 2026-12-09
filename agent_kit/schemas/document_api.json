@@ -56,6 +56,14 @@
           "required": false,
           "default": null,
           "description": ""
+        },
+        {
+          "name": "theme",
+          "annotation": "BrandTheme | str | None",
+          "kind": "keyword_only",
+          "required": false,
+          "default": null,
+          "description": ""
         }
       ],
       "return_type": "None",

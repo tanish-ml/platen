@@ -19,9 +19,11 @@ from openstudio.core.graph import StateDiff, TransactionRecord, VersionedStateGr
 from openstudio.core.ipc import IPCBroadcaster, LocalWebSocketHub, ViewportEvent
 from openstudio.core.protocols import RenderableCanvas, StatefulArtifact
 from openstudio.core.session import Session
+from openstudio.core.theme import BrandTheme
 
 __all__ = [
     "Anchor",
+    "BrandTheme",
     "ContrastError",
     "FontRegistry",
     "FontStyle",

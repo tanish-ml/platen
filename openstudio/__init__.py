@@ -7,6 +7,7 @@ from openstudio.canvas import (
     Canvas,
     ColorAdjustment,
     DropShadow,
+    GroupLayer,
     ImageLayer,
     Layer,
     LayerFilter,
@@ -17,6 +18,7 @@ from openstudio.canvas import (
 )
 from openstudio.core import (
     Anchor,
+    BrandTheme,
     ContrastError,
     FontRegistry,
     FontStyle,
@@ -61,6 +63,7 @@ __all__ = [
     "Anchor",
     "BlendMode",
     "Block",
+    "BrandTheme",
     "BulletList",
     "Callout",
     "Canvas",
@@ -76,6 +79,7 @@ __all__ = [
     "FontRegistry",
     "FontStyle",
     "Grid",
+    "GroupLayer",
     "Heading",
     "ImageLayer",
     "InvalidTransactionError",

@@ -29,10 +29,11 @@ from openstudio.canvas.effects import (
     parse_hex_color,
     serialize_fill,
 )
-from openstudio.canvas.layers import ImageLayer, Layer, ShapeLayer, TextLayer
+from openstudio.canvas.layers import GroupLayer, ImageLayer, Layer, ShapeLayer, TextLayer
 from openstudio.canvas.renderer import CanvasRenderer
 from openstudio.core.errors import (
     ContrastError,
+    InvalidTransactionError,
     LayerNotFoundError,
     LayerOverlapError,
     OpenStudioError,
@@ -51,6 +52,7 @@ from openstudio.core.geometry import (
 from openstudio.core.graph import StateDiff, TransactionRecord, VersionedStateGraph
 from openstudio.core.ipc import ViewportEvent
 from openstudio.core.session import Session
+from openstudio.core.theme import BrandTheme
 
 
 def _clone_layer_map(layers: dict[str, Layer]) -> dict[str, Layer]:
@@ -80,10 +82,13 @@ def _clone_layer_map(layers: dict[str, Layer]) -> dict[str, Layer]:
                 scale=layer.scale,
                 z_index=layer.z_index,
                 visible=layer.visible,
+                locked=layer.locked,
                 source=src_copy,
                 fit=layer.fit,
                 corner_radius=layer.corner_radius,
                 clip_shape=layer.clip_shape,
+                crop_rect=layer.crop_rect,
+                focal_point=layer.focal_point,
             )
         else:
             cloned[layer_id] = copy.deepcopy(layer)
@@ -160,6 +165,7 @@ def _deserialize_layer_from_project(data: dict[str, Any]) -> Layer:
         "scale": float(data.get("scale", 1.0)),
         "z_index": int(data.get("z_index", 0)),
         "visible": bool(data.get("visible", True)),
+        "locked": bool(data.get("locked", False)),
     }
     if layer_type == "ShapeLayer":
         pts_raw = data.get("points")
@@ -194,12 +200,31 @@ def _deserialize_layer_from_project(data: dict[str, Any]) -> Layer:
                 source = opened.convert("RGBA")
         else:
             source = str(data.get("source_path", data.get("source", "")))
+        cr_raw = data.get("crop_rect")
+        crop_rect = (
+            Rect(
+                float(cr_raw["x"]),
+                float(cr_raw["y"]),
+                float(cr_raw["width"]),
+                float(cr_raw["height"]),
+            )
+            if cr_raw is not None
+            else None
+        )
+        fp_raw = data.get("focal_point", [0.5, 0.5])
         return ImageLayer(
             **common,
             source=source,
             fit=str(data.get("fit", "contain")),
             corner_radius=float(data.get("corner_radius", 0.0)),
             clip_shape=data.get("clip_shape"),
+            crop_rect=crop_rect,
+            focal_point=(float(fp_raw[0]), float(fp_raw[1])),
+        )
+    if layer_type == "GroupLayer":
+        return GroupLayer(
+            **common,
+            children=[str(cid) for cid in data.get("children", [])],
         )
     raise ValueError(f"Unsupported serialized layer type {layer_type!r}.")
 
@@ -234,20 +259,27 @@ class Canvas:
         self,
         width: int = 1920,
         height: int = 1080,
-        background: FillSpec = "#FFFFFF",
+        background: FillSpec | None = None,
         *,
         id: str | None = None,
         session: Session | None = None,
         strict_bounds: bool = True,
+        theme: BrandTheme | str | None = None,
     ) -> None:
         if width <= 0 or height <= 0:
             raise ValueError(f"Canvas dimensions must be positive, got {width}x{height}.")
-        if isinstance(background, str):
-            parse_hex_color(background)
+        self._theme: BrandTheme | None = BrandTheme.resolve(theme) if theme is not None else None
+        resolved_bg: FillSpec = (
+            background
+            if background is not None
+            else (self._theme.background if self._theme is not None else "#FFFFFF")
+        )
+        if isinstance(resolved_bg, str):
+            parse_hex_color(resolved_bg)
         self._id: str = id if id is not None else f"canvas_{uuid4().hex[:8]}"
         self._width: int = int(width)
         self._height: int = int(height)
-        self._background: FillSpec = background
+        self._background: FillSpec = resolved_bg
         self._session: Session | None = session
         self._strict_bounds: bool = strict_bounds
         self._graph: VersionedStateGraph[dict[str, Layer]] = VersionedStateGraph(
@@ -256,6 +288,11 @@ class Canvas:
         )
         if session is not None:
             session.register(self)
+
+    @property
+    def theme(self) -> BrandTheme | None:
+        """Return the active ``BrandTheme`` design token preset, if configured."""
+        return self._theme
 
     @property
     def id(self) -> str:
@@ -662,6 +699,8 @@ class Canvas:
         fit: str = "contain",
         corner_radius: float = 0.0,
         clip_shape: str | None = None,
+        crop_rect: Rect | None = None,
+        focal_point: tuple[float, float] = (0.5, 0.5),
         opacity: float = 1.0,
         blend_mode: BlendMode | str = BlendMode.NORMAL,
         shadow: DropShadow | None = None,
@@ -748,6 +787,8 @@ class Canvas:
             fit=fit,
             corner_radius=float(corner_radius),
             clip_shape=clip_shape,
+            crop_rect=crop_rect,
+            focal_point=focal_point,
         )
         self._register_layer(layer)
         return layer
@@ -781,27 +822,131 @@ class Canvas:
             )
         return layer
 
-    def update_layer(self, layer_id: str, **changes: Any) -> Layer:
-        """Mutate attributes on an existing layer and recompute any dependent metrics.
+    def _assert_unlocked(self, layer: Layer) -> None:
+        if layer.locked:
+            raise InvalidTransactionError(
+                f"Layer {layer.id!r} is locked and cannot be mutated.",
+                remediation=f"Unlock first via canvas.update_layer({layer.id!r}, locked=False).",
+                details={"layer_id": layer.id},
+            )
+
+    def group_layers(self, layer_ids: list[str], *, id: str | None = None) -> GroupLayer:
+        """Group multiple existing layers into a hierarchical ``GroupLayer``.
+
+        Parameters
+        ----------
+        layer_ids : list[str]
+            Non-empty list of child layer IDs to group together.
+        id : str or None, default=None
+            Optional deterministic group identifier.
+
+        Returns
+        -------
+        GroupLayer
+            Created ``GroupLayer`` with union bounding box over its children.
+        """
+        if not layer_ids:
+            raise ValueError("group_layers requires at least one layer_id.")
+        children = [self.get_layer(lid) for lid in layer_ids]
+        for child in children:
+            self._assert_unlocked(child)
+        min_x = min(c.bounds.left for c in children)
+        min_y = min(c.bounds.top for c in children)
+        max_x = max(c.bounds.right for c in children)
+        max_y = max(c.bounds.bottom for c in children)
+        group = GroupLayer(
+            id=id if id is not None else f"group_{uuid4().hex[:8]}",
+            x=min_x,
+            y=min_y,
+            width=max_x - min_x,
+            height=max_y - min_y,
+            z_index=self._next_z_index(),
+            children=list(layer_ids),
+        )
+        self._register_layer(group)
+        return group
+
+    def ungroup_layer(self, group_id: str) -> list[str]:
+        """Remove a ``GroupLayer`` while keeping all child layers at their current positions.
+
+        Parameters
+        ----------
+        group_id : str
+            Identifier of the ``GroupLayer`` to dissolve.
+
+        Returns
+        -------
+        list[str]
+            Ordered list of released child layer IDs.
+        """
+        layer = self.get_layer(group_id)
+        if not isinstance(layer, GroupLayer):
+            raise TypeError(f"Layer {group_id!r} is not a GroupLayer.")
+        self._assert_unlocked(layer)
+        child_ids = list(layer.children)
+        del self._graph.state[group_id]
+        return child_ids
+
+    def fit_text_to_box(
+        self,
+        layer_id: str,
+        max_width: float,
+        max_height: float,
+        *,
+        min_size: int = 12,
+        max_size: int = 120,
+    ) -> int:
+        """Auto-scale a ``TextLayer`` via binary search to fit ``max_width x max_height``.
 
         Parameters
         ----------
         layer_id : str
-            Identifier of the layer to update.
-        **changes : Any
-            Keyword fields to update on the target layer.
+            Identifier of the target ``TextLayer``.
+        max_width : float
+            Maximum allowed text box width in pixels.
+        max_height : float
+            Maximum allowed text box height in pixels.
+        min_size : int, default=12
+            Minimum font size in pixels.
+        max_size : int, default=120
+            Maximum font size in pixels.
 
         Returns
         -------
-        Layer
-            Updated ``Layer`` instance.
-
-        Raises
-        ------
-        LayerNotFoundError
-            Raised when ``layer_id`` does not exist in the canvas.
+        int
+            Selected largest fitting font size in pixels.
         """
         layer = self.get_layer(layer_id)
+        if not isinstance(layer, TextLayer):
+            raise TypeError(f"fit_text_to_box requires a TextLayer, got {type(layer).__name__}.")
+        self._assert_unlocked(layer)
+        lo = max(1, int(min_size))
+        hi = max(lo, int(max_size))
+        best = lo
+        while lo <= hi:
+            mid = (lo + hi) // 2
+            _, mw, mh = FontRegistry.wrap_and_measure_text(
+                layer.text,
+                family=layer.font_family,
+                style=layer.font_style,
+                font_size=float(mid),
+                max_width=max_width,
+                line_height=layer.line_height,
+            )
+            if mw <= max_width + 1e-3 and mh <= max_height + 1e-3:
+                best = mid
+                lo = mid + 1
+            else:
+                hi = mid - 1
+        self.update_layer(layer_id, font_size=best, max_width=max_width)
+        return best
+
+    def update_layer(self, layer_id: str, **changes: Any) -> Layer:
+        """Mutate attributes on an existing layer and recompute any dependent metrics."""
+        layer = self.get_layer(layer_id)
+        if layer.locked and not (len(changes) == 1 and changes.get("locked") is False):
+            self._assert_unlocked(layer)
+        old_x, old_y, old_scale = layer.x, layer.y, layer.scale
         for key, value in changes.items():
             if not hasattr(layer, key):
                 raise AttributeError(f"{type(layer).__name__} has no attribute {key!r}.")
@@ -812,6 +957,25 @@ class Canvas:
             elif key == "points" and value is not None:
                 value = tuple(value)
             setattr(layer, key, value)
+
+        if isinstance(layer, GroupLayer):
+            dx = layer.x - old_x
+            dy = layer.y - old_y
+            scale_ratio = layer.scale / old_scale if old_scale > 0.0 else 1.0
+            cx = layer.x + layer.width / 2.0
+            cy = layer.y + layer.height / 2.0
+            for cid in layer.children:
+                child = self.get_layer(cid)
+                if dx != 0.0 or dy != 0.0:
+                    self._shift_layer_tree(child, dx, dy)
+                if scale_ratio != 1.0:
+                    child.scale *= scale_ratio
+                    child_cx = child.x + child.width / 2.0
+                    child_cy = child.y + child.height / 2.0
+                    new_cx = cx + (child_cx - cx) * scale_ratio
+                    new_cy = cy + (child_cy - cy) * scale_ratio
+                    child.x += new_cx - child_cx
+                    child.y += new_cy - child_cy
 
         if isinstance(layer, TextLayer) and any(
             k in changes
@@ -830,50 +994,33 @@ class Canvas:
         return layer
 
     def remove_layer(self, layer_id: str) -> None:
-        """Remove a layer from the canvas scene graph.
-
-        Parameters
-        ----------
-        layer_id : str
-            Identifier of the layer to delete.
-
-        Raises
-        ------
-        LayerNotFoundError
-            Raised when ``layer_id`` does not exist in the canvas.
-        """
-        self.get_layer(layer_id)
+        """Remove a layer from the canvas scene graph."""
+        layer = self.get_layer(layer_id)
+        self._assert_unlocked(layer)
         del self._graph.state[layer_id]
 
     def reorder_layer(self, layer_id: str, z_index: int) -> Layer:
-        """Assign a new ``z_index`` stacking value to an existing layer.
-
-        Parameters
-        ----------
-        layer_id : str
-            Identifier of the layer to reorder.
-        z_index : int
-            New integer stacking index.
-
-        Returns
-        -------
-        Layer
-            Updated ``Layer`` instance.
-
-        Raises
-        ------
-        LayerNotFoundError
-            Raised when ``layer_id`` does not exist in the canvas.
-        """
+        """Assign a new ``z_index`` stacking value to an existing layer."""
         layer = self.get_layer(layer_id)
+        self._assert_unlocked(layer)
         layer.z_index = int(z_index)
         return layer
+
+    def _shift_layer_tree(self, layer: Layer, dx: float, dy: float) -> None:
+        """Translate a layer (and all descendants if ``GroupLayer``) by ``(dx, dy)``."""
+        self._assert_unlocked(layer)
+        layer.x += dx
+        layer.y += dy
+        if isinstance(layer, GroupLayer):
+            for cid in layer.children:
+                child = self._graph.state.get(cid)
+                if child is not None:
+                    self._shift_layer_tree(child, dx, dy)
 
     def _move_layer_to_bounds(self, layer: Layer, target_bounds: Rect) -> Rect:
         """Shift ``layer.x`` and ``layer.y`` so ``layer.bounds`` matches ``target_bounds``."""
         current = layer.bounds
-        layer.x += target_bounds.x - current.x
-        layer.y += target_bounds.y - current.y
+        self._shift_layer_tree(layer, target_bounds.x - current.x, target_bounds.y - current.y)
         return layer.bounds
 
     def align_to(
@@ -1236,12 +1383,53 @@ class Canvas:
         """Render the current canvas scene graph into an ``(H, W, 4)`` RGBA NumPy array."""
         return CanvasRenderer.render_array(self._width, self._height, self._background, self.layers)
 
-    def export_png(self, path: str | Path) -> Path:
-        """Render and save the canvas as a lossless PNG file on disk."""
+    def export_png(self, path: str | Path, *, scale: float = 1.0) -> Path:
+        """Render and save the canvas as a lossless PNG file on disk.
+
+        Parameters
+        ----------
+        path : str or Path
+            Destination PNG path.
+        scale : float, default=1.0
+            Export scale multiplier (for example ``2.0`` for Retina/4K output).
+
+        Returns
+        -------
+        Path
+            Resolved path to the written PNG file.
+        """
+        if scale <= 0.0:
+            raise ValueError(f"export_png scale must be > 0.0, got {scale}.")
         out_path = Path(path)
         out_path.parent.mkdir(parents=True, exist_ok=True)
         image = self.render_image()
+        if scale != 1.0:
+            image = image.resize(
+                (max(1, round(self._width * scale)), max(1, round(self._height * scale))),
+                Image.Resampling.LANCZOS,
+            )
         image.save(out_path, format="PNG")
+        return out_path.resolve()
+
+    def export_svg(self, path: str | Path) -> Path:
+        """Render and save the canvas as a standards-compliant vector SVG file.
+
+        Parameters
+        ----------
+        path : str or Path
+            Destination ``.svg`` file path.
+
+        Returns
+        -------
+        Path
+            Resolved path to the written SVG file.
+        """
+        out_path = Path(path)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        svg_text = CanvasRenderer.render_svg_string(
+            self._width, self._height, self._background, self.layers
+        )
+        out_path.write_text(svg_text, encoding="utf-8")
         return out_path.resolve()
 
     def to_project_dict(self) -> dict[str, Any]:

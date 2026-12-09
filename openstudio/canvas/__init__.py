@@ -11,7 +11,7 @@ from openstudio.canvas.effects import (
     LinearGradient,
     RadialGradient,
 )
-from openstudio.canvas.layers import ImageLayer, Layer, ShapeLayer, TextLayer
+from openstudio.canvas.layers import GroupLayer, ImageLayer, Layer, ShapeLayer, TextLayer
 from openstudio.canvas.project import Canvas
 from openstudio.canvas.renderer import CanvasRenderer
 
@@ -22,6 +22,7 @@ __all__ = [
     "ColorAdjustment",
     "DropShadow",
     "FillSpec",
+    "GroupLayer",
     "ImageLayer",
     "Layer",
     "LayerFilter",

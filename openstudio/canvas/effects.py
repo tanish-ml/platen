@@ -18,6 +18,9 @@ class BlendMode(StrEnum):
     MULTIPLY = "multiply"
     SCREEN = "screen"
     OVERLAY = "overlay"
+    SOFT_LIGHT = "soft_light"
+    HARD_LIGHT = "hard_light"
+    DIFFERENCE = "difference"
 
 
 @dataclass(frozen=True, slots=True)
