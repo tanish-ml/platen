@@ -397,3 +397,37 @@ def test_session_registry_and_inspect_state() -> None:
         session.get_artifact("x")
     session.close()
     session.close()
+
+
+def test_graph_undo_redo_and_diff_versions() -> None:
+    """Verify time-travel undo/redo branching and diff_versions across snapshots."""
+    graph = _new_graph()
+    assert graph.undo() is False
+    assert graph.redo() is False
+
+    with graph.transaction("v1") as state:
+        state["c"] = 10
+    with graph.transaction("v2") as state:
+        state["b"] = 42
+        del state["a"]
+
+    assert graph.version == 2
+    diff_0_2 = graph.diff_versions(0, 2)
+    assert diff_0_2.added == ("c",)
+    assert diff_0_2.modified == ("b",)
+    assert diff_0_2.removed == ("a",)
+
+    assert graph.undo() is True
+    assert graph.version == 1
+    assert "a" in graph.state and graph.state["b"] == 1 and graph.state["c"] == 10
+
+    assert graph.redo() is True
+    assert graph.version == 2
+    assert "a" not in graph.state and graph.state["b"] == 42
+
+    # Undo then commit a new branch clears redo stack.
+    assert graph.undo() is True
+    with graph.transaction("branch") as state:
+        state["d"] = 99
+    assert graph.redo() is False
+    assert graph.state["d"] == 99

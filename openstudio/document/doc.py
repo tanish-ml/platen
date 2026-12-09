@@ -1,10 +1,12 @@
-"""Headless multi-page ``Document`` engine supporting reports, decks, and canvas embeds."""
+"""Headless multi-page ``Document`` engine supporting reports, decks, charts, and embeds."""
 
 from __future__ import annotations
 
 import base64
 import copy
 import io
+import json
+import re
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -16,6 +18,7 @@ import numpy as np
 from numpy.typing import NDArray
 from PIL import Image
 
+from openstudio.canvas.project import Canvas
 from openstudio.core.errors import OpenStudioError
 from openstudio.core.geometry import Padding
 from openstudio.core.graph import StateDiff, TransactionRecord, VersionedStateGraph
@@ -25,7 +28,9 @@ from openstudio.core.session import Session
 from openstudio.document.blocks import (
     Block,
     BulletList,
+    Callout,
     CanvasEmbed,
+    Chart,
     Divider,
     Grid,
     Heading,
@@ -104,6 +109,141 @@ def _encode_png_b64(image: Image.Image, max_dim: int = 800) -> str:
     return base64.b64encode(buf.getvalue()).decode("ascii")
 
 
+def _serialize_block_for_project(block: Block) -> dict[str, Any]:
+    """Serialize a document block into a lossless ``.osproj`` dictionary."""
+    data = block.to_dict()
+    if isinstance(block, Grid):
+        data["blocks"] = [_serialize_block_for_project(c) for c in block.blocks]
+    elif isinstance(block, CanvasEmbed) and isinstance(block.canvas, Canvas):
+        data["embedded_canvas_project"] = block.canvas.to_project_dict()
+    return data
+
+
+def _deserialize_block_from_project(data: dict[str, Any]) -> Block:
+    """Reconstruct a typed ``Block`` from a ``.osproj`` dictionary."""
+    btype = data["type"]
+    bid = str(data["id"])
+    space_after = float(data.get("space_after", 12.0))
+    if btype == "Heading":
+        return Heading(
+            text=str(data.get("text", "")),
+            level=int(data.get("level", 1)),
+            color=str(data.get("color", "#0F172A")),
+            align=str(data.get("align", "left")),
+            id=bid,
+            space_after=space_after,
+        )
+    if btype == "Paragraph":
+        return Paragraph(
+            text=str(data.get("text", "")),
+            font_size=float(data.get("font_size", 11.0)),
+            line_height=float(data.get("line_height", 1.45)),
+            color=str(data.get("color", "#334155")),
+            align=str(data.get("align", "left")),
+            id=bid,
+            space_after=space_after,
+        )
+    if btype == "BulletList":
+        return BulletList(
+            items=[str(item) for item in data.get("items", [])],
+            font_size=float(data.get("font_size", 11.0)),
+            color=str(data.get("color", "#334155")),
+            indent=float(data.get("indent", 18.0)),
+            item_gap=float(data.get("item_gap", 6.0)),
+            id=bid,
+            space_after=space_after,
+        )
+    if btype == "Grid":
+        cols_raw = data.get("columns", 2)
+        cols: int | list[float] = (
+            int(cols_raw) if isinstance(cols_raw, int) else [float(c) for c in cols_raw]
+        )
+        return Grid(
+            blocks=[_deserialize_block_from_project(c) for c in data.get("blocks", [])],
+            columns=cols,
+            gap=float(data.get("gap", 16.0)),
+            id=bid,
+            space_after=space_after,
+        )
+    if btype == "Table":
+        cw_raw = data.get("col_widths")
+        return Table(
+            headers=[str(h) for h in data.get("headers", [])],
+            rows=[[str(c) for c in r] for r in data.get("rows", [])],
+            col_widths=[float(w) for w in cw_raw] if cw_raw is not None else None,
+            header_bg=str(data.get("header_bg", "#1E293B")),
+            header_fg=str(data.get("header_fg", "#FFFFFF")),
+            zebra_bg=str(data.get("zebra_bg", "#F8FAFC")),
+            font_size=float(data.get("font_size", 10.0)),
+            cell_padding=float(data.get("cell_padding", 8.0)),
+            id=bid,
+            space_after=space_after,
+        )
+    if btype == "Chart":
+        series_raw = data.get("series", {})
+        return Chart(
+            kind=str(data.get("kind", "bar")),
+            labels=[str(lbl) for lbl in data.get("labels", [])],
+            series={str(k): [float(v) for v in vals] for k, vals in series_raw.items()},
+            title=data.get("title"),
+            colors=[str(c) for c in data["colors"]] if data.get("colors") is not None else None,
+            height=float(data.get("height", 180.0)),
+            id=bid,
+            space_after=space_after,
+        )
+    if btype == "Callout":
+        return Callout(
+            title=str(data.get("title", "")),
+            body=str(data.get("body", "")),
+            variant=str(data.get("variant", "info")),
+            font_size=float(data.get("font_size", 10.5)),
+            padding=float(data.get("padding", 12.0)),
+            id=bid,
+            space_after=space_after,
+        )
+    if btype == "CanvasEmbed":
+        embedded = data.get("embedded_canvas_project")
+        canvas_obj = Canvas.from_project_dict(embedded) if embedded is not None else None
+        return CanvasEmbed(
+            canvas=canvas_obj,
+            width=float(data["width"]) if data.get("width") is not None else None,
+            height=float(data["height"]) if data.get("height") is not None else None,
+            caption=data.get("caption"),
+            align=str(data.get("align", "center")),
+            id=bid,
+            space_after=space_after,
+        )
+    if btype == "Spacer":
+        return Spacer(height=float(data.get("height", 16.0)), id=bid, space_after=0.0)
+    if btype == "Divider":
+        return Divider(
+            thickness=float(data.get("thickness", 1.0)),
+            color=str(data.get("color", "#CBD5E1")),
+            id=bid,
+            space_after=space_after,
+        )
+    raise ValueError(f"Unsupported serialized block type {btype!r}.")
+
+
+def _is_table_separator(line: str) -> bool:
+    """Return ``True`` if ``line`` is a GFM Markdown table separator row."""
+    stripped = line.strip().strip("|")
+    if not stripped:
+        return False
+    cells = [cell.strip() for cell in stripped.split("|")]
+    return all(bool(re.fullmatch(r":?-{3,}:?", cell)) for cell in cells)
+
+
+def _split_md_table_row(line: str) -> list[str]:
+    """Split a GFM Markdown pipe-delimited table row into trimmed cell strings."""
+    stripped = line.strip()
+    if stripped.startswith("|"):
+        stripped = stripped[1:]
+    if stripped.endswith("|"):
+        stripped = stripped[:-1]
+    return [cell.strip() for cell in stripped.split("|")]
+
+
 class Document:
     """Manage a transactional multi-page document or slide deck with deterministic layout.
 
@@ -122,13 +262,6 @@ class Document:
         Optional stable identifier; auto-generated when omitted.
     session : Session or None, default=None
         Optional workspace ``Session`` for automatic registration and live IPC updates.
-
-    Examples
-    --------
-    >>> doc = Document(size="A4", title="Q4 Summary")
-    >>> with doc.transaction("draft_intro"):
-    ...     doc.add_heading("Executive Summary", level=1)
-    ...     doc.add_paragraph("Key performance highlights across product lines.")
     """
 
     def __init__(
@@ -145,11 +278,12 @@ class Document:
         self._size: PageSize = PageSize.resolve(size)
         self._margins: Padding = Padding.from_value(margins)
         self._title: str = title
-        if auto_paginate is None:
-            self._auto_paginate: bool = self._size.name != "16:9"
-        else:
-            self._auto_paginate = bool(auto_paginate)
+        self._auto_paginate: bool = (
+            self._size.name != "16:9" if auto_paginate is None else bool(auto_paginate)
+        )
         self._session: Session | None = session
+        self._header: tuple[str, str] | None = None
+        self._footer: tuple[str, str] | None = None
 
         initial_page = Page(index=0, size=self._size, margins=self._margins, background="#FFFFFF")
         self._graph: VersionedStateGraph[list[Page]] = VersionedStateGraph(
@@ -248,27 +382,7 @@ class Document:
         *,
         validate_layout: bool = True,
     ) -> Iterator[Document]:
-        """Open an atomic copy-on-write mutation transaction on the document.
-
-        Parameters
-        ----------
-        label : str, default="document_edit"
-            Human- or agent-readable description of the edit batch.
-        validate_layout : bool, default=True
-            Run ``verify_layout()`` automatically on exit and roll back on overflow.
-
-        Yields
-        ------
-        Document
-            This ``Document`` instance ready for transactional block mutations.
-
-        Raises
-        ------
-        LayoutOverflowError
-            Raised on commit if ``validate_layout=True`` and blocks overflow bounds.
-        InvalidTransactionError
-            Raised if transactions are nested on the same document.
-        """
+        """Open an atomic copy-on-write mutation transaction on the document."""
 
         def _validate(_state: list[Page]) -> None:
             if validate_layout:
@@ -282,19 +396,52 @@ class Document:
         ):
             yield self
 
-    def add_page(self, background: str = "#FFFFFF") -> Page:
-        """Append a new explicit ``Page`` to the document and make it the active target.
+    def undo(self) -> bool:
+        """Revert the document page tree to the previous committed snapshot."""
+        return self._graph.undo()
+
+    def redo(self) -> bool:
+        """Re-apply the most recently undone document snapshot."""
+        return self._graph.redo()
+
+    def history(self) -> list[dict[str, Any]]:
+        """Return serialized transaction history records for this document."""
+        return self._graph.inspect_history()
+
+    def diff_versions(self, v1: int, v2: int) -> StateDiff:
+        """Compute added, modified, and removed block IDs between versions ``v1`` and ``v2``."""
+        return self._graph.diff_versions(v1, v2)
+
+    def set_header(self, text: str, *, align: str = "right") -> None:
+        """Configure a running page header (supports ``{page}`` and ``{total}`` placeholders).
 
         Parameters
         ----------
-        background : str, default="#FFFFFF"
-            Hex background fill color for the new page.
-
-        Returns
-        -------
-        Page
-            Newly appended ``Page`` container.
+        text : str
+            Header template string rendered at the top of every page.
+        align : str, default="right"
+            Horizontal alignment (``"left"``, ``"center"``, or ``"right"``).
         """
+        if align not in {"left", "center", "right"}:
+            raise ValueError(f"align must be 'left', 'center', or 'right', got {align!r}.")
+        self._header = (text, align)
+
+    def set_footer(self, text: str = "Page {page} of {total}", *, align: str = "center") -> None:
+        """Configure a running page footer (supports ``{page}`` and ``{total}`` placeholders).
+
+        Parameters
+        ----------
+        text : str, default="Page {page} of {total}"
+            Footer template string rendered at the bottom of every page.
+        align : str, default="center"
+            Horizontal alignment (``"left"``, ``"center"``, or ``"right"``).
+        """
+        if align not in {"left", "center", "right"}:
+            raise ValueError(f"align must be 'left', 'center', or 'right', got {align!r}.")
+        self._footer = (text, align)
+
+    def add_page(self, background: str = "#FFFFFF") -> Page:
+        """Append a new explicit ``Page`` to the document and make it the active target."""
         new_page = Page(
             index=len(self._graph.state),
             size=self._size,
@@ -317,28 +464,7 @@ class Document:
         space_after: float = 12.0,
         id: str | None = None,
     ) -> Heading:
-        """Append a hierarchical ``Heading`` block to the active page.
-
-        Parameters
-        ----------
-        text : str
-            Heading text string.
-        level : int, default=1
-            Semantic heading level in ``[1, 6]``.
-        color : str, default="#0F172A"
-            Foreground hex color string.
-        align : str, default="left"
-            Horizontal alignment (``"left"``, ``"center"``, or ``"right"``).
-        space_after : float, default=12.0
-            Trailing vertical space below the heading in points.
-        id : str or None, default=None
-            Optional deterministic block ID.
-
-        Returns
-        -------
-        Heading
-            Created ``Heading`` block.
-        """
+        """Append a hierarchical ``Heading`` block to the active page."""
         block = Heading(
             text=text,
             level=level,
@@ -361,30 +487,7 @@ class Document:
         space_after: float = 10.0,
         id: str | None = None,
     ) -> Paragraph:
-        """Append a wrapped ``Paragraph`` block to the active page.
-
-        Parameters
-        ----------
-        text : str
-            Paragraph body text.
-        font_size : float, default=11.0
-            Font size in typographic points.
-        line_height : float, default=1.45
-            Line-spacing multiplier relative to ``font_size``.
-        color : str, default="#334155"
-            Foreground hex color string.
-        align : str, default="left"
-            Horizontal alignment (``"left"``, ``"center"``, or ``"right"``).
-        space_after : float, default=10.0
-            Trailing vertical space below the paragraph in points.
-        id : str or None, default=None
-            Optional deterministic block ID.
-
-        Returns
-        -------
-        Paragraph
-            Created ``Paragraph`` block.
-        """
+        """Append a wrapped ``Paragraph`` block to the active page."""
         block = Paragraph(
             text=text,
             font_size=font_size,
@@ -408,30 +511,7 @@ class Document:
         space_after: float = 12.0,
         id: str | None = None,
     ) -> BulletList:
-        """Append an indented ``BulletList`` block to the active page.
-
-        Parameters
-        ----------
-        items : list[str]
-            Non-empty list of bullet text items.
-        font_size : float, default=11.0
-            Font size in typographic points.
-        color : str, default="#334155"
-            Foreground hex color string.
-        indent : float, default=18.0
-            Hanging bullet indent in points.
-        item_gap : float, default=6.0
-            Vertical spacing between bullet items in points.
-        space_after : float, default=12.0
-            Trailing vertical space below the list in points.
-        id : str or None, default=None
-            Optional deterministic block ID.
-
-        Returns
-        -------
-        BulletList
-            Created ``BulletList`` block.
-        """
+        """Append an indented ``BulletList`` block to the active page."""
         block = BulletList(
             items=list(items),
             font_size=font_size,
@@ -453,26 +533,7 @@ class Document:
         space_after: float = 14.0,
         id: str | None = None,
     ) -> Grid:
-        """Append a multi-column ``Grid`` block arranging ``blocks`` horizontally.
-
-        Parameters
-        ----------
-        blocks : list[Block]
-            Child flow blocks placed into grid cells in row-major order.
-        columns : int or list[float], default=2
-            Number of equal columns or explicit relative column width weights.
-        gap : float, default=16.0
-            Gutter spacing between columns and rows in points.
-        space_after : float, default=14.0
-            Trailing vertical space below the grid in points.
-        id : str or None, default=None
-            Optional deterministic block ID.
-
-        Returns
-        -------
-        Grid
-            Created ``Grid`` block.
-        """
+        """Append a multi-column ``Grid`` block arranging ``blocks`` horizontally."""
         block = Grid(
             blocks=list(blocks),
             columns=columns if isinstance(columns, int) else list(columns),
@@ -497,36 +558,7 @@ class Document:
         space_after: float = 14.0,
         id: str | None = None,
     ) -> Table:
-        """Append a formatted ``Table`` block with header styling and zebra rows.
-
-        Parameters
-        ----------
-        headers : list[str]
-            Column header titles.
-        rows : list[list[str]]
-            Data rows matching the column count of ``headers``.
-        col_widths : list[float] or None, default=None
-            Optional proportional or explicit column widths in points.
-        header_bg : str, default="#1E293B"
-            Header background fill hex color.
-        header_fg : str, default="#FFFFFF"
-            Header foreground text hex color.
-        zebra_bg : str, default="#F8FAFC"
-            Alternating row fill hex color.
-        font_size : float, default=10.0
-            Table cell font size in points.
-        cell_padding : float, default=8.0
-            Four-edge interior cell padding in points.
-        space_after : float, default=14.0
-            Trailing vertical space below the table in points.
-        id : str or None, default=None
-            Optional deterministic block ID.
-
-        Returns
-        -------
-        Table
-            Created ``Table`` block.
-        """
+        """Append a formatted ``Table`` block with header styling and zebra rows."""
         block = Table(
             headers=list(headers),
             rows=[list(row) for row in rows],
@@ -542,6 +574,104 @@ class Document:
         self._append_block(block)
         return block
 
+    def add_chart(
+        self,
+        kind: str = "bar",
+        labels: list[str] | None = None,
+        series: dict[str, list[float]] | None = None,
+        *,
+        title: str | None = None,
+        colors: list[str] | None = None,
+        height: float = 180.0,
+        space_after: float = 14.0,
+        id: str | None = None,
+    ) -> Chart:
+        """Append a native vector ``Chart`` (bar, line, or donut) to the active page.
+
+        Parameters
+        ----------
+        kind : str, default="bar"
+            Chart visualization kind (``"bar"``, ``"line"``, or ``"donut"``).
+        labels : list[str] or None, default=None
+            Category labels along the X-axis or donut slices.
+        series : dict[str, list[float]] or None, default=None
+            Mapping from series name to numeric values.
+        title : str or None, default=None
+            Optional chart heading.
+        colors : list[str] or None, default=None
+            Optional custom hex color palette.
+        height : float, default=180.0
+            Chart height in typographic points.
+        space_after : float, default=14.0
+            Trailing vertical space below the chart in points.
+        id : str or None, default=None
+            Optional deterministic block ID.
+
+        Returns
+        -------
+        Chart
+            Created ``Chart`` block.
+        """
+        block = Chart(
+            kind=kind,
+            labels=list(labels) if labels is not None else [],
+            series={k: list(v) for k, v in series.items()} if series is not None else {},
+            title=title,
+            colors=list(colors) if colors is not None else None,
+            height=height,
+            space_after=space_after,
+            id=id if id is not None else f"chart_{uuid4().hex[:8]}",
+        )
+        self._append_block(block)
+        return block
+
+    def add_callout(
+        self,
+        title: str,
+        body: str,
+        *,
+        variant: str = "info",
+        font_size: float = 10.5,
+        padding: float = 12.0,
+        space_after: float = 14.0,
+        id: str | None = None,
+    ) -> Callout:
+        """Append a semantic ``Callout`` highlight card to the active page.
+
+        Parameters
+        ----------
+        title : str
+            Callout heading text.
+        body : str
+            Callout body text.
+        variant : str, default="info"
+            Semantic color variant (``"info"``, ``"success"``, ``"warning"``, or ``"accent"``).
+        font_size : float, default=10.5
+            Body copy font size in points.
+        padding : float, default=12.0
+            Interior card padding in points.
+        space_after : float, default=14.0
+            Trailing vertical space below the callout in points.
+        id : str or None, default=None
+            Optional deterministic block ID.
+
+        Returns
+        -------
+        Callout
+            Created ``Callout`` block.
+        """
+        block = Callout(
+            title=title,
+            body=body,
+            variant=variant,
+            font_size=font_size,
+            padding=padding,
+            space_after=space_after,
+            id=id if id is not None else f"callout_{uuid4().hex[:8]}",
+        )
+        self._append_block(block)
+        return block
+
     def add_canvas_embed(
         self,
         canvas: RenderableCanvas,
@@ -553,30 +683,7 @@ class Document:
         space_after: float = 14.0,
         id: str | None = None,
     ) -> CanvasEmbed:
-        """Embed a live ``RenderableCanvas`` in memory without temporary disk files.
-
-        Parameters
-        ----------
-        canvas : RenderableCanvas
-            In-memory ``Canvas`` instance satisfying ``RenderableCanvas``.
-        width : float or None, default=None
-            Display width in points; defaults to available content width when omitted.
-        height : float or None, default=None
-            Display height in points; computed from canvas aspect ratio when omitted.
-        caption : str or None, default=None
-            Optional figure caption rendered directly under the embedded graphic.
-        align : str, default="center"
-            Horizontal alignment (``"left"``, ``"center"``, or ``"right"``).
-        space_after : float, default=14.0
-            Trailing vertical space below the figure in points.
-        id : str or None, default=None
-            Optional deterministic block ID.
-
-        Returns
-        -------
-        CanvasEmbed
-            Created ``CanvasEmbed`` block.
-        """
+        """Embed a live ``RenderableCanvas`` in memory without temporary disk files."""
         block = CanvasEmbed(
             canvas=canvas,
             width=width,
@@ -590,20 +697,7 @@ class Document:
         return block
 
     def add_spacer(self, height: float = 16.0, *, id: str | None = None) -> Spacer:
-        """Append an explicit vertical ``Spacer`` block to the active page.
-
-        Parameters
-        ----------
-        height : float, default=16.0
-            Vertical whitespace height in points.
-        id : str or None, default=None
-            Optional deterministic block ID.
-
-        Returns
-        -------
-        Spacer
-            Created ``Spacer`` block.
-        """
+        """Append an explicit vertical ``Spacer`` block to the active page."""
         block = Spacer(
             height=height,
             space_after=0.0,
@@ -620,24 +714,7 @@ class Document:
         space_after: float = 12.0,
         id: str | None = None,
     ) -> Divider:
-        """Append a horizontal rule ``Divider`` block across the printable width.
-
-        Parameters
-        ----------
-        thickness : float, default=1.0
-            Line thickness in typographic points.
-        color : str, default="#CBD5E1"
-            Rule hex color string.
-        space_after : float, default=12.0
-            Trailing vertical space below the divider in points.
-        id : str or None, default=None
-            Optional deterministic block ID.
-
-        Returns
-        -------
-        Divider
-            Created ``Divider`` block.
-        """
+        """Append a horizontal rule ``Divider`` block across the printable width."""
         block = Divider(
             thickness=thickness,
             color=color,
@@ -647,89 +724,145 @@ class Document:
         self._append_block(block)
         return block
 
-    def verify_layout(self) -> None:
-        """Run the two-pass layout solver and assert zero page or column overflows.
+    @classmethod
+    def from_markdown(
+        cls,
+        md_text: str,
+        *,
+        size: str | PageSize = "A4",
+        margins: Padding | float = 48.0,
+        title: str = "Untitled Document",
+        session: Session | None = None,
+    ) -> Document:
+        """Compile Markdown text into a structured, validated ``Document``.
 
-        Raises
-        ------
-        LayoutOverflowError
-            Raised with exact point overflow delta and remediation instructions when
-            blocks exceed printable boundaries.
+        Supports ``#``..``######`` headings, paragraphs, ``-``/``*`` bullet lists,
+        ``---`` horizontal rules, and GFM pipe tables.
+
+        Parameters
+        ----------
+        md_text : str
+            Markdown source text.
+        size : str or PageSize, default="A4"
+            Target page size preset.
+        margins : Padding or float, default=48.0
+            Page margins in points.
+        title : str, default="Untitled Document"
+            Document title metadata.
+        session : Session or None, default=None
+            Optional ``Session`` coordinator.
+
+        Returns
+        -------
+        Document
+            Compiled and layout-verified ``Document`` instance.
         """
+        doc = cls(size=size, margins=margins, title=title, session=session)
+        lines = md_text.splitlines()
+        idx = 0
+        with doc.transaction("from_markdown", validate_layout=True):
+            while idx < len(lines):
+                raw = lines[idx]
+                stripped = raw.strip()
+                if not stripped:
+                    idx += 1
+                    continue
+
+                if re.fullmatch(r"(-{3,}|\*{3,}|_{3,})", stripped):
+                    doc.add_divider()
+                    idx += 1
+                    continue
+
+                heading_match = re.match(r"^(#{1,6})\s+(.*)$", stripped)
+                if heading_match:
+                    level = len(heading_match.group(1))
+                    doc.add_heading(heading_match.group(2).strip(), level=level)
+                    idx += 1
+                    continue
+
+                if "|" in stripped and idx + 1 < len(lines) and _is_table_separator(lines[idx + 1]):
+                    headers = _split_md_table_row(stripped)
+                    idx += 2
+                    rows: list[list[str]] = []
+                    while idx < len(lines) and "|" in lines[idx] and lines[idx].strip():
+                        rows.append(_split_md_table_row(lines[idx]))
+                        idx += 1
+                    doc.add_table(headers=headers, rows=rows)
+                    continue
+
+                if re.match(r"^[-*]\s+", stripped):
+                    bullets: list[str] = []
+                    while idx < len(lines) and re.match(r"^[-*]\s+", lines[idx].strip()):
+                        bullets.append(re.sub(r"^[-*]\s+", "", lines[idx].strip()))
+                        idx += 1
+                    doc.add_bullet_list(bullets)
+                    continue
+
+                para_lines: list[str] = []
+                while idx < len(lines):
+                    cur = lines[idx].strip()
+                    if (
+                        not cur
+                        or cur.startswith("#")
+                        or re.match(r"^[-*]\s+", cur)
+                        or re.fullmatch(r"(-{3,}|\*{3,}|_{3,})", cur)
+                        or (
+                            "|" in cur
+                            and idx + 1 < len(lines)
+                            and _is_table_separator(lines[idx + 1])
+                        )
+                    ):
+                        break
+                    para_lines.append(cur)
+                    idx += 1
+                if para_lines:
+                    doc.add_paragraph(" ".join(para_lines))
+        return doc
+
+    def verify_layout(self) -> None:
+        """Run the two-pass layout solver and assert zero page or column overflows."""
         DocumentLayoutSolver.solve(
             self._graph.state,
             self._size,
             self._margins,
             auto_paginate=self._auto_paginate,
+            has_header=self._header is not None,
+            has_footer=self._footer is not None,
         )
 
     def render_pdf_bytes(self) -> bytes:
-        """Solve layout and generate a complete vector PDF byte buffer in memory.
-
-        Returns
-        -------
-        bytes
-            In-memory PDF binary content.
-        """
+        """Solve layout and generate a complete vector PDF byte buffer in memory."""
         solved_pages, backgrounds = DocumentLayoutSolver.solve_with_backgrounds(
             self._graph.state,
             self._size,
             self._margins,
             auto_paginate=self._auto_paginate,
+            has_header=self._header is not None,
+            has_footer=self._footer is not None,
         )
         return DocumentExporter.render_pdf_bytes(
             solved_pages,
             backgrounds,
             self._size,
             title=self._title,
+            margins=self._margins,
+            header=self._header,
+            footer=self._footer,
         )
 
     def export_pdf(self, path: str | Path) -> Path:
-        """Render the document and write the resulting vector PDF to ``path``.
-
-        Parameters
-        ----------
-        path : str or Path
-            Destination filesystem path for the ``.pdf`` output.
-
-        Returns
-        -------
-        Path
-            Resolved ``Path`` to the written PDF file.
-        """
+        """Render the document and write the resulting vector PDF to ``path``."""
         out_path = Path(path)
         out_path.parent.mkdir(parents=True, exist_ok=True)
         out_path.write_bytes(self.render_pdf_bytes())
         return out_path.resolve()
 
     def render_pages_images(self, *, dpi: int = 144) -> list[Image.Image]:
-        """Render all document pages into RGBA ``PIL.Image.Image`` previews via ``pypdfium2``.
-
-        Parameters
-        ----------
-        dpi : int, default=144
-            Rasterization DPI for visual self-critique previews.
-
-        Returns
-        -------
-        list[Image.Image]
-            Ordered list of RGBA Pillow images, one per rendered page.
-        """
+        """Render all document pages into RGBA ``PIL.Image.Image`` previews via ``pypdfium2``."""
         return DocumentExporter.render_pages_images(self.render_pdf_bytes(), dpi=dpi)
 
     def render_pages_arrays(self, *, dpi: int = 144) -> list[NDArray[np.uint8]]:
-        """Render all document pages into ``(H, W, 4)`` RGBA ``uint8`` NumPy arrays.
-
-        Parameters
-        ----------
-        dpi : int, default=144
-            Rasterization DPI.
-
-        Returns
-        -------
-        list[NDArray[np.uint8]]
-            Ordered list of RGBA NumPy arrays, one per rendered page.
-        """
+        """Render all document pages into ``(H, W, 4)`` RGBA ``uint8`` NumPy arrays."""
         return DocumentExporter.render_pages_arrays(self.render_pdf_bytes(), dpi=dpi)
 
     def export_pages_png(
@@ -739,22 +872,7 @@ class Document:
         prefix: str = "page",
         dpi: int = 144,
     ) -> list[Path]:
-        """Rasterize and save every page of the document as a numbered PNG file.
-
-        Parameters
-        ----------
-        output_dir : str or Path
-            Target directory where ``<prefix>_01.png`` files are written.
-        prefix : str, default="page"
-            Filename stem prefix for exported PNG files.
-        dpi : int, default=144
-            Rasterization DPI.
-
-        Returns
-        -------
-        list[Path]
-            Ordered list of resolved ``Path`` objects for all exported PNG pages.
-        """
+        """Rasterize and save every page of the document as a numbered PNG file."""
         out_dir = Path(output_dir)
         out_dir.mkdir(parents=True, exist_ok=True)
         images = self.render_pages_images(dpi=dpi)
@@ -765,14 +883,96 @@ class Document:
             written.append(target.resolve())
         return written
 
-    def inspect_state(self) -> dict[str, Any]:
-        """Return a JSON-serializable snapshot of solved pages, blocks, and bounds.
+    def to_project_dict(self) -> dict[str, Any]:
+        """Serialize the document into a portable ``.osproj`` dictionary."""
+        return {
+            "format": "openstudio.osproj",
+            "schema_version": "1.0",
+            "kind": "document",
+            "id": self._id,
+            "title": self._title,
+            "version": self._graph.version,
+            "size": self._size.to_dict(),
+            "margins": self._margins.to_dict(),
+            "auto_paginate": self._auto_paginate,
+            "header": list(self._header) if self._header is not None else None,
+            "footer": list(self._footer) if self._footer is not None else None,
+            "pages": [
+                {
+                    "index": page.index,
+                    "background": page.background,
+                    "blocks": [_serialize_block_for_project(b) for b in page.blocks],
+                }
+                for page in self._graph.state
+            ],
+        }
 
-        Returns
-        -------
-        dict[str, Any]
-            Structured document tree and solved ``Rect`` metrics for LLM inspection.
-        """
+    @classmethod
+    def from_project_dict(
+        cls,
+        data: dict[str, Any],
+        *,
+        session: Session | None = None,
+    ) -> Document:
+        """Reconstruct a ``Document`` from a portable ``.osproj`` dictionary."""
+        size_d = data["size"]
+        page_size = PageSize(
+            width=float(size_d["width"]),
+            height=float(size_d["height"]),
+            name=str(size_d.get("name", "custom")),
+        )
+        m_d = data["margins"]
+        margins = Padding(
+            top=float(m_d["top"]),
+            right=float(m_d["right"]),
+            bottom=float(m_d["bottom"]),
+            left=float(m_d["left"]),
+        )
+        doc = cls(
+            size=page_size,
+            margins=margins,
+            title=str(data.get("title", "Untitled Document")),
+            auto_paginate=bool(data.get("auto_paginate", True)),
+            id=str(data["id"]),
+            session=session,
+        )
+        if data.get("header") is not None:
+            doc.set_header(str(data["header"][0]), align=str(data["header"][1]))
+        if data.get("footer") is not None:
+            doc.set_footer(str(data["footer"][0]), align=str(data["footer"][1]))
+
+        restored_pages: list[Page] = []
+        for idx, p_data in enumerate(data.get("pages", [])):
+            restored_pages.append(
+                Page(
+                    index=idx,
+                    size=page_size,
+                    margins=margins,
+                    background=str(p_data.get("background", "#FFFFFF")),
+                    blocks=[_deserialize_block_from_project(b) for b in p_data.get("blocks", [])],
+                )
+            )
+        if restored_pages:
+            doc._graph._state = restored_pages
+        return doc
+
+    def save_project(self, path: str | Path) -> Path:
+        """Save the document state to a portable deterministic ``.osproj`` JSON file."""
+        out_path = Path(path)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(json.dumps(self.to_project_dict(), indent=2) + "\n", encoding="utf-8")
+        return out_path.resolve()
+
+    @classmethod
+    def load_project(cls, path: str | Path, *, session: Session | None = None) -> Document:
+        """Load a ``Document`` from a portable ``.osproj`` JSON file."""
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        if data.get("kind") != "document":
+            raise ValueError(f"Expected document .osproj file, got kind={data.get('kind')!r}.")
+        return cls.from_project_dict(data, session=session)
+
+    def inspect_state(self) -> dict[str, Any]:
+        """Return a JSON-serializable snapshot of solved pages, blocks, and bounds."""
         return {
             "id": self._id,
             "kind": "document",
@@ -781,6 +981,8 @@ class Document:
             "size": self._size.to_dict(),
             "margins": self._margins.to_dict(),
             "auto_paginate": self._auto_paginate,
+            "header": list(self._header) if self._header is not None else None,
+            "footer": list(self._footer) if self._footer is not None else None,
             "page_count": len(self._graph.state),
             "pages": [page.to_dict() for page in self._graph.state],
         }

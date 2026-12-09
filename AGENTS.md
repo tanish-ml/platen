@@ -672,3 +672,21 @@ def add_footer(c: Canvas) -> None:
 with canvas.transaction(label="compose_with_footer", validate_bounds=True):
     add_footer(canvas)
 ```
+
+
+---
+
+## 6. Phase 6+ Advanced Capabilities (Gradients, Transforms, Charts, Markdown & Time-Travel)
+
+- **Time-Travel & Portable Projects (`Canvas` & `Document`):**
+  - `.undo() -> bool`, `.redo() -> bool`, `.history() -> list[dict[str, Any]]`, `.diff_versions(v1, v2) -> StateDiff`.
+  - `.save_project("workspace/scene.osproj")` and `Canvas.load_project(...)` / `Document.load_project(...)`.
+- **`Canvas` Rich Styling & Group Layout:**
+  - `LinearGradient(start_color, end_color, angle=0.0)` and `RadialGradient(inner_color, outer_color)` on `Canvas.background` and `ShapeLayer.fill`.
+  - `rotation: float` (degrees), `scale: float`, `LayerFilter(gaussian_blur=..., sharpen=..., vignette=...)`, and `clip_shape="circle" | "ellipse" | "rounded_rect"`.
+  - `canvas.distribute_horizontally(layer_ids, gap=..., bounds=...)`, `canvas.distribute_vertically(...)`, and `canvas.align_group(layer_ids, edge="left" | "center_x" | "right" | "top" | "center_y" | "bottom")`.
+- **`Document` Analytics, Chrome & Markdown:**
+  - `doc.add_chart(kind="bar" | "line" | "donut", labels=[...], series={...}, title=...)`
+  - `doc.add_callout(title, body, variant="info" | "success" | "warning" | "accent")`
+  - `doc.set_header(text, align="right")` and `doc.set_footer("Page {page} of {total}", align="center")`
+  - `Document.from_markdown(md_text, size="A4")`

@@ -342,3 +342,76 @@ def test_canvas_session_broadcasts_commit() -> None:
         assert commit_events
         assert commit_events[-1].artifact_id == "ipc_c"
         assert commit_events[-1].preview_png_b64 is not None
+
+
+def test_canvas_gradients_transforms_filters_and_group_distribution(tmp_path: Path) -> None:
+    """Verify LinearGradient, RadialGradient, rotation/scale, LayerFilter, and distribution."""
+    from openstudio import LayerFilter, LinearGradient, RadialGradient, Rect
+
+    bg = LinearGradient("#0B1120", "#1E3A8A", angle=45.0)
+    canvas = Canvas(800, 480, background=bg, id="rich_canvas")
+
+    with canvas.transaction("rich_elements", validate_bounds=True):
+        orb = canvas.add_shape(
+            "ellipse",
+            width=180,
+            height=180,
+            fill=RadialGradient("#38BDF8", "#0F172A"),
+            layer_filter=LayerFilter(gaussian_blur=2.0, sharpen=0.5, vignette=0.25),
+            id="orb",
+        )
+        canvas.align_to(orb.id, anchor=Anchor.TOP_RIGHT, margin=32.0)
+
+        rot_box = canvas.add_shape(
+            "rect",
+            width=100,
+            height=60,
+            fill=LinearGradient("#22C55E", "#0EA5E9", angle=0.0),
+            rotation=45.0,
+            scale=1.2,
+            id="rot_box",
+        )
+        canvas.align_to(rot_box.id, anchor=Anchor.CENTER)
+        assert rot_box.bounds.width > 100.0
+        assert rot_box.bounds.height > 60.0
+
+        c1 = canvas.add_shape("rect", width=80, height=40, fill="#F59E0B", id="c1")
+        c2 = canvas.add_shape("rect", width=80, height=60, fill="#EC4899", id="c2")
+        c3 = canvas.add_shape("rect", width=80, height=50, fill="#8B5CF6", id="c3")
+        canvas.distribute_horizontally(
+            [c1.id, c2.id, c3.id],
+            bounds=Rect(40.0, 360.0, 500.0, 80.0),
+        )
+        canvas.align_group([c1.id, c2.id, c3.id], edge="bottom")
+        assert c1.bounds.bottom == pytest.approx(c2.bounds.bottom)
+        assert c2.bounds.bottom == pytest.approx(c3.bounds.bottom)
+        assert c2.bounds.left > c1.bounds.right
+
+        img_src = Image.new("RGBA", (64, 64), (255, 200, 50, 255))
+        avatar = canvas.add_image(
+            img_src,
+            width=64,
+            height=64,
+            clip_shape="circle",
+            id="avatar",
+        )
+        canvas.align_to(avatar.id, anchor=Anchor.TOP_LEFT, margin=24.0)
+
+    arr1 = canvas.render_array()
+    assert arr1.shape == (480, 800, 4)
+
+    # Undo / Redo + .osproj roundtrip
+    with canvas.transaction("extra_box"):
+        canvas.add_shape("rect", x=20, y=20, width=20, height=20, id="tmp_box")
+    assert canvas.version == 2
+    assert canvas.diff_versions(1, 2).added == ("tmp_box",)
+    assert canvas.undo() is True
+    assert canvas.version == 1
+    assert canvas.redo() is True
+    assert canvas.version == 2
+    assert canvas.undo() is True
+
+    proj_path = canvas.save_project(tmp_path / "scene.osproj")
+    reloaded = Canvas.load_project(proj_path)
+    assert reloaded.id == "rich_canvas"
+    assert np.array_equal(reloaded.render_array(), arr1)

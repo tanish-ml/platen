@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, ClassVar
 from uuid import uuid4
@@ -47,23 +47,7 @@ class PageSize:
 
     @classmethod
     def resolve(cls, size: str | PageSize) -> PageSize:
-        """Resolve a preset string (``"A4"``, ``"LETTER"``, ``"16:9"``) or ``PageSize``.
-
-        Parameters
-        ----------
-        size : str or PageSize
-            Preset name string or explicit ``PageSize`` instance.
-
-        Returns
-        -------
-        PageSize
-            Resolved ``PageSize`` definition.
-
-        Raises
-        ------
-        ValueError
-            Raised when ``size`` is an unrecognized preset string.
-        """
+        """Resolve a preset string (``"A4"``, ``"LETTER"``, ``"16:9"``) or ``PageSize``."""
         if isinstance(size, PageSize):
             return size
         key = size.strip().upper()
@@ -80,13 +64,7 @@ class PageSize:
         return presets[key]
 
     def to_dict(self) -> dict[str, Any]:
-        """Serialize page dimensions and preset name into a JSON-compatible dictionary.
-
-        Returns
-        -------
-        dict[str, Any]
-            Dictionary containing ``name``, ``width``, and ``height``.
-        """
+        """Serialize page dimensions and preset name into a JSON-compatible dictionary."""
         return {"name": self.name, "width": self.width, "height": self.height}
 
 
@@ -114,13 +92,7 @@ class Block:
     bounds: Rect | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        """Serialize block properties and solved bounds into a JSON-compatible dictionary.
-
-        Returns
-        -------
-        dict[str, Any]
-            Structured block state dictionary.
-        """
+        """Serialize block properties and solved bounds into a JSON-compatible dictionary."""
         return {
             "id": self.id,
             "type": type(self).__name__,
@@ -131,19 +103,7 @@ class Block:
 
 @dataclass(slots=True)
 class Heading(Block):
-    """Represent a hierarchical section heading block (levels 1 through 6).
-
-    Parameters
-    ----------
-    text : str, default=""
-        Heading text content.
-    level : int, default=1
-        Semantic heading level in ``[1, 6]``.
-    color : str, default="#0F172A"
-        Hex foreground color string.
-    align : str, default="left"
-        Horizontal text alignment (``"left"``, ``"center"``, or ``"right"``).
-    """
+    """Represent a hierarchical section heading block (levels 1 through 6)."""
 
     text: str = ""
     level: int = 1
@@ -154,33 +114,14 @@ class Heading(Block):
         """Serialize heading block attributes into a JSON-compatible dictionary."""
         data = Block.to_dict(self)
         data.update(
-            {
-                "text": self.text,
-                "level": self.level,
-                "color": self.color,
-                "align": self.align,
-            }
+            {"text": self.text, "level": self.level, "color": self.color, "align": self.align}
         )
         return data
 
 
 @dataclass(slots=True)
 class Paragraph(Block):
-    """Represent a word-wrapped body paragraph block.
-
-    Parameters
-    ----------
-    text : str, default=""
-        Body copy text content.
-    font_size : float, default=11.0
-        Font size in typographic points.
-    line_height : float, default=1.45
-        Line-spacing multiplier relative to ``font_size``.
-    color : str, default="#334155"
-        Hex foreground color string.
-    align : str, default="left"
-        Horizontal text alignment (``"left"``, ``"center"``, or ``"right"``).
-    """
+    """Represent a word-wrapped body paragraph block."""
 
     text: str = ""
     font_size: float = 11.0
@@ -205,21 +146,7 @@ class Paragraph(Block):
 
 @dataclass(slots=True)
 class BulletList(Block):
-    """Represent an indented bulleted list of wrapped text items.
-
-    Parameters
-    ----------
-    items : Sequence[str], default=()
-        Ordered sequence of bullet item strings.
-    font_size : float, default=11.0
-        Font size in typographic points.
-    color : str, default="#334155"
-        Hex foreground color string.
-    indent : float, default=18.0
-        Left bullet hanging indent in points.
-    item_gap : float, default=6.0
-        Vertical spacing between consecutive list items in points.
-    """
+    """Represent an indented bulleted list of wrapped text items."""
 
     items: Sequence[str] = ()
     font_size: float = 11.0
@@ -244,17 +171,7 @@ class BulletList(Block):
 
 @dataclass(slots=True)
 class Grid(Block):
-    """Represent an N-column horizontal grid container laying out child blocks side-by-side.
-
-    Parameters
-    ----------
-    blocks : Sequence[Block], default=()
-        Child ``Block`` instances distributed across grid columns in row-major order.
-    columns : int or Sequence[float], default=2
-        Equal column count or explicit proportional column weight ratios.
-    gap : float, default=16.0
-        Horizontal and row gutter spacing between grid cells in points.
-    """
+    """Represent an N-column horizontal grid container laying out child blocks side-by-side."""
 
     blocks: Sequence[Block] = ()
     columns: int | Sequence[float] = 2
@@ -278,27 +195,7 @@ class Grid(Block):
 
 @dataclass(slots=True)
 class Table(Block):
-    """Represent a structured data table with styled headers and zebra striping.
-
-    Parameters
-    ----------
-    headers : Sequence[str], default=()
-        Column header labels.
-    rows : Sequence[Sequence[str]], default=()
-        Two-dimensional sequence of string cell values.
-    col_widths : Sequence[float] or None, default=None
-        Optional explicit column widths or weights; defaults to equal widths.
-    header_bg : str, default="#1E293B"
-        Header row background hex color.
-    header_fg : str, default="#FFFFFF"
-        Header row text hex color.
-    zebra_bg : str, default="#F8FAFC"
-        Alternating even data-row background hex color.
-    font_size : float, default=10.0
-        Cell text font size in points.
-    cell_padding : float, default=8.0
-        Internal cell padding on all four edges in points.
-    """
+    """Represent a structured data table with styled headers and zebra striping."""
 
     headers: Sequence[str] = ()
     rows: Sequence[Sequence[str]] = ()
@@ -328,22 +225,105 @@ class Table(Block):
 
 
 @dataclass(slots=True)
-class CanvasEmbed(Block):
-    """Represent a zero-copy in-memory ``RenderableCanvas`` figure embedded in a document.
+class Chart(Block):
+    """Represent a native vector bar, line, or donut chart rendered directly into PDF.
 
     Parameters
     ----------
-    canvas : RenderableCanvas or None, default=None
-        Live ``Canvas`` (or protocol-compliant renderer) composited directly in memory.
-    width : float or None, default=None
-        Target display width in points; preserves aspect ratio when ``height`` is omitted.
-    height : float or None, default=None
-        Target display height in points.
-    caption : str or None, default=None
-        Optional figure caption rendered beneath the embedded canvas.
-    align : str, default="center"
-        Horizontal alignment within available column width (``"left"``, ``"center"``, ``"right"``).
+    kind : str, default="bar"
+        Chart visualization type (``"bar"``, ``"line"``, or ``"donut"``).
+    labels : Sequence[str], default=()
+        Category axis labels or donut slice names.
+    series : Mapping[str, Sequence[float]], optional
+        Named numeric series mapping series label to values aligned with ``labels``.
+    title : str or None, default=None
+        Optional chart title rendered above the plot area.
+    colors : Sequence[str] or None, default=None
+        Optional custom hex color palette for series or donut slices.
+    height : float, default=180.0
+        Total chart height in typographic points.
     """
+
+    kind: str = "bar"
+    labels: Sequence[str] = ()
+    series: Mapping[str, Sequence[float]] = field(default_factory=dict)
+    title: str | None = None
+    colors: Sequence[str] | None = None
+    height: float = 180.0
+
+    def __post_init__(self) -> None:
+        """Validate chart kind and height."""
+        if self.kind not in {"bar", "line", "donut"}:
+            raise ValueError(f"Chart kind must be 'bar', 'line', or 'donut', got {self.kind!r}.")
+        if self.height <= 0.0:
+            raise ValueError(f"Chart height must be > 0.0, got {self.height}.")
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize chart specification into a JSON-compatible dictionary."""
+        data = Block.to_dict(self)
+        data.update(
+            {
+                "kind": self.kind,
+                "labels": list(self.labels),
+                "series": {k: [float(v) for v in vals] for k, vals in self.series.items()},
+                "title": self.title,
+                "colors": list(self.colors) if self.colors is not None else None,
+                "height": self.height,
+            }
+        )
+        return data
+
+
+@dataclass(slots=True)
+class Callout(Block):
+    """Represent a highlighted executive callout card with semantic variant styling.
+
+    Parameters
+    ----------
+    title : str, default=""
+        Callout card heading text.
+    body : str, default=""
+        Wrapped callout body text.
+    variant : str, default="info"
+        Semantic palette variant (``"info"``, ``"success"``, ``"warning"``, or ``"accent"``).
+    font_size : float, default=10.5
+        Body text font size in points.
+    padding : float, default=12.0
+        Interior card padding in points.
+    """
+
+    title: str = ""
+    body: str = ""
+    variant: str = "info"
+    font_size: float = 10.5
+    padding: float = 12.0
+
+    def __post_init__(self) -> None:
+        """Validate callout semantic variant."""
+        if self.variant not in {"info", "success", "warning", "accent"}:
+            raise ValueError(
+                f"Callout variant must be 'info', 'success', 'warning', or 'accent', "
+                f"got {self.variant!r}."
+            )
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize callout card attributes into a JSON-compatible dictionary."""
+        data = Block.to_dict(self)
+        data.update(
+            {
+                "title": self.title,
+                "body": self.body,
+                "variant": self.variant,
+                "font_size": self.font_size,
+                "padding": self.padding,
+            }
+        )
+        return data
+
+
+@dataclass(slots=True)
+class CanvasEmbed(Block):
+    """Represent a zero-copy in-memory ``RenderableCanvas`` figure embedded in a document."""
 
     canvas: RenderableCanvas | None = None
     width: float | None = None
@@ -371,13 +351,7 @@ class CanvasEmbed(Block):
 
 @dataclass(slots=True)
 class Spacer(Block):
-    """Represent explicit vertical whitespace separating flow blocks.
-
-    Parameters
-    ----------
-    height : float, default=16.0
-        Vertical blank height in points.
-    """
+    """Represent explicit vertical whitespace separating flow blocks."""
 
     height: float = 16.0
 
@@ -390,15 +364,7 @@ class Spacer(Block):
 
 @dataclass(slots=True)
 class Divider(Block):
-    """Represent a horizontal rule divider spanning available content width.
-
-    Parameters
-    ----------
-    thickness : float, default=1.0
-        Stroke thickness in typographic points.
-    color : str, default="#CBD5E1"
-        Stroke hex color string.
-    """
+    """Represent a horizontal rule divider spanning available content width."""
 
     thickness: float = 1.0
     color: str = "#CBD5E1"
@@ -412,21 +378,7 @@ class Divider(Block):
 
 @dataclass(slots=True)
 class Page:
-    """Represent a single page container inside a multi-page ``Document``.
-
-    Parameters
-    ----------
-    index : int
-        Zero-based page index in the document.
-    size : PageSize
-        Physical page dimensions in points.
-    margins : Padding
-        Four-edge printable area margins in points.
-    background : str, default="#FFFFFF"
-        Page background fill hex color string.
-    blocks : list[Block], optional
-        Ordered flow blocks explicitly assigned to or paginated onto this page.
-    """
+    """Represent a single page container inside a multi-page ``Document``."""
 
     index: int
     size: PageSize
@@ -449,7 +401,9 @@ class Page:
 __all__ = [
     "Block",
     "BulletList",
+    "Callout",
     "CanvasEmbed",
+    "Chart",
     "Divider",
     "Grid",
     "Heading",

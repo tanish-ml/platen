@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -10,7 +11,14 @@ import numpy as np
 from numpy.typing import NDArray
 from PIL import Image
 
-from openstudio.canvas.effects import BlendMode, ColorAdjustment, DropShadow
+from openstudio.canvas.effects import (
+    BlendMode,
+    ColorAdjustment,
+    DropShadow,
+    FillSpec,
+    LayerFilter,
+    serialize_fill,
+)
 from openstudio.core.fonts import FontStyle
 from openstudio.core.geometry import Rect
 
@@ -39,6 +47,12 @@ class Layer:
         Optional drop-shadow effect rendered behind the layer.
     adjustment : ColorAdjustment or None, default=None
         Optional tonal/color adjustment filter applied to the layer.
+    layer_filter : LayerFilter or None, default=None
+        Optional spatial raster filter (blur, sharpen, vignette).
+    rotation : float, default=0.0
+        Clockwise rotation angle in degrees around the layer center.
+    scale : float, default=1.0
+        Uniform scale factor applied around the layer center (must be ``> 0``).
     z_index : int, default=0
         Stacking order index (higher values render on top).
     visible : bool, default=True
@@ -54,11 +68,14 @@ class Layer:
     blend_mode: BlendMode = BlendMode.NORMAL
     shadow: DropShadow | None = None
     adjustment: ColorAdjustment | None = None
+    layer_filter: LayerFilter | None = None
+    rotation: float = 0.0
+    scale: float = 1.0
     z_index: int = 0
     visible: bool = True
 
     def __post_init__(self) -> None:
-        """Validate layer geometry and opacity constraints."""
+        """Validate layer geometry, scale, and opacity constraints."""
         if self.width < 0.0 or self.height < 0.0:
             raise ValueError(
                 f"Layer {self.id!r} dimensions must be non-negative, "
@@ -66,11 +83,24 @@ class Layer:
             )
         if not 0.0 <= self.opacity <= 1.0:
             raise ValueError(f"Layer {self.id!r} opacity must be in [0.0, 1.0], got {self.opacity}")
+        if self.scale <= 0.0:
+            raise ValueError(f"Layer {self.id!r} scale must be > 0.0, got {self.scale}.")
 
     @property
     def bounds(self) -> Rect:
-        """Return the axis-aligned ``Rect`` bounding box of the layer."""
-        return Rect(x=self.x, y=self.y, width=self.width, height=self.height)
+        """Return the axis-aligned ``Rect`` bounding box including scale and rotation."""
+        if self.rotation == 0.0 and self.scale == 1.0:
+            return Rect(x=self.x, y=self.y, width=self.width, height=self.height)
+        cx = self.x + self.width / 2.0
+        cy = self.y + self.height / 2.0
+        sw = self.width * self.scale
+        sh = self.height * self.scale
+        rad = math.radians(self.rotation)
+        cos_a = abs(math.cos(rad))
+        sin_a = abs(math.sin(rad))
+        rot_w = sw * cos_a + sh * sin_a
+        rot_h = sw * sin_a + sh * cos_a
+        return Rect(x=cx - rot_w / 2.0, y=cy - rot_h / 2.0, width=rot_w, height=rot_h)
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize layer attributes and geometry into a JSON-compatible dictionary.
@@ -83,11 +113,18 @@ class Layer:
         return {
             "id": self.id,
             "type": type(self).__name__,
+            "x": self.x,
+            "y": self.y,
+            "width": self.width,
+            "height": self.height,
             "bounds": self.bounds.to_dict(),
             "opacity": self.opacity,
             "blend_mode": str(self.blend_mode),
             "shadow": asdict(self.shadow) if self.shadow is not None else None,
             "adjustment": asdict(self.adjustment) if self.adjustment is not None else None,
+            "layer_filter": asdict(self.layer_filter) if self.layer_filter is not None else None,
+            "rotation": self.rotation,
+            "scale": self.scale,
             "z_index": self.z_index,
             "visible": self.visible,
         }
@@ -102,8 +139,8 @@ class ShapeLayer(Layer):
     shape_kind : str, default="rect"
         Geometric shape primitive (``"rect"``, ``"ellipse"``, ``"circle"``, ``"polygon"``,
         or ``"line"``).
-    fill : str or None, default="#3B82F6"
-        Hex color fill string, or ``None`` for transparent fill.
+    fill : FillSpec or None, default="#3B82F6"
+        Hex color fill string, ``LinearGradient``, ``RadialGradient``, or ``None``.
     stroke : str or None, default=None
         Hex color stroke outline string, or ``None`` for no outline.
     stroke_width : float, default=0.0
@@ -112,14 +149,17 @@ class ShapeLayer(Layer):
         Rounded-rectangle corner radius in pixels.
     points : tuple[tuple[float, float], ...] or None, default=None
         Vertex coordinates for ``"polygon"`` or ``"line"`` primitives.
+    clip_shape : str or None, default=None
+        Optional clipping mask (``"circle"``, ``"ellipse"``, or ``"rounded_rect"``).
     """
 
     shape_kind: str = "rect"
-    fill: str | None = "#3B82F6"
+    fill: FillSpec | None = "#3B82F6"
     stroke: str | None = None
     stroke_width: float = 0.0
     corner_radius: float = 0.0
     points: tuple[tuple[float, float], ...] | None = None
+    clip_shape: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize shape layer geometry and styling into a JSON-compatible dictionary.
@@ -133,11 +173,12 @@ class ShapeLayer(Layer):
         data.update(
             {
                 "shape_kind": self.shape_kind,
-                "fill": self.fill,
+                "fill": serialize_fill(self.fill),
                 "stroke": self.stroke,
                 "stroke_width": self.stroke_width,
                 "corner_radius": self.corner_radius,
                 "points": [list(pt) for pt in self.points] if self.points is not None else None,
+                "clip_shape": self.clip_shape,
             }
         )
         return data
@@ -220,11 +261,14 @@ class ImageLayer(Layer):
         Aspect-ratio scaling strategy (``"contain"``, ``"cover"``, or ``"fill"``).
     corner_radius : float, default=0.0
         Optional alpha-mask rounded corner radius in pixels.
+    clip_shape : str or None, default=None
+        Optional clipping mask (``"circle"``, ``"ellipse"``, or ``"rounded_rect"``).
     """
 
     source: Image.Image | NDArray[np.uint8] | Path | str = ""
     fit: str = "contain"
     corner_radius: float = 0.0
+    clip_shape: str | None = None
 
     def __post_init__(self) -> None:
         """Validate image layer base constraints and scaling fit mode."""
@@ -252,6 +296,7 @@ class ImageLayer(Layer):
                 "source": source_meta,
                 "fit": self.fit,
                 "corner_radius": self.corner_radius,
+                "clip_shape": self.clip_shape,
             }
         )
         return data

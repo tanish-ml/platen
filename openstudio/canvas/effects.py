@@ -1,9 +1,11 @@
-"""Layer compositing blend modes, drop shadows, color parsing, and tonal adjustments."""
+"""Layer compositing blend modes, gradients, drop shadows, filters, and color adjustments."""
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import Any
 
 import numpy as np
 from PIL import Image, ImageEnhance, ImageFilter
@@ -16,6 +18,107 @@ class BlendMode(StrEnum):
     MULTIPLY = "multiply"
     SCREEN = "screen"
     OVERLAY = "overlay"
+
+
+@dataclass(frozen=True, slots=True)
+class LinearGradient:
+    """Specify a two-stop linear gradient fill oriented at ``angle`` degrees.
+
+    Parameters
+    ----------
+    start_color : str
+        Starting hex color string at ``t = 0.0``.
+    end_color : str
+        Ending hex color string at ``t = 1.0``.
+    angle : float, default=0.0
+        Gradient direction angle in degrees (``0.0`` = left-to-right, ``90.0`` = top-to-bottom).
+    """
+
+    start_color: str
+    end_color: str
+    angle: float = 0.0
+
+    def __post_init__(self) -> None:
+        """Validate gradient stop hex color strings."""
+        parse_hex_color(self.start_color)
+        parse_hex_color(self.end_color)
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize linear gradient definition into a JSON-compatible dictionary."""
+        return {
+            "type": "linear_gradient",
+            "start_color": self.start_color,
+            "end_color": self.end_color,
+            "angle": self.angle,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> LinearGradient:
+        """Reconstruct a ``LinearGradient`` from a serialized dictionary."""
+        return cls(
+            start_color=str(data["start_color"]),
+            end_color=str(data["end_color"]),
+            angle=float(data.get("angle", 0.0)),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class RadialGradient:
+    """Specify a two-stop centered radial gradient fill.
+
+    Parameters
+    ----------
+    inner_color : str
+        Center hex color string at radius ``0.0``.
+    outer_color : str
+        Outer edge hex color string at radius ``1.0``.
+    """
+
+    inner_color: str
+    outer_color: str
+
+    def __post_init__(self) -> None:
+        """Validate gradient stop hex color strings."""
+        parse_hex_color(self.inner_color)
+        parse_hex_color(self.outer_color)
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize radial gradient definition into a JSON-compatible dictionary."""
+        return {
+            "type": "radial_gradient",
+            "inner_color": self.inner_color,
+            "outer_color": self.outer_color,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> RadialGradient:
+        """Reconstruct a ``RadialGradient`` from a serialized dictionary."""
+        return cls(
+            inner_color=str(data["inner_color"]),
+            outer_color=str(data["outer_color"]),
+        )
+
+
+FillSpec = str | LinearGradient | RadialGradient
+
+
+def serialize_fill(fill: FillSpec | None) -> str | dict[str, Any] | None:
+    """Serialize a solid hex string or gradient fill into JSON-compatible data."""
+    if isinstance(fill, (LinearGradient, RadialGradient)):
+        return fill.to_dict()
+    return fill
+
+
+def deserialize_fill(data: str | dict[str, Any] | None) -> FillSpec | None:
+    """Deserialize a hex string or gradient dictionary back into a ``FillSpec``."""
+    if data is None or isinstance(data, str):
+        return data
+    kind = data.get("type")
+    if kind == "linear_gradient":
+        return LinearGradient.from_dict(data)
+    if kind == "radial_gradient":
+        return RadialGradient.from_dict(data)
+    raise ValueError(f"Unsupported serialized fill type {kind!r}.")
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,6 +185,39 @@ class ColorAdjustment:
         )
 
 
+@dataclass(frozen=True, slots=True)
+class LayerFilter:
+    """Specify non-destructive raster spatial filters for a canvas layer.
+
+    Parameters
+    ----------
+    gaussian_blur : float, default=0.0
+        Gaussian blur radius in pixels (``0.0`` disables blur).
+    sharpen : float, default=0.0
+        Unsharp mask / sharpen intensity in ``[0.0, 5.0]`` (``0.0`` disables sharpening).
+    vignette : float, default=0.0
+        Edge darkening strength in ``[0.0, 1.0]`` (``0.0`` disables vignette).
+    """
+
+    gaussian_blur: float = 0.0
+    sharpen: float = 0.0
+    vignette: float = 0.0
+
+    def __post_init__(self) -> None:
+        """Validate filter parameter ranges."""
+        if self.gaussian_blur < 0.0:
+            raise ValueError(f"gaussian_blur must be >= 0.0, got {self.gaussian_blur}.")
+        if self.sharpen < 0.0:
+            raise ValueError(f"sharpen must be >= 0.0, got {self.sharpen}.")
+        if not 0.0 <= self.vignette <= 1.0:
+            raise ValueError(f"vignette must be in [0.0, 1.0], got {self.vignette}.")
+
+    @property
+    def is_identity(self) -> bool:
+        """Return ``True`` when all filter strengths are zero."""
+        return self.gaussian_blur == 0.0 and self.sharpen == 0.0 and self.vignette == 0.0
+
+
 def parse_hex_color(color: str) -> tuple[int, int, int, int]:
     """Parse a hex color string into an ``(R, G, B, A)`` tuple in ``0..255``.
 
@@ -120,6 +256,52 @@ def parse_hex_color(color: str) -> tuple[int, int, int, int]:
     return (r, g, b, a)
 
 
+def render_gradient_image(
+    width: int,
+    height: int,
+    gradient: LinearGradient | RadialGradient,
+) -> Image.Image:
+    """Rasterize a ``LinearGradient`` or ``RadialGradient`` into an RGBA Pillow image.
+
+    Parameters
+    ----------
+    width : int
+        Target image width in pixels.
+    height : int
+        Target image height in pixels.
+    gradient : LinearGradient or RadialGradient
+        Gradient fill definition.
+
+    Returns
+    -------
+    Image.Image
+        Rendered RGBA gradient image of size ``(width, height)``.
+    """
+    w = max(1, int(width))
+    h = max(1, int(height))
+    xs = np.linspace(0.0, 1.0, w, dtype=np.float32)
+    ys = np.linspace(0.0, 1.0, h, dtype=np.float32)
+    grid_x, grid_y = np.meshgrid(xs, ys)
+
+    if isinstance(gradient, LinearGradient):
+        rad = math.radians(gradient.angle)
+        dx = math.cos(rad)
+        dy = math.sin(rad)
+        proj = (grid_x - 0.5) * dx + (grid_y - 0.5) * dy
+        span = abs(dx) + abs(dy)
+        t = np.clip(proj / max(span, 1e-6) + 0.5, 0.0, 1.0)
+        c0 = np.array(parse_hex_color(gradient.start_color), dtype=np.float32)
+        c1 = np.array(parse_hex_color(gradient.end_color), dtype=np.float32)
+    else:
+        dist = np.sqrt(((grid_x - 0.5) * 2.0) ** 2 + ((grid_y - 0.5) * 2.0) ** 2)
+        t = np.clip(dist / math.sqrt(2.0), 0.0, 1.0)
+        c0 = np.array(parse_hex_color(gradient.inner_color), dtype=np.float32)
+        c1 = np.array(parse_hex_color(gradient.outer_color), dtype=np.float32)
+
+    rgba = c0[None, None, :] * (1.0 - t[:, :, None]) + c1[None, None, :] * t[:, :, None]
+    return Image.fromarray(np.clip(np.round(rgba), 0, 255).astype(np.uint8), mode="RGBA")
+
+
 def apply_color_adjustment(image: Image.Image, adjustment: ColorAdjustment) -> Image.Image:
     """Apply non-destructive tonal adjustments to an RGBA Pillow image.
 
@@ -150,6 +332,44 @@ def apply_color_adjustment(image: Image.Image, adjustment: ColorAdjustment) -> I
         rgb = ImageEnhance.Sharpness(rgb).enhance(adjustment.sharpness)
     out = rgb.convert("RGBA")
     out.putalpha(alpha)
+    return out
+
+
+def apply_layer_filter(image: Image.Image, layer_filter: LayerFilter) -> Image.Image:
+    """Apply Gaussian blur, sharpening, and radial vignette filters to an RGBA image.
+
+    Parameters
+    ----------
+    image : Image.Image
+        Source RGBA image.
+    layer_filter : LayerFilter
+        Non-destructive filter parameters.
+
+    Returns
+    -------
+    Image.Image
+        Filtered RGBA image.
+    """
+    if layer_filter.is_identity:
+        return image
+    out = image.convert("RGBA")
+    if layer_filter.gaussian_blur > 0.0:
+        out = out.filter(ImageFilter.GaussianBlur(radius=layer_filter.gaussian_blur))
+    if layer_filter.sharpen > 0.0:
+        alpha = out.getchannel("A")
+        rgb = ImageEnhance.Sharpness(out.convert("RGB")).enhance(1.0 + layer_filter.sharpen)
+        out = rgb.convert("RGBA")
+        out.putalpha(alpha)
+    if layer_filter.vignette > 0.0:
+        arr = np.array(out, dtype=np.float32)
+        h, w = arr.shape[:2]
+        xs = np.linspace(-1.0, 1.0, w, dtype=np.float32)
+        ys = np.linspace(-1.0, 1.0, h, dtype=np.float32)
+        gx, gy = np.meshgrid(xs, ys)
+        r2 = np.clip(gx * gx + gy * gy, 0.0, 2.0) / 2.0
+        factor = 1.0 - layer_filter.vignette * r2
+        arr[:, :, :3] *= factor[:, :, None]
+        out = Image.fromarray(np.clip(np.round(arr), 0, 255).astype(np.uint8), mode="RGBA")
     return out
 
 
@@ -227,8 +447,16 @@ __all__ = [
     "BlendMode",
     "ColorAdjustment",
     "DropShadow",
+    "FillSpec",
+    "LayerFilter",
+    "LinearGradient",
+    "RadialGradient",
     "apply_color_adjustment",
+    "apply_layer_filter",
     "apply_opacity",
     "build_drop_shadow",
+    "deserialize_fill",
     "parse_hex_color",
+    "render_gradient_image",
+    "serialize_fill",
 ]

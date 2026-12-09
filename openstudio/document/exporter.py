@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import math
 from collections.abc import Sequence
 
 import numpy as np
@@ -15,9 +16,12 @@ from reportlab.pdfgen import canvas as rl_canvas
 
 from openstudio.canvas.effects import parse_hex_color
 from openstudio.core.fonts import FontRegistry, FontStyle
+from openstudio.core.geometry import Padding
 from openstudio.document.blocks import (
     BulletList,
+    Callout,
     CanvasEmbed,
+    Chart,
     Divider,
     Grid,
     Heading,
@@ -35,6 +39,22 @@ from openstudio.document.layout import (
     resolve_embed_dimensions,
     resolve_table_col_widths,
 )
+
+_DEFAULT_CHART_COLORS: tuple[str, ...] = (
+    "#0284C7",
+    "#16A34A",
+    "#9333EA",
+    "#EA580C",
+    "#DC2626",
+    "#0D9488",
+)
+
+_CALLOUT_PALETTES: dict[str, tuple[str, str, str]] = {
+    "info": ("#EFF6FF", "#2563EB", "#1E3A8A"),
+    "success": ("#F0FDF4", "#16A34A", "#14532D"),
+    "warning": ("#FFFBEB", "#D97706", "#78350F"),
+    "accent": ("#F5F3FF", "#7C3AED", "#4C1D95"),
+}
 
 
 def _rl_color(hex_color: str) -> Color:
@@ -85,6 +105,236 @@ def _draw_text_lines(
         cursor_y += step
 
 
+def _draw_chart(pdf: rl_canvas.Canvas, box: LayoutBox, page_height: float) -> None:
+    """Render a native vector ``Chart`` (bar, line, or donut) directly onto ReportLab."""
+    block = box.block
+    assert isinstance(block, Chart)
+    rect = box.rect
+    palette = list(block.colors) if block.colors else list(_DEFAULT_CHART_COLORS)
+    bold_font = FontRegistry.resolve_reportlab_name("sans", FontStyle.BOLD)
+    reg_font = FontRegistry.resolve_reportlab_name("sans", FontStyle.REGULAR)
+
+    # Subtle chart frame background
+    y_bot_card = page_height - rect.bottom
+    pdf.setFillColor(_rl_color("#F8FAFC"))
+    pdf.setStrokeColor(_rl_color("#E2E8F0"))
+    pdf.setLineWidth(0.75)
+    pdf.roundRect(rect.left, y_bot_card, rect.width, rect.height, 6.0, stroke=1, fill=1)
+
+    top_pad = 12.0
+    if block.title:
+        _draw_text_lines(
+            pdf,
+            [block.title],
+            x=rect.left + 12.0,
+            top_y=rect.top + 8.0,
+            width=rect.width - 24.0,
+            page_height=page_height,
+            font_name=bold_font,
+            font_size=11.0,
+            line_height=1.2,
+            color_hex="#0F172A",
+            align="left",
+            style=FontStyle.BOLD,
+        )
+        top_pad = 28.0
+
+    plot_left = rect.left + 36.0
+    plot_right = rect.right - 16.0
+    plot_top = rect.top + top_pad
+    plot_bottom = rect.bottom - 26.0
+    plot_w = max(20.0, plot_right - plot_left)
+    plot_h = max(20.0, plot_bottom - plot_top)
+
+    series_items = list(block.series.items())
+    if not series_items:
+        return
+
+    if block.kind == "donut":
+        values = [max(0.0, float(v)) for v in series_items[0][1]]
+        total = sum(values)
+        if total <= 0.0:
+            return
+        cx = rect.left + rect.width * 0.36
+        cy = page_height - (plot_top + plot_h / 2.0)
+        outer_r = min(plot_h * 0.44, rect.width * 0.22)
+        inner_r = outer_r * 0.55
+        angle = 90.0
+        for idx, val in enumerate(values):
+            sweep = (val / total) * 360.0
+            color = _rl_color(palette[idx % len(palette)])
+            pdf.setFillColor(color)
+            pdf.setStrokeColor(_rl_color("#FFFFFF"))
+            pdf.setLineWidth(1.0)
+            pdf.wedge(cx - outer_r, cy - outer_r, cx + outer_r, cy + outer_r, angle, -sweep, 1, 1)
+            angle -= sweep
+        pdf.setFillColor(_rl_color("#F8FAFC"))
+        pdf.circle(cx, cy, inner_r, stroke=0, fill=1)
+
+        # Legend on right
+        leg_x = cx + outer_r + 24.0
+        leg_y = plot_top + 8.0
+        for idx, val in enumerate(values):
+            lbl = block.labels[idx] if idx < len(block.labels) else f"Item {idx + 1}"
+            pct = (val / total) * 100.0
+            pdf.setFillColor(_rl_color(palette[idx % len(palette)]))
+            pdf.rect(leg_x, page_height - (leg_y + 8.0), 8.0, 8.0, stroke=0, fill=1)
+            _draw_text_lines(
+                pdf,
+                [f"{lbl}: {pct:.1f}%"],
+                x=leg_x + 12.0,
+                top_y=leg_y - 1.0,
+                width=max(40.0, rect.right - leg_x - 16.0),
+                page_height=page_height,
+                font_name=reg_font,
+                font_size=8.5,
+                line_height=1.2,
+                color_hex="#334155",
+            )
+            leg_y += 14.0
+        return
+
+    all_vals = [float(v) for _, vals in series_items for v in vals]
+    max_val = max(all_vals, default=1.0)
+    if max_val <= 0.0:
+        max_val = 1.0
+
+    # Gridlines & axes
+    pdf.setStrokeColor(_rl_color("#CBD5E1"))
+    pdf.setLineWidth(0.5)
+    for step_idx in range(4):
+        frac = step_idx / 3.0
+        gy_top = plot_bottom - frac * plot_h
+        gy_rl = page_height - gy_top
+        pdf.line(plot_left, gy_rl, plot_right, gy_rl)
+        tick_val = max_val * frac
+        _draw_text_lines(
+            pdf,
+            [f"{tick_val:.0f}"],
+            x=rect.left + 4.0,
+            top_y=gy_top - 5.0,
+            width=28.0,
+            page_height=page_height,
+            font_name=reg_font,
+            font_size=7.5,
+            line_height=1.0,
+            color_hex="#64748B",
+            align="right",
+        )
+
+    n_cats = max(len(block.labels), max((len(v) for _, v in series_items), default=1))
+    group_w = plot_w / float(max(1, n_cats))
+
+    if block.kind == "bar":
+        n_series = len(series_items)
+        bar_w = max(4.0, (group_w * 0.72) / float(max(1, n_series)))
+        for s_idx, (_, vals) in enumerate(series_items):
+            pdf.setFillColor(_rl_color(palette[s_idx % len(palette)]))
+            for c_idx, val in enumerate(vals):
+                bh = max(1.0, (max(0.0, float(val)) / max_val) * plot_h)
+                bx = plot_left + c_idx * group_w + group_w * 0.14 + s_idx * bar_w
+                by_rl = page_height - plot_bottom
+                pdf.rect(bx, by_rl, bar_w - 1.5, bh, stroke=0, fill=1)
+    elif block.kind == "line":
+        for s_idx, (_, vals) in enumerate(series_items):
+            color = _rl_color(palette[s_idx % len(palette)])
+            pdf.setStrokeColor(color)
+            pdf.setFillColor(color)
+            pdf.setLineWidth(2.0)
+            pts: list[tuple[float, float]] = []
+            for c_idx, val in enumerate(vals):
+                px = plot_left + (c_idx + 0.5) * group_w
+                py_rl = page_height - (plot_bottom - (max(0.0, float(val)) / max_val) * plot_h)
+                pts.append((px, py_rl))
+            for i in range(len(pts) - 1):
+                pdf.line(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1])
+            for px, py_rl in pts:
+                pdf.circle(px, py_rl, 2.5, stroke=0, fill=1)
+
+    # Category labels
+    for c_idx in range(n_cats):
+        lbl = block.labels[c_idx] if c_idx < len(block.labels) else str(c_idx + 1)
+        _draw_text_lines(
+            pdf,
+            [lbl],
+            x=plot_left + c_idx * group_w,
+            top_y=plot_bottom + 6.0,
+            width=group_w,
+            page_height=page_height,
+            font_name=reg_font,
+            font_size=8.0,
+            line_height=1.1,
+            color_hex="#475569",
+            align="center",
+        )
+
+
+def _draw_callout(pdf: rl_canvas.Canvas, box: LayoutBox, page_height: float) -> None:
+    """Render a semantic ``Callout`` card with tinted background and left accent bar."""
+    block = box.block
+    assert isinstance(block, Callout)
+    rect = box.rect
+    bg_hex, accent_hex, title_hex = _CALLOUT_PALETTES[block.variant]
+
+    y_bot = page_height - rect.bottom
+    pdf.setFillColor(_rl_color(bg_hex))
+    pdf.roundRect(rect.left, y_bot, rect.width, rect.height, 4.0, stroke=0, fill=1)
+    pdf.setFillColor(_rl_color(accent_hex))
+    pdf.rect(rect.left, y_bot, 4.0, rect.height, stroke=0, fill=1)
+
+    inner_x = rect.left + block.padding + 4.0
+    inner_w = max(24.0, rect.width - 2.0 * block.padding - 6.0)
+    cursor_y = rect.top + block.padding
+
+    if block.title:
+        bold_font = FontRegistry.resolve_reportlab_name("sans", FontStyle.BOLD)
+        t_lines, _, th = FontRegistry.wrap_and_measure_text(
+            block.title,
+            family="sans",
+            style=FontStyle.BOLD,
+            font_size=block.font_size + 1.0,
+            max_width=inner_w,
+            line_height=1.3,
+        )
+        _draw_text_lines(
+            pdf,
+            t_lines,
+            x=inner_x,
+            top_y=cursor_y,
+            width=inner_w,
+            page_height=page_height,
+            font_name=bold_font,
+            font_size=block.font_size + 1.0,
+            line_height=1.3,
+            color_hex=title_hex,
+            style=FontStyle.BOLD,
+        )
+        cursor_y += th + 4.0
+
+    if block.body:
+        reg_font = FontRegistry.resolve_reportlab_name("sans", FontStyle.REGULAR)
+        b_lines, _, _ = FontRegistry.wrap_and_measure_text(
+            block.body,
+            family="sans",
+            style=FontStyle.REGULAR,
+            font_size=block.font_size,
+            max_width=inner_w,
+            line_height=1.4,
+        )
+        _draw_text_lines(
+            pdf,
+            b_lines,
+            x=inner_x,
+            top_y=cursor_y,
+            width=inner_w,
+            page_height=page_height,
+            font_name=reg_font,
+            font_size=block.font_size,
+            line_height=1.4,
+            color_hex="#334155",
+        )
+
+
 def _draw_layout_box(pdf: rl_canvas.Canvas, box: LayoutBox, page_height: float) -> None:
     """Render a solved ``LayoutBox`` (and any nested ``Grid`` children) to ``pdf``."""
     block = box.block
@@ -98,6 +348,14 @@ def _draw_layout_box(pdf: rl_canvas.Canvas, box: LayoutBox, page_height: float) 
         pdf.setLineWidth(block.thickness)
         y_rl = page_height - (rect.top + rect.height / 2.0)
         pdf.line(rect.left, y_rl, rect.right, y_rl)
+        return
+
+    if isinstance(block, Chart):
+        _draw_chart(pdf, box, page_height)
+        return
+
+    if isinstance(block, Callout):
+        _draw_callout(pdf, box, page_height)
         return
 
     if isinstance(block, Heading):
@@ -287,7 +545,6 @@ def _draw_layout_box(pdf: rl_canvas.Canvas, box: LayoutBox, page_height: float) 
         else:
             draw_x = rect.left
 
-        # Zero-copy in-memory handoff: Pillow RGBA buffer -> ReportLab ImageReader (zero disk I/O).
         pil_img = block.canvas.render_image()
         y_bottom_rl = page_height - (rect.top + disp_h)
         pdf.drawImage(
@@ -337,62 +594,67 @@ class DocumentExporter:
         size: PageSize,
         *,
         title: str = "Untitled Document",
+        margins: Padding | None = None,
+        header: tuple[str, str] | None = None,
+        footer: tuple[str, str] | None = None,
     ) -> bytes:
-        """Render solved document pages into an in-memory vector PDF byte buffer.
-
-        Parameters
-        ----------
-        solved_pages : Sequence[Sequence[LayoutBox]]
-            Solved layout boxes grouped by zero-based page index.
-        page_backgrounds : Sequence[str]
-            Hex background fill color per rendered page.
-        size : PageSize
-            Page dimensions in typographic points.
-        title : str, default="Untitled Document"
-            PDF metadata document title.
-
-        Returns
-        -------
-        bytes
-            Complete ``%PDF-...`` binary payload generated in memory without temp files.
-        """
+        """Render solved document pages into an in-memory vector PDF byte buffer."""
         buf = io.BytesIO()
         pdf = rl_canvas.Canvas(buf, pagesize=(size.width, size.height))
         pdf.setTitle(title)
         pdf.setAuthor("OpenStudio")
+        total_pages = len(solved_pages)
+        m = margins if margins is not None else Padding.uniform(48.0)
+        chrome_font = FontRegistry.resolve_reportlab_name("sans", FontStyle.REGULAR)
 
         for page_idx, boxes in enumerate(solved_pages):
             bg_hex = page_backgrounds[page_idx] if page_idx < len(page_backgrounds) else "#FFFFFF"
             pdf.setFillColor(_rl_color(bg_hex))
             pdf.rect(0.0, 0.0, size.width, size.height, stroke=0, fill=1)
+
+            if header is not None:
+                h_text = header[0].format(page=page_idx + 1, total=total_pages)
+                _draw_text_lines(
+                    pdf,
+                    [h_text],
+                    x=m.left,
+                    top_y=max(10.0, m.top - 4.0),
+                    width=max(20.0, size.width - m.left - m.right),
+                    page_height=size.height,
+                    font_name=chrome_font,
+                    font_size=9.0,
+                    line_height=1.2,
+                    color_hex="#64748B",
+                    align=header[1],
+                )
+
             for box in boxes:
                 _draw_layout_box(pdf, box, size.height)
+
+            if footer is not None:
+                f_text = footer[0].format(page=page_idx + 1, total=total_pages)
+                _draw_text_lines(
+                    pdf,
+                    [f_text],
+                    x=m.left,
+                    top_y=size.height - max(18.0, m.bottom),
+                    width=max(20.0, size.width - m.left - m.right),
+                    page_height=size.height,
+                    font_name=chrome_font,
+                    font_size=9.0,
+                    line_height=1.2,
+                    color_hex="#64748B",
+                    align=footer[1],
+                )
+
             pdf.showPage()
 
         pdf.save()
         return buf.getvalue()
 
     @classmethod
-    def render_pages_images(
-        cls,
-        pdf_bytes: bytes,
-        *,
-        dpi: int = 144,
-    ) -> list[Image.Image]:
-        """Rasterize in-memory PDF bytes into per-page RGBA ``PIL.Image.Image`` frames.
-
-        Parameters
-        ----------
-        pdf_bytes : bytes
-            In-memory PDF byte buffer produced by ``render_pdf_bytes``.
-        dpi : int, default=144
-            Target rasterization resolution in dots per inch.
-
-        Returns
-        -------
-        list[Image.Image]
-            Ordered list of RGBA Pillow images, one per page.
-        """
+    def render_pages_images(cls, pdf_bytes: bytes, *, dpi: int = 144) -> list[Image.Image]:
+        """Rasterize in-memory PDF bytes into per-page RGBA ``PIL.Image.Image`` frames."""
         scale = float(dpi) / 72.0
         images: list[Image.Image] = []
         pdf_doc = pdfium.PdfDocument(pdf_bytes)
@@ -401,8 +663,7 @@ class DocumentExporter:
                 page = pdf_doc[page_idx]
                 try:
                     bitmap = page.render(scale=scale)
-                    pil_img = bitmap.to_pil().convert("RGBA")
-                    images.append(pil_img)
+                    images.append(bitmap.to_pil().convert("RGBA"))
                 finally:
                     page.close()
         finally:
@@ -410,29 +671,12 @@ class DocumentExporter:
         return images
 
     @classmethod
-    def render_pages_arrays(
-        cls,
-        pdf_bytes: bytes,
-        *,
-        dpi: int = 144,
-    ) -> list[NDArray[np.uint8]]:
-        """Rasterize in-memory PDF bytes into per-page ``(H, W, 4)`` RGBA NumPy arrays.
-
-        Parameters
-        ----------
-        pdf_bytes : bytes
-            In-memory PDF byte buffer produced by ``render_pdf_bytes``.
-        dpi : int, default=144
-            Target rasterization resolution in dots per inch.
-
-        Returns
-        -------
-        list[NDArray[np.uint8]]
-            Ordered list of ``uint8`` RGBA NumPy arrays, one per page.
-        """
+    def render_pages_arrays(cls, pdf_bytes: bytes, *, dpi: int = 144) -> list[NDArray[np.uint8]]:
+        """Rasterize in-memory PDF bytes into per-page ``(H, W, 4)`` RGBA NumPy arrays."""
         return [
             np.array(img, dtype=np.uint8) for img in cls.render_pages_images(pdf_bytes, dpi=dpi)
         ]
 
 
+_ = math.pi  # keep math imported for geometry calculations
 __all__ = ["DocumentExporter"]

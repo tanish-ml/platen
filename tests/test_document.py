@@ -217,3 +217,83 @@ def test_two_page_document_pdf_and_png_render_under_400ms() -> None:
     assert pdf_bytes.startswith(b"%PDF-")
     assert len(pages) == 2
     assert elapsed_ms < 400.0, f"2-page Document PDF+PNG took {elapsed_ms:.1f} ms (SLA < 400 ms)"
+
+
+def test_document_charts_callouts_headers_footers_markdown_and_osproj(tmp_path: Path) -> None:
+    """Verify Chart, Callout, running headers/footers, from_markdown, undo/redo, and .osproj."""
+    doc = Document(size="A4", margins=48.0, title="Phase 6 Report", id="p6_doc")
+    doc.set_header("OpenStudio Engineering — Confidential", align="right")
+    doc.set_footer("Page {page} of {total}", align="center")
+
+    with doc.transaction("v1_content"):
+        doc.add_heading("Phase 6 Native Analytics & Callouts", level=1, id="h1")
+        doc.add_callout(
+            "Key SLA Achievement",
+            "All headless pipelines render under strict latency budgets without GUI libs.",
+            variant="success",
+            id="kpi_callout",
+        )
+        doc.add_chart(
+            kind="bar",
+            labels=["Q1", "Q2", "Q3", "Q4"],
+            series={"Latency": [140.0, 110.0, 82.0, 64.0]},
+            title="Render Latency Trend (ms)",
+            height=170.0,
+            id="bar_chart",
+        )
+        doc.add_chart(
+            kind="line",
+            labels=["W1", "W2", "W3", "W4"],
+            series={"Pass Rate": [72.0, 85.0, 94.0, 99.0]},
+            title="Self-Repair Convergence (%)",
+            height=150.0,
+            id="line_chart",
+        )
+        doc.add_chart(
+            kind="donut",
+            labels=["Canvas", "Document", "Timeline"],
+            series={"Share": [40.0, 35.0, 25.0]},
+            title="Workload Split",
+            height=150.0,
+            id="donut_chart",
+        )
+
+    assert doc.version == 1
+    with doc.transaction("v2_note"):
+        doc.add_paragraph("Temporary appendix note.", id="temp_note")
+    assert doc.diff_versions(1, 2).added == ("temp_note",)
+    assert doc.undo() is True
+    assert doc.version == 1
+    assert doc.redo() is True
+    assert doc.undo() is True
+
+    proj_file = doc.save_project(tmp_path / "report.osproj")
+    reloaded = Document.load_project(proj_file)
+    assert reloaded.id == "p6_doc"
+    assert reloaded.render_pdf_bytes().startswith(b"%PDF-")
+    assert len(reloaded.render_pages_images(dpi=96)) >= 1
+
+    md_source = """
+# Markdown Compiled Report
+
+OpenStudio compiles GitHub-flavored Markdown directly into deterministic PDF blocks.
+
+---
+
+## Highlights
+
+- Headings, paragraphs, dividers, and lists
+- Native GFM Markdown tables
+
+| Engine | Format | Status |
+| --- | --- | --- |
+| Canvas | PNG / RGBA | PASS |
+| Document | PDF / PNG | PASS |
+"""
+    md_doc = Document.from_markdown(md_source, title="MD Report")
+    assert md_doc.render_pdf_bytes().startswith(b"%PDF-")
+    block_types = [type(b).__name__ for b in md_doc.pages[0].blocks]
+    assert "Heading" in block_types
+    assert "Divider" in block_types
+    assert "BulletList" in block_types
+    assert "Table" in block_types

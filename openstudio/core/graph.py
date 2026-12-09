@@ -115,6 +115,15 @@ class VersionedStateGraph(Generic[StateT]):
         self._version: int = 0
         self._in_transaction: bool = False
         self._history: list[TransactionRecord] = []
+        self._snapshots: dict[int, StateT] = {}
+        self._undo_stack: list[tuple[int, StateT]] = []
+        self._redo_stack: list[tuple[int, StateT]] = []
+
+    def _clone(self, state: StateT) -> StateT:
+        """Clone ``state`` using the configured ``clone_fn`` or ``copy.deepcopy``."""
+        if self._clone_fn is not None:
+            return self._clone_fn(state)
+        return copy.deepcopy(state)
 
     @property
     def state(self) -> StateT:
@@ -177,10 +186,7 @@ class VersionedStateGraph(Generic[StateT]):
                 ),
                 details={"version": self._version},
             )
-        if self._clone_fn is not None:
-            snapshot = self._clone_fn(self._state)
-        else:
-            snapshot = copy.deepcopy(self._state)
+        snapshot = self._clone(self._state)
         self._in_transaction = True
         try:
             yield self._state
@@ -193,8 +199,13 @@ class VersionedStateGraph(Generic[StateT]):
                 with suppress(Exception):
                     on_rollback(exc, self._state)
             raise
+        if self._version not in self._snapshots:
+            self._snapshots[self._version] = snapshot
+        self._undo_stack.append((self._version, snapshot))
+        self._redo_stack.clear()
         diff = self._compute_diff(snapshot, self._state)
         self._version += 1
+        self._snapshots[self._version] = self._clone(self._state)
         record = TransactionRecord(
             version=self._version, label=label, timestamp=time.time(), diff=diff
         )
@@ -202,6 +213,88 @@ class VersionedStateGraph(Generic[StateT]):
         self._in_transaction = False
         if on_commit is not None:
             on_commit(record, self._state)
+
+    def undo(self) -> bool:
+        """Revert the active state to the immediately preceding committed snapshot.
+
+        Returns
+        -------
+        bool
+            ``True`` if an undo step was applied, ``False`` when already at the initial state.
+
+        Raises
+        ------
+        InvalidTransactionError
+            Raised if called while a transaction is currently open.
+        """
+        if self._in_transaction:
+            raise InvalidTransactionError(
+                "Cannot call undo() while a transaction is active.",
+                remediation="Exit the `with proj.transaction():` block before calling undo().",
+            )
+        if not self._undo_stack:
+            return False
+        self._redo_stack.append((self._version, self._clone(self._state)))
+        prev_version, prev_state = self._undo_stack.pop()
+        self._version = prev_version
+        self._state = self._clone(prev_state)
+        return True
+
+    def redo(self) -> bool:
+        """Re-apply the most recently undone state snapshot.
+
+        Returns
+        -------
+        bool
+            ``True`` if a redo step was applied, ``False`` when no undone snapshots exist.
+
+        Raises
+        ------
+        InvalidTransactionError
+            Raised if called while a transaction is currently open.
+        """
+        if self._in_transaction:
+            raise InvalidTransactionError(
+                "Cannot call redo() while a transaction is active.",
+                remediation="Exit the `with proj.transaction():` block before calling redo().",
+            )
+        if not self._redo_stack:
+            return False
+        self._undo_stack.append((self._version, self._clone(self._state)))
+        next_version, next_state = self._redo_stack.pop()
+        self._version = next_version
+        self._state = self._clone(next_state)
+        return True
+
+    def diff_versions(self, v1: int, v2: int) -> StateDiff:
+        """Compute the structural ``StateDiff`` between two committed version snapshots.
+
+        Parameters
+        ----------
+        v1 : int
+            Baseline version number (for example ``0``).
+        v2 : int
+            Target version number to compare against ``v1``.
+
+        Returns
+        -------
+        StateDiff
+            Added, modified, and removed node identifiers from ``v1`` to ``v2``.
+
+        Raises
+        ------
+        KeyError
+            Raised when either version number has no recorded snapshot.
+        """
+        if v1 not in self._snapshots:
+            raise KeyError(
+                f"Version {v1} not found in snapshot history (available: {sorted(self._snapshots)})"
+            )
+        if v2 not in self._snapshots:
+            raise KeyError(
+                f"Version {v2} not found in snapshot history (available: {sorted(self._snapshots)})"
+            )
+        return self._compute_diff(self._snapshots[v1], self._snapshots[v2])
 
     def _compute_diff(self, before: StateT, after: StateT) -> StateDiff:
         """Compute the structural diff between two states."""

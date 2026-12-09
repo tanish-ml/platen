@@ -11,7 +11,9 @@ from openstudio.core.geometry import Padding, Rect
 from openstudio.document.blocks import (
     Block,
     BulletList,
+    Callout,
     CanvasEmbed,
+    Chart,
     Divider,
     Grid,
     Heading,
@@ -33,23 +35,13 @@ HEADING_FONT_SIZES: dict[int, float] = {
 CAPTION_FONT_SIZE: float = 9.5
 CAPTION_LINE_HEIGHT: float = 1.35
 CAPTION_GAP: float = 6.0
+HEADER_RESERVE_PT: float = 24.0
+FOOTER_RESERVE_PT: float = 24.0
 
 
 @dataclass(frozen=True, slots=True)
 class LayoutBox:
-    """Represent a solved geometric box placement for a ``Block`` on a specific page.
-
-    Parameters
-    ----------
-    block : Block
-        Source document block measured and positioned by the solver.
-    page_index : int
-        Zero-based page index where this box is placed.
-    rect : Rect
-        Solved top-left origin ``(x, y)`` and ``(width, height)`` in page points.
-    children : tuple[LayoutBox, ...], default=()
-        Nested child layout boxes (for example ``Grid`` cells).
-    """
+    """Represent a solved geometric box placement for a ``Block`` on a specific page."""
 
     block: Block
     page_index: int
@@ -217,6 +209,34 @@ def _measure_block_height(block: Block, avail_width: float, page_index: int) -> 
     if isinstance(block, Divider):
         return max(1.0, float(block.thickness))
 
+    if isinstance(block, Chart):
+        return float(block.height)
+
+    if isinstance(block, Callout):
+        inner_w = max(24.0, avail_width - 2.0 * block.padding - 6.0)
+        total_h = 2.0 * block.padding
+        if block.title:
+            _, _, th = FontRegistry.wrap_and_measure_text(
+                block.title,
+                family="sans",
+                style=FontStyle.BOLD,
+                font_size=block.font_size + 1.0,
+                max_width=inner_w,
+                line_height=1.3,
+            )
+            total_h += th + (4.0 if block.body else 0.0)
+        if block.body:
+            _, _, bh = FontRegistry.wrap_and_measure_text(
+                block.body,
+                family="sans",
+                style=FontStyle.REGULAR,
+                font_size=block.font_size,
+                max_width=inner_w,
+                line_height=1.4,
+            )
+            total_h += bh
+        return total_h
+
     if isinstance(block, CanvasEmbed):
         _, disp_h = resolve_embed_dimensions(block, avail_width, page_index)
         if block.caption:
@@ -340,32 +360,10 @@ class DocumentLayoutSolver:
         margins: Padding,
         *,
         auto_paginate: bool,
+        has_header: bool = False,
+        has_footer: bool = False,
     ) -> tuple[list[list[LayoutBox]], list[str]]:
-        """Execute two-pass layout solving and return solved pages with page backgrounds.
-
-        Parameters
-        ----------
-        pages : Sequence[Page]
-            Logical pages and their ordered ``Block`` sequences.
-        size : PageSize
-            Default page size in points.
-        margins : Padding
-            Four-edge printable area inset margins in points.
-        auto_paginate : bool
-            Automatically spill overflowing blocks onto continuation pages when ``True``;
-            raise ``LayoutOverflowError`` when ``False``.
-
-        Returns
-        -------
-        tuple[list[list[LayoutBox]], list[str]]
-            ``(solved_pages, page_backgrounds)`` aligned by physical page index.
-
-        Raises
-        ------
-        LayoutOverflowError
-            Raised when a block exceeds printable vertical or horizontal bounds and
-            ``auto_paginate`` cannot resolve the overflow.
-        """
+        """Execute two-pass layout solving and return solved pages with page backgrounds."""
         if not pages:
             return ([[]], ["#FFFFFF"])
 
@@ -374,8 +372,14 @@ class DocumentLayoutSolver:
 
         for logical_page in pages:
             page_size = logical_page.size
-            page_margins = logical_page.margins
-            content = Rect(0.0, 0.0, page_size.width, page_size.height).inset(page_margins)
+            pm = logical_page.margins
+            eff_margins = Padding(
+                top=pm.top + (HEADER_RESERVE_PT if has_header else 0.0),
+                right=pm.right,
+                bottom=pm.bottom + (FOOTER_RESERVE_PT if has_footer else 0.0),
+                left=pm.left,
+            )
+            content = Rect(0.0, 0.0, page_size.width, page_size.height).inset(eff_margins)
             current_boxes: list[LayoutBox] = []
             solved_pages.append(current_boxes)
             backgrounds.append(logical_page.background)
@@ -452,34 +456,17 @@ class DocumentLayoutSolver:
         margins: Padding,
         *,
         auto_paginate: bool,
+        has_header: bool = False,
+        has_footer: bool = False,
     ) -> list[list[LayoutBox]]:
-        """Execute two-pass intrinsic measurement and vertical/grid placement across pages.
-
-        Parameters
-        ----------
-        pages : Sequence[Page]
-            Logical pages and their ordered ``Block`` sequences.
-        size : PageSize
-            Default page size in points.
-        margins : Padding
-            Four-edge printable area inset margins in points.
-        auto_paginate : bool
-            Automatically spill overflowing blocks onto continuation pages when ``True``;
-            raise ``LayoutOverflowError`` when ``False``.
-
-        Returns
-        -------
-        list[list[LayoutBox]]
-            Per-page lists of solved ``LayoutBox`` placements.
-
-        Raises
-        ------
-        LayoutOverflowError
-            Raised when a block exceeds printable vertical or horizontal bounds and
-            ``auto_paginate`` cannot resolve the overflow.
-        """
+        """Execute two-pass intrinsic measurement and vertical/grid placement across pages."""
         solved_pages, _ = cls.solve_with_backgrounds(
-            pages, size, margins, auto_paginate=auto_paginate
+            pages,
+            size,
+            margins,
+            auto_paginate=auto_paginate,
+            has_header=has_header,
+            has_footer=has_footer,
         )
         return solved_pages
 

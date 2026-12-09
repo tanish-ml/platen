@@ -1,8 +1,16 @@
-"""2D raster/vector layer compositor, declarative anchoring, and spatial assertions."""
+"""Headless 2D raster/vector layer compositor (``openstudio.canvas``)."""
 
 from __future__ import annotations
 
-from openstudio.canvas.effects import BlendMode, ColorAdjustment, DropShadow
+from openstudio.canvas.effects import (
+    BlendMode,
+    ColorAdjustment,
+    DropShadow,
+    FillSpec,
+    LayerFilter,
+    LinearGradient,
+    RadialGradient,
+)
 from openstudio.canvas.layers import ImageLayer, Layer, ShapeLayer, TextLayer
 from openstudio.canvas.project import Canvas
 from openstudio.canvas.renderer import CanvasRenderer
@@ -13,8 +21,12 @@ __all__ = [
     "CanvasRenderer",
     "ColorAdjustment",
     "DropShadow",
+    "FillSpec",
     "ImageLayer",
     "Layer",
+    "LayerFilter",
+    "LinearGradient",
+    "RadialGradient",
     "ShapeLayer",
     "TextLayer",
 ]

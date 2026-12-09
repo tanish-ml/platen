@@ -11,10 +11,15 @@ from PIL import Image, ImageDraw
 
 from openstudio.canvas.effects import (
     BlendMode,
+    FillSpec,
+    LinearGradient,
+    RadialGradient,
     apply_color_adjustment,
+    apply_layer_filter,
     apply_opacity,
     build_drop_shadow,
     parse_hex_color,
+    render_gradient_image,
 )
 from openstudio.canvas.layers import ImageLayer, Layer, ShapeLayer, TextLayer
 from openstudio.core.fonts import FontRegistry
@@ -29,19 +34,14 @@ def _srgb_relative_luminance(rgb: tuple[float, float, float]) -> float:
             return c / 12.92
         return float(((c + 0.055) / 1.055) ** 2.4)
 
-    r_lin = linearize(rgb[0])
-    g_lin = linearize(rgb[1])
-    b_lin = linearize(rgb[2])
-    return 0.2126 * r_lin + 0.7152 * g_lin + 0.0722 * b_lin
+    return 0.2126 * linearize(rgb[0]) + 0.7152 * linearize(rgb[1]) + 0.0722 * linearize(rgb[2])
 
 
 def _contrast_ratio(rgb_a: tuple[float, float, float], rgb_b: tuple[float, float, float]) -> float:
     """Compute WCAG 2.1 contrast ratio between two sRGB colors."""
     lum_a = _srgb_relative_luminance(rgb_a)
     lum_b = _srgb_relative_luminance(rgb_b)
-    lighter = max(lum_a, lum_b)
-    darker = min(lum_a, lum_b)
-    return (lighter + 0.05) / (darker + 0.05)
+    return (max(lum_a, lum_b) + 0.05) / (min(lum_a, lum_b) + 0.05)
 
 
 def _load_source_image(source: Image.Image | NDArray[np.uint8] | Path | str) -> Image.Image:
@@ -50,8 +50,7 @@ def _load_source_image(source: Image.Image | NDArray[np.uint8] | Path | str) -> 
         return source.convert("RGBA")
     if isinstance(source, np.ndarray):
         return Image.fromarray(source).convert("RGBA")
-    path = Path(source)
-    with Image.open(path) as opened:
+    with Image.open(Path(source)) as opened:
         return opened.convert("RGBA")
 
 
@@ -77,7 +76,6 @@ def _fit_image(image: Image.Image, target_w: int, target_h: int, fit: str) -> Im
         canvas.paste(resized, ((target_w - new_w) // 2, (target_h - new_h) // 2))
         return canvas
 
-    # fit == "cover"
     scale = max(scale_x, scale_y)
     new_w = max(1, round(src_w * scale))
     new_h = max(1, round(src_h * scale))
@@ -87,16 +85,31 @@ def _fit_image(image: Image.Image, target_w: int, target_h: int, fit: str) -> Im
     return resized.crop((left, top, left + target_w, top + target_h))
 
 
-def _apply_rounded_mask(image: Image.Image, corner_radius: float) -> Image.Image:
-    """Clip an RGBA image's alpha channel with a rounded rectangle mask."""
-    if corner_radius <= 0.0:
+def _apply_clip_mask(
+    image: Image.Image,
+    *,
+    corner_radius: float = 0.0,
+    clip_shape: str | None = None,
+) -> Image.Image:
+    """Apply rounded-rectangle or circular/elliptical alpha clipping mask to an RGBA image."""
+    if corner_radius <= 0.0 and clip_shape is None:
         return image
     rgba = image.convert("RGBA")
-    mask = Image.new("L", rgba.size, 0)
-    draw = ImageDraw.Draw(mask)
     w, h = rgba.size
-    radius = min(corner_radius, w / 2.0, h / 2.0)
-    draw.rounded_rectangle([(0, 0), (w - 1, h - 1)], radius=radius, fill=255)
+    mask = Image.new("L", (w, h), 0)
+    draw = ImageDraw.Draw(mask)
+
+    if clip_shape == "circle":
+        side = min(w, h)
+        x0 = (w - side) // 2
+        y0 = (h - side) // 2
+        draw.ellipse([(x0, y0), (x0 + side - 1, y0 + side - 1)], fill=255)
+    elif clip_shape == "ellipse":
+        draw.ellipse([(0, 0), (w - 1, h - 1)], fill=255)
+    else:
+        radius = min(corner_radius if corner_radius > 0.0 else min(w, h) * 0.15, w / 2.0, h / 2.0)
+        draw.rounded_rectangle([(0, 0), (w - 1, h - 1)], radius=radius, fill=255)
+
     existing_alpha = np.array(rgba.getchannel("A"), dtype=np.float32)
     mask_arr = np.array(mask, dtype=np.float32) / 255.0
     combined = np.clip(np.round(existing_alpha * mask_arr), 0, 255).astype(np.uint8)
@@ -105,7 +118,7 @@ def _apply_rounded_mask(image: Image.Image, corner_radius: float) -> Image.Image
 
 
 def _rasterize_shape(layer: ShapeLayer) -> tuple[Image.Image, int, int]:
-    """Rasterize a ``ShapeLayer`` into a local RGBA patch and origin ``(ox, oy)``."""
+    """Rasterize a ``ShapeLayer`` (solid or gradient fill) into a local RGBA patch."""
     stroke_pad = int(np.ceil(layer.stroke_width)) if layer.stroke and layer.stroke_width > 0 else 0
     w = max(1, int(np.ceil(layer.width))) + 2 * stroke_pad
     h = max(1, int(np.ceil(layer.height))) + 2 * stroke_pad
@@ -115,7 +128,9 @@ def _rasterize_shape(layer: ShapeLayer) -> tuple[Image.Image, int, int]:
     patch = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     draw = ImageDraw.Draw(patch)
 
-    fill_rgba = parse_hex_color(layer.fill) if layer.fill is not None else None
+    is_gradient = isinstance(layer.fill, (LinearGradient, RadialGradient))
+    solid_fill = parse_hex_color(layer.fill) if isinstance(layer.fill, str) else None
+    mask_fill = (255, 255, 255, 255) if is_gradient else solid_fill
     stroke_rgba = parse_hex_color(layer.stroke) if layer.stroke is not None else None
     stroke_w = max(0, round(layer.stroke_width)) if stroke_rgba is not None else 0
 
@@ -130,23 +145,23 @@ def _rasterize_shape(layer: ShapeLayer) -> tuple[Image.Image, int, int]:
             draw.rounded_rectangle(
                 [(x0, y0), (x1, y1)],
                 radius=radius,
-                fill=fill_rgba,
-                outline=stroke_rgba,
-                width=stroke_w,
+                fill=mask_fill,
+                outline=None if is_gradient else stroke_rgba,
+                width=0 if is_gradient else stroke_w,
             )
         else:
             draw.rectangle(
                 [(x0, y0), (x1, y1)],
-                fill=fill_rgba,
-                outline=stroke_rgba,
-                width=stroke_w,
+                fill=mask_fill,
+                outline=None if is_gradient else stroke_rgba,
+                width=0 if is_gradient else stroke_w,
             )
     elif kind in {"ellipse", "circle"}:
         draw.ellipse(
             [(x0, y0), (x1, y1)],
-            fill=fill_rgba,
-            outline=stroke_rgba,
-            width=stroke_w,
+            fill=mask_fill,
+            outline=None if is_gradient else stroke_rgba,
+            width=0 if is_gradient else stroke_w,
         )
     elif kind == "polygon":
         pts: list[tuple[float, float]] = (
@@ -154,20 +169,47 @@ def _rasterize_shape(layer: ShapeLayer) -> tuple[Image.Image, int, int]:
             if layer.points
             else [(float(x0), float(y1)), ((x0 + x1) / 2.0, float(y0)), (float(x1), float(y1))]
         )
-        draw.polygon(pts, fill=fill_rgba, outline=stroke_rgba, width=stroke_w)
+        draw.polygon(
+            pts,
+            fill=mask_fill,
+            outline=None if is_gradient else stroke_rgba,
+            width=0 if is_gradient else stroke_w,
+        )
     elif kind == "line":
         line_pts: list[tuple[float, float]] = (
             [(float(px - ox), float(py - oy)) for px, py in layer.points]
             if layer.points
             else [(float(x0), float(y0)), (float(x1), float(y1))]
         )
-        line_color = stroke_rgba if stroke_rgba is not None else fill_rgba
+        line_color = stroke_rgba if stroke_rgba is not None else solid_fill
         line_w = max(1, stroke_w) if line_color is not None else 1
         if line_color is not None:
             draw.line(line_pts, fill=line_color, width=line_w)
     else:
         raise ValueError(f"Unsupported shape_kind {layer.shape_kind!r}.")
 
+    if is_gradient and isinstance(layer.fill, (LinearGradient, RadialGradient)):
+        grad_img = render_gradient_image(w, h, layer.fill)
+        grad_alpha = np.array(grad_img.getchannel("A"), dtype=np.float32) / 255.0
+        shape_alpha = np.array(patch.getchannel("A"), dtype=np.float32)
+        grad_img.putalpha(
+            Image.fromarray(np.clip(np.round(shape_alpha * grad_alpha), 0, 255).astype(np.uint8))
+        )
+        patch = grad_img
+        if stroke_rgba is not None and stroke_w > 0:
+            stroke_draw = ImageDraw.Draw(patch)
+            if kind in {"rect", "rounded_rect"} and layer.corner_radius > 0.0:
+                radius = min(layer.corner_radius, layer.width / 2.0, layer.height / 2.0)
+                stroke_draw.rounded_rectangle(
+                    [(x0, y0), (x1, y1)], radius=radius, outline=stroke_rgba, width=stroke_w
+                )
+            elif kind in {"rect", "rounded_rect"}:
+                stroke_draw.rectangle([(x0, y0), (x1, y1)], outline=stroke_rgba, width=stroke_w)
+            elif kind in {"ellipse", "circle"}:
+                stroke_draw.ellipse([(x0, y0), (x1, y1)], outline=stroke_rgba, width=stroke_w)
+
+    if layer.clip_shape is not None:
+        patch = _apply_clip_mask(patch, clip_shape=layer.clip_shape)
     return patch, ox, oy
 
 
@@ -221,9 +263,40 @@ def _rasterize_image(layer: ImageLayer) -> tuple[Image.Image, int, int]:
     target_w = max(1, int(np.ceil(layer.width)))
     target_h = max(1, int(np.ceil(layer.height)))
     fitted = _fit_image(loaded, target_w, target_h, layer.fit)
-    if layer.corner_radius > 0.0:
-        fitted = _apply_rounded_mask(fitted, layer.corner_radius)
+    if layer.corner_radius > 0.0 or layer.clip_shape is not None:
+        fitted = _apply_clip_mask(
+            fitted, corner_radius=layer.corner_radius, clip_shape=layer.clip_shape
+        )
     return fitted, round(layer.x), round(layer.y)
+
+
+def _apply_transform(
+    patch: Image.Image,
+    ox: int,
+    oy: int,
+    *,
+    scale: float,
+    rotation: float,
+) -> tuple[Image.Image, int, int]:
+    """Scale and rotate a rasterized patch around its center point."""
+    if scale == 1.0 and rotation == 0.0:
+        return patch, ox, oy
+    cx = ox + patch.width / 2.0
+    cy = oy + patch.height / 2.0
+    transformed = patch
+    if scale != 1.0:
+        new_w = max(1, round(transformed.width * scale))
+        new_h = max(1, round(transformed.height * scale))
+        transformed = transformed.resize((new_w, new_h), Image.Resampling.LANCZOS)
+    if rotation != 0.0:
+        transformed = transformed.rotate(
+            -rotation,
+            resample=Image.Resampling.BICUBIC,
+            expand=True,
+        )
+    new_ox = round(cx - transformed.width / 2.0)
+    new_oy = round(cy - transformed.height / 2.0)
+    return transformed, new_ox, new_oy
 
 
 def _composite_patch_onto_image(
@@ -273,7 +346,7 @@ class CanvasRenderer:
         cls,
         width: int,
         height: int,
-        background: str,
+        background: FillSpec,
         layers: Sequence[Layer],
     ) -> Image.Image:
         """Composite visible layers sorted by ``z_index`` into an RGBA ``PIL.Image.Image``.
@@ -284,8 +357,8 @@ class CanvasRenderer:
             Output canvas width in pixels.
         height : int
             Output canvas height in pixels.
-        background : str
-            Canvas background hex color string.
+        background : FillSpec
+            Canvas background hex color string, ``LinearGradient``, or ``RadialGradient``.
         layers : Sequence[Layer]
             Scene-graph layers to render.
 
@@ -294,8 +367,10 @@ class CanvasRenderer:
         Image.Image
             Composited RGBA Pillow image.
         """
-        bg_rgba = parse_hex_color(background)
-        canvas_img = Image.new("RGBA", (width, height), bg_rgba)
+        if isinstance(background, (LinearGradient, RadialGradient)):
+            canvas_img = render_gradient_image(width, height, background)
+        else:
+            canvas_img = Image.new("RGBA", (width, height), parse_hex_color(background))
 
         ordered = sorted(
             (layer for layer in layers if layer.visible and layer.opacity > 0.0),
@@ -314,8 +389,14 @@ class CanvasRenderer:
 
             if layer.adjustment is not None and not layer.adjustment.is_identity:
                 patch = apply_color_adjustment(patch, layer.adjustment)
+            if layer.layer_filter is not None and not layer.layer_filter.is_identity:
+                patch = apply_layer_filter(patch, layer.layer_filter)
             if layer.opacity < 1.0:
                 patch = apply_opacity(patch, layer.opacity)
+
+            patch, ox, oy = _apply_transform(
+                patch, ox, oy, scale=layer.scale, rotation=layer.rotation
+            )
 
             if layer.shadow is not None:
                 shadow_patch, pad = build_drop_shadow(patch, layer.shadow)
@@ -334,7 +415,7 @@ class CanvasRenderer:
         cls,
         width: int,
         height: int,
-        background: str,
+        background: FillSpec,
         layers: Sequence[Layer],
     ) -> NDArray[np.uint8]:
         """Composite visible layers into an ``(H, W, 4)`` RGBA ``uint8`` NumPy array.
@@ -345,8 +426,8 @@ class CanvasRenderer:
             Output canvas width in pixels.
         height : int
             Output canvas height in pixels.
-        background : str
-            Canvas background hex color string.
+        background : FillSpec
+            Canvas background hex color string or gradient.
         layers : Sequence[Layer]
             Scene-graph layers to render.
 
@@ -438,28 +519,18 @@ class CanvasRenderer:
             Mean ``(R, G, B)`` integer triple behind ``text_layer``.
         """
         h, w = backdrop.shape[:2]
-        x0 = max(0, min(w - 1, round(text_layer.x)))
-        y0 = max(0, min(h - 1, round(text_layer.y)))
-        x1 = max(x0 + 1, min(w, int(np.ceil(text_layer.x + text_layer.width))))
-        y1 = max(y0 + 1, min(h, int(np.ceil(text_layer.y + text_layer.height))))
+        bounds = text_layer.bounds
+        x0 = max(0, min(w - 1, round(bounds.x)))
+        y0 = max(0, min(h - 1, round(bounds.y)))
+        x1 = max(x0 + 1, min(w, int(np.ceil(bounds.right))))
+        y1 = max(y0 + 1, min(h, int(np.ceil(bounds.bottom))))
         region = backdrop[y0:y1, x0:x1, :3]
         mean_rgb = region.mean(axis=(0, 1))
         return (int(round(mean_rgb[0])), int(round(mean_rgb[1])), int(round(mean_rgb[2])))
 
     @classmethod
     def recommended_text_color(cls, backdrop_rgb: tuple[int, int, int]) -> str:
-        """Return ``"#FFFFFF"`` or ``"#0F172A"``, whichever yields higher WCAG contrast.
-
-        Parameters
-        ----------
-        backdrop_rgb : tuple[int, int, int]
-            Mean RGB color of the underlying backdrop.
-
-        Returns
-        -------
-        str
-            Recommended high-contrast hex foreground color.
-        """
+        """Return ``"#FFFFFF"`` or ``"#0F172A"``, whichever yields higher WCAG contrast."""
         bg = (float(backdrop_rgb[0]), float(backdrop_rgb[1]), float(backdrop_rgb[2]))
         white_ratio = _contrast_ratio((255.0, 255.0, 255.0), bg)
         dark_ratio = _contrast_ratio((15.0, 23.0, 42.0), bg)

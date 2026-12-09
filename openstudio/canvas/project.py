@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import copy
 import io
+import json
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -16,7 +17,18 @@ import numpy as np
 from numpy.typing import NDArray
 from PIL import Image
 
-from openstudio.canvas.effects import BlendMode, ColorAdjustment, DropShadow, parse_hex_color
+from openstudio.canvas.effects import (
+    BlendMode,
+    ColorAdjustment,
+    DropShadow,
+    FillSpec,
+    LayerFilter,
+    LinearGradient,
+    RadialGradient,
+    deserialize_fill,
+    parse_hex_color,
+    serialize_fill,
+)
 from openstudio.canvas.layers import ImageLayer, Layer, ShapeLayer, TextLayer
 from openstudio.canvas.renderer import CanvasRenderer
 from openstudio.core.errors import (
@@ -36,7 +48,7 @@ from openstudio.core.geometry import (
     place_rect_left_of,
     place_rect_right_of,
 )
-from openstudio.core.graph import TransactionRecord, VersionedStateGraph
+from openstudio.core.graph import StateDiff, TransactionRecord, VersionedStateGraph
 from openstudio.core.ipc import ViewportEvent
 from openstudio.core.session import Session
 
@@ -63,11 +75,15 @@ def _clone_layer_map(layers: dict[str, Layer]) -> dict[str, Layer]:
                 blend_mode=layer.blend_mode,
                 shadow=layer.shadow,
                 adjustment=layer.adjustment,
+                layer_filter=layer.layer_filter,
+                rotation=layer.rotation,
+                scale=layer.scale,
                 z_index=layer.z_index,
                 visible=layer.visible,
                 source=src_copy,
                 fit=layer.fit,
                 corner_radius=layer.corner_radius,
+                clip_shape=layer.clip_shape,
             )
         else:
             cloned[layer_id] = copy.deepcopy(layer)
@@ -102,6 +118,92 @@ def _encode_preview_png_b64(image: Image.Image, max_dim: int = 960) -> str:
     return base64.b64encode(buf.getvalue()).decode("ascii")
 
 
+def _serialize_layer_for_project(layer: Layer) -> dict[str, Any]:
+    """Serialize a layer into a lossless ``.osproj`` dictionary (embedding raster pixels)."""
+    data = layer.to_dict()
+    if isinstance(layer, ImageLayer):
+        if isinstance(layer.source, Image.Image):
+            buf = io.BytesIO()
+            layer.source.convert("RGBA").save(buf, format="PNG")
+            data["source_png_b64"] = base64.b64encode(buf.getvalue()).decode("ascii")
+        elif isinstance(layer.source, np.ndarray):
+            buf = io.BytesIO()
+            Image.fromarray(layer.source).convert("RGBA").save(buf, format="PNG")
+            data["source_png_b64"] = base64.b64encode(buf.getvalue()).decode("ascii")
+        else:
+            data["source_path"] = str(layer.source)
+    return data
+
+
+def _deserialize_layer_from_project(data: dict[str, Any]) -> Layer:
+    """Reconstruct a typed ``Layer`` instance from a ``.osproj`` dictionary."""
+    layer_type = data["type"]
+    shadow = DropShadow(**data["shadow"]) if data.get("shadow") is not None else None
+    adjustment = (
+        ColorAdjustment(**data["adjustment"]) if data.get("adjustment") is not None else None
+    )
+    layer_filter = (
+        LayerFilter(**data["layer_filter"]) if data.get("layer_filter") is not None else None
+    )
+    common: dict[str, Any] = {
+        "id": str(data["id"]),
+        "x": float(data.get("x", data["bounds"]["x"])),
+        "y": float(data.get("y", data["bounds"]["y"])),
+        "width": float(data.get("width", data["bounds"]["width"])),
+        "height": float(data.get("height", data["bounds"]["height"])),
+        "opacity": float(data.get("opacity", 1.0)),
+        "blend_mode": BlendMode(str(data.get("blend_mode", "normal"))),
+        "shadow": shadow,
+        "adjustment": adjustment,
+        "layer_filter": layer_filter,
+        "rotation": float(data.get("rotation", 0.0)),
+        "scale": float(data.get("scale", 1.0)),
+        "z_index": int(data.get("z_index", 0)),
+        "visible": bool(data.get("visible", True)),
+    }
+    if layer_type == "ShapeLayer":
+        pts_raw = data.get("points")
+        pts = tuple((float(p[0]), float(p[1])) for p in pts_raw) if pts_raw is not None else None
+        return ShapeLayer(
+            **common,
+            shape_kind=str(data.get("shape_kind", "rect")),
+            fill=deserialize_fill(data.get("fill")),
+            stroke=data.get("stroke"),
+            stroke_width=float(data.get("stroke_width", 0.0)),
+            corner_radius=float(data.get("corner_radius", 0.0)),
+            points=pts,
+            clip_shape=data.get("clip_shape"),
+        )
+    if layer_type == "TextLayer":
+        return TextLayer(
+            **common,
+            text=str(data.get("text", "")),
+            font_family=str(data.get("font_family", "sans")),
+            font_style=FontStyle(str(data.get("font_style", "regular"))),
+            font_size=int(data.get("font_size", 32)),
+            color=str(data.get("color", "#0F172A")),
+            max_width=float(data["max_width"]) if data.get("max_width") is not None else None,
+            line_height=float(data.get("line_height", 1.25)),
+            text_align=str(data.get("text_align", "left")),
+        )
+    if layer_type == "ImageLayer":
+        source: Image.Image | str
+        if "source_png_b64" in data:
+            raw = base64.b64decode(data["source_png_b64"])
+            with Image.open(io.BytesIO(raw)) as opened:
+                source = opened.convert("RGBA")
+        else:
+            source = str(data.get("source_path", data.get("source", "")))
+        return ImageLayer(
+            **common,
+            source=source,
+            fit=str(data.get("fit", "contain")),
+            corner_radius=float(data.get("corner_radius", 0.0)),
+            clip_shape=data.get("clip_shape"),
+        )
+    raise ValueError(f"Unsupported serialized layer type {layer_type!r}.")
+
+
 class Canvas:
     """Manage a transactional 2D layer scene graph with declarative spatial layout.
 
@@ -111,8 +213,8 @@ class Canvas:
         Canvas width in pixels.
     height : int, default=1080
         Canvas height in pixels.
-    background : str, default="#FFFFFF"
-        Base canvas background hex color string.
+    background : FillSpec, default="#FFFFFF"
+        Base canvas background hex color string, ``LinearGradient``, or ``RadialGradient``.
     id : str or None, default=None
         Optional stable identifier; auto-generated when omitted.
     session : Session or None, default=None
@@ -132,7 +234,7 @@ class Canvas:
         self,
         width: int = 1920,
         height: int = 1080,
-        background: str = "#FFFFFF",
+        background: FillSpec = "#FFFFFF",
         *,
         id: str | None = None,
         session: Session | None = None,
@@ -140,11 +242,12 @@ class Canvas:
     ) -> None:
         if width <= 0 or height <= 0:
             raise ValueError(f"Canvas dimensions must be positive, got {width}x{height}.")
-        parse_hex_color(background)
+        if isinstance(background, str):
+            parse_hex_color(background)
         self._id: str = id if id is not None else f"canvas_{uuid4().hex[:8]}"
         self._width: int = int(width)
         self._height: int = int(height)
-        self._background: str = background
+        self._background: FillSpec = background
         self._session: Session | None = session
         self._strict_bounds: bool = strict_bounds
         self._graph: VersionedStateGraph[dict[str, Layer]] = VersionedStateGraph(
@@ -170,8 +273,8 @@ class Canvas:
         return self._height
 
     @property
-    def background(self) -> str:
-        """Return the canvas background hex color string."""
+    def background(self) -> FillSpec:
+        """Return the canvas background hex color string or gradient."""
         return self._background
 
     @property
@@ -288,6 +391,53 @@ class Canvas:
         ):
             yield self
 
+    def undo(self) -> bool:
+        """Revert the canvas scene graph to the previous committed snapshot.
+
+        Returns
+        -------
+        bool
+            ``True`` if undone, ``False`` when already at the initial state.
+        """
+        return self._graph.undo()
+
+    def redo(self) -> bool:
+        """Re-apply the most recently undone canvas snapshot.
+
+        Returns
+        -------
+        bool
+            ``True`` if redone, ``False`` when no redo snapshots exist.
+        """
+        return self._graph.redo()
+
+    def history(self) -> list[dict[str, Any]]:
+        """Return serialized transaction history records for this canvas.
+
+        Returns
+        -------
+        list[dict[str, Any]]
+            Ordered list of committed ``TransactionRecord`` dictionaries.
+        """
+        return self._graph.inspect_history()
+
+    def diff_versions(self, v1: int, v2: int) -> StateDiff:
+        """Compute added, modified, and removed layer IDs between versions ``v1`` and ``v2``.
+
+        Parameters
+        ----------
+        v1 : int
+            Baseline version number.
+        v2 : int
+            Target version number.
+
+        Returns
+        -------
+        StateDiff
+            Structural diff between snapshots ``v1`` and ``v2``.
+        """
+        return self._graph.diff_versions(v1, v2)
+
     def add_shape(
         self,
         shape_kind: str = "rect",
@@ -296,7 +446,7 @@ class Canvas:
         y: float = 0.0,
         width: float = 100.0,
         height: float = 100.0,
-        fill: str | None = "#3B82F6",
+        fill: FillSpec | None = "#3B82F6",
         stroke: str | None = None,
         stroke_width: float = 0.0,
         corner_radius: float = 0.0,
@@ -305,6 +455,10 @@ class Canvas:
         blend_mode: BlendMode | str = BlendMode.NORMAL,
         shadow: DropShadow | None = None,
         adjustment: ColorAdjustment | None = None,
+        layer_filter: LayerFilter | None = None,
+        rotation: float = 0.0,
+        scale: float = 1.0,
+        clip_shape: str | None = None,
         z_index: int | None = None,
         id: str | None = None,
     ) -> ShapeLayer:
@@ -323,8 +477,8 @@ class Canvas:
             Bounding-box width in pixels.
         height : float, default=100.0
             Bounding-box height in pixels.
-        fill : str or None, default="#3B82F6"
-            Fill hex color string, or ``None`` for transparent fill.
+        fill : FillSpec or None, default="#3B82F6"
+            Hex color string, ``LinearGradient``, ``RadialGradient``, or ``None``.
         stroke : str or None, default=None
             Outline stroke hex color string, or ``None`` for no stroke.
         stroke_width : float, default=0.0
@@ -341,6 +495,14 @@ class Canvas:
             Optional drop-shadow effect.
         adjustment : ColorAdjustment or None, default=None
             Optional tonal color adjustment filter.
+        layer_filter : LayerFilter or None, default=None
+            Optional raster blur/sharpen/vignette filter.
+        rotation : float, default=0.0
+            Clockwise rotation angle in degrees around layer center.
+        scale : float, default=1.0
+            Uniform scale multiplier around layer center.
+        clip_shape : str or None, default=None
+            Optional clipping mask (``"circle"``, ``"ellipse"``, or ``"rounded_rect"``).
         z_index : int or None, default=None
             Explicit stacking order; defaults to top of stack.
         id : str or None, default=None
@@ -370,6 +532,9 @@ class Canvas:
             blend_mode=BlendMode(str(blend_mode)),
             shadow=shadow,
             adjustment=adjustment,
+            layer_filter=layer_filter,
+            rotation=float(rotation),
+            scale=float(scale),
             z_index=self._next_z_index() if z_index is None else int(z_index),
             shape_kind=shape_kind,
             fill=fill,
@@ -377,6 +542,7 @@ class Canvas:
             stroke_width=float(stroke_width),
             corner_radius=float(corner_radius),
             points=pts_tuple,
+            clip_shape=clip_shape,
         )
         self._register_layer(layer)
         return layer
@@ -397,6 +563,9 @@ class Canvas:
         opacity: float = 1.0,
         blend_mode: BlendMode | str = BlendMode.NORMAL,
         shadow: DropShadow | None = None,
+        layer_filter: LayerFilter | None = None,
+        rotation: float = 0.0,
+        scale: float = 1.0,
         z_index: int | None = None,
         id: str | None = None,
     ) -> TextLayer:
@@ -430,6 +599,12 @@ class Canvas:
             Layer blend mode.
         shadow : DropShadow or None, default=None
             Optional drop-shadow effect.
+        layer_filter : LayerFilter or None, default=None
+            Optional raster blur/sharpen/vignette filter.
+        rotation : float, default=0.0
+            Clockwise rotation angle in degrees around layer center.
+        scale : float, default=1.0
+            Uniform scale multiplier around layer center.
         z_index : int or None, default=None
             Explicit stacking order; defaults to top of stack.
         id : str or None, default=None
@@ -460,6 +635,9 @@ class Canvas:
             opacity=float(opacity),
             blend_mode=BlendMode(str(blend_mode)),
             shadow=shadow,
+            layer_filter=layer_filter,
+            rotation=float(rotation),
+            scale=float(scale),
             z_index=self._next_z_index() if z_index is None else int(z_index),
             text=text,
             font_family=font_family,
@@ -483,10 +661,14 @@ class Canvas:
         height: float | None = None,
         fit: str = "contain",
         corner_radius: float = 0.0,
+        clip_shape: str | None = None,
         opacity: float = 1.0,
         blend_mode: BlendMode | str = BlendMode.NORMAL,
         shadow: DropShadow | None = None,
         adjustment: ColorAdjustment | None = None,
+        layer_filter: LayerFilter | None = None,
+        rotation: float = 0.0,
+        scale: float = 1.0,
         z_index: int | None = None,
         id: str | None = None,
     ) -> ImageLayer:
@@ -508,6 +690,8 @@ class Canvas:
             Aspect scaling behavior (``"contain"``, ``"cover"``, or ``"fill"``).
         corner_radius : float, default=0.0
             Rounded clipping mask radius in pixels.
+        clip_shape : str or None, default=None
+            Optional clipping mask (``"circle"``, ``"ellipse"``, or ``"rounded_rect"``).
         opacity : float, default=1.0
             Layer opacity multiplier in ``[0.0, 1.0]``.
         blend_mode : BlendMode or str, default=BlendMode.NORMAL
@@ -516,6 +700,12 @@ class Canvas:
             Optional drop-shadow effect.
         adjustment : ColorAdjustment or None, default=None
             Optional tonal color adjustment filter.
+        layer_filter : LayerFilter or None, default=None
+            Optional raster blur/sharpen/vignette filter.
+        rotation : float, default=0.0
+            Clockwise rotation angle in degrees around layer center.
+        scale : float, default=1.0
+            Uniform scale multiplier around layer center.
         z_index : int or None, default=None
             Explicit stacking order; defaults to top of stack.
         id : str or None, default=None
@@ -550,10 +740,14 @@ class Canvas:
             blend_mode=BlendMode(str(blend_mode)),
             shadow=shadow,
             adjustment=adjustment,
+            layer_filter=layer_filter,
+            rotation=float(rotation),
+            scale=float(scale),
             z_index=self._next_z_index() if z_index is None else int(z_index),
             source=source,
             fit=fit,
             corner_radius=float(corner_radius),
+            clip_shape=clip_shape,
         )
         self._register_layer(layer)
         return layer
@@ -675,6 +869,13 @@ class Canvas:
         layer.z_index = int(z_index)
         return layer
 
+    def _move_layer_to_bounds(self, layer: Layer, target_bounds: Rect) -> Rect:
+        """Shift ``layer.x`` and ``layer.y`` so ``layer.bounds`` matches ``target_bounds``."""
+        current = layer.bounds
+        layer.x += target_bounds.x - current.x
+        layer.y += target_bounds.y - current.y
+        return layer.bounds
+
     def align_to(
         self,
         layer_id: str,
@@ -722,9 +923,7 @@ class Canvas:
             offset_y=offset_y,
             margin=margin,
         )
-        layer.x = new_rect.x
-        layer.y = new_rect.y
-        return new_rect
+        return self._move_layer_to_bounds(layer, new_rect)
 
     def place_below(
         self,
@@ -734,35 +933,11 @@ class Canvas:
         gap: float = 16.0,
         align: str = "left",
     ) -> Rect:
-        """Position ``layer_id`` directly below ``reference_id`` separated by ``gap``.
-
-        Parameters
-        ----------
-        layer_id : str
-            Identifier of the layer to move.
-        reference_id : str
-            Identifier of the anchor reference layer above.
-        gap : float, default=16.0
-            Vertical spacing in pixels between ``reference_id.bottom`` and ``layer_id.top``.
-        align : str, default="left"
-            Cross-axis horizontal alignment (``"left"``, ``"center"``, or ``"right"``).
-
-        Returns
-        -------
-        Rect
-            Updated bounding ``Rect`` of ``layer_id``.
-
-        Raises
-        ------
-        LayerNotFoundError
-            Raised when ``layer_id`` or ``reference_id`` does not exist.
-        """
+        """Position ``layer_id`` directly below ``reference_id`` separated by ``gap``."""
         layer = self.get_layer(layer_id)
         ref = self.get_layer(reference_id)
         new_rect = place_rect_below(layer.bounds, ref.bounds, gap=gap, align=align)
-        layer.x = new_rect.x
-        layer.y = new_rect.y
-        return new_rect
+        return self._move_layer_to_bounds(layer, new_rect)
 
     def place_above(
         self,
@@ -772,35 +947,11 @@ class Canvas:
         gap: float = 16.0,
         align: str = "left",
     ) -> Rect:
-        """Position ``layer_id`` directly above ``reference_id`` separated by ``gap``.
-
-        Parameters
-        ----------
-        layer_id : str
-            Identifier of the layer to move.
-        reference_id : str
-            Identifier of the anchor reference layer below.
-        gap : float, default=16.0
-            Vertical spacing in pixels between ``layer_id.bottom`` and ``reference_id.top``.
-        align : str, default="left"
-            Cross-axis horizontal alignment (``"left"``, ``"center"``, or ``"right"``).
-
-        Returns
-        -------
-        Rect
-            Updated bounding ``Rect`` of ``layer_id``.
-
-        Raises
-        ------
-        LayerNotFoundError
-            Raised when ``layer_id`` or ``reference_id`` does not exist.
-        """
+        """Position ``layer_id`` directly above ``reference_id`` separated by ``gap``."""
         layer = self.get_layer(layer_id)
         ref = self.get_layer(reference_id)
         new_rect = place_rect_above(layer.bounds, ref.bounds, gap=gap, align=align)
-        layer.x = new_rect.x
-        layer.y = new_rect.y
-        return new_rect
+        return self._move_layer_to_bounds(layer, new_rect)
 
     def place_right_of(
         self,
@@ -810,35 +961,11 @@ class Canvas:
         gap: float = 16.0,
         align: str = "top",
     ) -> Rect:
-        """Position ``layer_id`` directly to the right of ``reference_id`` separated by ``gap``.
-
-        Parameters
-        ----------
-        layer_id : str
-            Identifier of the layer to move.
-        reference_id : str
-            Identifier of the anchor reference layer on the left.
-        gap : float, default=16.0
-            Horizontal spacing in pixels between ``reference_id.right`` and ``layer_id.left``.
-        align : str, default="top"
-            Cross-axis vertical alignment (``"top"``, ``"center"``, or ``"bottom"``).
-
-        Returns
-        -------
-        Rect
-            Updated bounding ``Rect`` of ``layer_id``.
-
-        Raises
-        ------
-        LayerNotFoundError
-            Raised when ``layer_id`` or ``reference_id`` does not exist.
-        """
+        """Position ``layer_id`` directly to the right of ``reference_id`` separated by ``gap``."""
         layer = self.get_layer(layer_id)
         ref = self.get_layer(reference_id)
         new_rect = place_rect_right_of(layer.bounds, ref.bounds, gap=gap, align=align)
-        layer.x = new_rect.x
-        layer.y = new_rect.y
-        return new_rect
+        return self._move_layer_to_bounds(layer, new_rect)
 
     def place_left_of(
         self,
@@ -848,49 +975,161 @@ class Canvas:
         gap: float = 16.0,
         align: str = "top",
     ) -> Rect:
-        """Position ``layer_id`` directly to the left of ``reference_id`` separated by ``gap``.
-
-        Parameters
-        ----------
-        layer_id : str
-            Identifier of the layer to move.
-        reference_id : str
-            Identifier of the anchor reference layer on the right.
-        gap : float, default=16.0
-            Horizontal spacing in pixels between ``layer_id.right`` and ``reference_id.left``.
-        align : str, default="top"
-            Cross-axis vertical alignment (``"top"``, ``"center"``, or ``"bottom"``).
-
-        Returns
-        -------
-        Rect
-            Updated bounding ``Rect`` of ``layer_id``.
-
-        Raises
-        ------
-        LayerNotFoundError
-            Raised when ``layer_id`` or ``reference_id`` does not exist.
-        """
+        """Position ``layer_id`` directly to the left of ``reference_id`` separated by ``gap``."""
         layer = self.get_layer(layer_id)
         ref = self.get_layer(reference_id)
         new_rect = place_rect_left_of(layer.bounds, ref.bounds, gap=gap, align=align)
-        layer.x = new_rect.x
-        layer.y = new_rect.y
-        return new_rect
+        return self._move_layer_to_bounds(layer, new_rect)
 
-    def assert_within_bounds(self, padding: float = 0.0) -> None:
-        """Verify that every visible layer fits inside the canvas inset by ``padding``.
+    def distribute_horizontally(
+        self,
+        layer_ids: list[str],
+        *,
+        gap: float | None = None,
+        bounds: Rect | None = None,
+    ) -> list[Rect]:
+        """Distribute layers evenly along the horizontal axis.
 
         Parameters
         ----------
-        padding : float, default=0.0
-            Minimum required inward clearance from all four canvas edges in pixels.
+        layer_ids : list[str]
+            Ordered list of layer IDs to distribute left-to-right.
+        gap : float or None, default=None
+            Fixed horizontal spacing between consecutive layers; when ``None``,
+            layers are distributed evenly across ``bounds`` (or canvas width).
+        bounds : Rect or None, default=None
+            Container ``Rect`` defining the distribution span when ``gap`` is ``None``.
 
-        Raises
-        ------
-        SpatialBoundsError
-            Raised with per-edge pixel overflow deltas if any visible layer overflows.
+        Returns
+        -------
+        list[Rect]
+            Updated bounding ``Rect`` for each layer in ``layer_ids``.
         """
+        if not layer_ids:
+            return []
+        layers = [self.get_layer(lid) for lid in layer_ids]
+        if gap is not None:
+            cursor_x = bounds.left if bounds is not None else layers[0].bounds.left
+            spacing = float(gap)
+        else:
+            container = bounds if bounds is not None else self.bounds
+            total_w = sum(layer.bounds.width for layer in layers)
+            spacing = (
+                (container.width - total_w) / float(len(layers) - 1) if len(layers) > 1 else 0.0
+            )
+            cursor_x = container.left
+
+        results: list[Rect] = []
+        for layer in layers:
+            cur = layer.bounds
+            updated = self._move_layer_to_bounds(layer, cur.with_position(cursor_x, cur.y))
+            results.append(updated)
+            cursor_x += updated.width + spacing
+        return results
+
+    def distribute_vertically(
+        self,
+        layer_ids: list[str],
+        *,
+        gap: float | None = None,
+        bounds: Rect | None = None,
+    ) -> list[Rect]:
+        """Distribute layers evenly along the vertical axis.
+
+        Parameters
+        ----------
+        layer_ids : list[str]
+            Ordered list of layer IDs to distribute top-to-bottom.
+        gap : float or None, default=None
+            Fixed vertical spacing between consecutive layers; when ``None``,
+            layers are distributed evenly across ``bounds`` (or canvas height).
+        bounds : Rect or None, default=None
+            Container ``Rect`` defining the distribution span when ``gap`` is ``None``.
+
+        Returns
+        -------
+        list[Rect]
+            Updated bounding ``Rect`` for each layer in ``layer_ids``.
+        """
+        if not layer_ids:
+            return []
+        layers = [self.get_layer(lid) for lid in layer_ids]
+        if gap is not None:
+            cursor_y = bounds.top if bounds is not None else layers[0].bounds.top
+            spacing = float(gap)
+        else:
+            container = bounds if bounds is not None else self.bounds
+            total_h = sum(layer.bounds.height for layer in layers)
+            spacing = (
+                (container.height - total_h) / float(len(layers) - 1) if len(layers) > 1 else 0.0
+            )
+            cursor_y = container.top
+
+        results: list[Rect] = []
+        for layer in layers:
+            cur = layer.bounds
+            updated = self._move_layer_to_bounds(layer, cur.with_position(cur.x, cursor_y))
+            results.append(updated)
+            cursor_y += updated.height + spacing
+        return results
+
+    def align_group(self, layer_ids: list[str], edge: str = "left") -> list[Rect]:
+        """Align a group of layers along a shared horizontal or vertical edge.
+
+        Parameters
+        ----------
+        layer_ids : list[str]
+            Layer IDs to align together.
+        edge : str, default="left"
+            Alignment axis/edge: ``"left"``, ``"center_x"``, ``"right"``,
+            ``"top"``, ``"center_y"``, or ``"bottom"``.
+
+        Returns
+        -------
+        list[Rect]
+            Updated bounding ``Rect`` for each layer in ``layer_ids``.
+        """
+        if not layer_ids:
+            return []
+        layers = [self.get_layer(lid) for lid in layer_ids]
+        rects = [layer.bounds for layer in layers]
+        valid = {"left", "center_x", "right", "top", "center_y", "bottom"}
+        if edge not in valid:
+            raise ValueError(f"Invalid align_group edge {edge!r}; expected one of {sorted(valid)}.")
+
+        if edge == "left":
+            target_val = min(r.left for r in rects)
+        elif edge == "right":
+            target_val = max(r.right for r in rects)
+        elif edge == "center_x":
+            target_val = (min(r.left for r in rects) + max(r.right for r in rects)) / 2.0
+        elif edge == "top":
+            target_val = min(r.top for r in rects)
+        elif edge == "bottom":
+            target_val = max(r.bottom for r in rects)
+        else:
+            target_val = (min(r.top for r in rects) + max(r.bottom for r in rects)) / 2.0
+
+        updated: list[Rect] = []
+        for layer in layers:
+            r = layer.bounds
+            if edge == "left":
+                nr = r.with_position(target_val, r.y)
+            elif edge == "right":
+                nr = r.with_position(target_val - r.width, r.y)
+            elif edge == "center_x":
+                nr = r.with_position(target_val - r.width / 2.0, r.y)
+            elif edge == "top":
+                nr = r.with_position(r.x, target_val)
+            elif edge == "bottom":
+                nr = r.with_position(r.x, target_val - r.height)
+            else:
+                nr = r.with_position(r.x, target_val - r.height / 2.0)
+            updated.append(self._move_layer_to_bounds(layer, nr))
+        return updated
+
+    def assert_within_bounds(self, padding: float = 0.0) -> None:
+        """Verify that every visible layer fits inside the canvas inset by ``padding``."""
         safe_bounds = self.bounds.inset(padding)
         for layer in self.layers:
             if not layer.visible:
@@ -925,20 +1164,7 @@ class Canvas:
         *,
         only_text: bool = False,
     ) -> None:
-        """Verify that candidate layers have zero pairwise bounding-box intersections.
-
-        Parameters
-        ----------
-        layer_ids : list[str] or None, default=None
-            Explicit subset of layer IDs to test; defaults to all visible layers.
-        only_text : bool, default=False
-            Restrict overlap checking solely to ``TextLayer`` instances when ``True``.
-
-        Raises
-        ------
-        LayerOverlapError
-            Raised naming colliding layer IDs, overlap ``Rect``, and remediation calls.
-        """
+        """Verify that candidate layers have zero pairwise bounding-box intersections."""
         if layer_ids is not None:
             candidates = [self.get_layer(lid) for lid in layer_ids]
         else:
@@ -967,29 +1193,7 @@ class Canvas:
                     )
 
     def assert_contrast(self, layer_id: str, *, min_ratio: float = 4.5) -> float:
-        """Verify that a ``TextLayer`` satisfies WCAG relative luminance contrast.
-
-        Parameters
-        ----------
-        layer_id : str
-            Identifier of the ``TextLayer`` to audit against underlying composited pixels.
-        min_ratio : float, default=4.5
-            Minimum acceptable WCAG contrast ratio (``4.5`` for AA normal text).
-
-        Returns
-        -------
-        float
-            Measured WCAG contrast ratio in ``[1.0, 21.0]``.
-
-        Raises
-        ------
-        LayerNotFoundError
-            Raised when ``layer_id`` does not exist.
-        TypeError
-            Raised when ``layer_id`` is not a ``TextLayer``.
-        ContrastError
-            Raised when measured contrast falls below ``min_ratio``.
-        """
+        """Verify that a ``TextLayer`` satisfies WCAG relative luminance contrast."""
         layer = self.get_layer(layer_id)
         if not isinstance(layer, TextLayer):
             raise TypeError(
@@ -1025,63 +1229,111 @@ class Canvas:
         return ratio
 
     def render_image(self) -> Image.Image:
-        """Render the current canvas scene graph into an RGBA ``PIL.Image.Image``.
-
-        Returns
-        -------
-        Image.Image
-            Composited in-memory RGBA Pillow image.
-        """
+        """Render the current canvas scene graph into an RGBA ``PIL.Image.Image``."""
         return CanvasRenderer.render_image(self._width, self._height, self._background, self.layers)
 
     def render_array(self) -> NDArray[np.uint8]:
-        """Render the current canvas scene graph into an ``(H, W, 4)`` RGBA NumPy array.
-
-        Returns
-        -------
-        NDArray[np.uint8]
-            Composited ``uint8`` RGBA pixel array.
-        """
+        """Render the current canvas scene graph into an ``(H, W, 4)`` RGBA NumPy array."""
         return CanvasRenderer.render_array(self._width, self._height, self._background, self.layers)
 
     def export_png(self, path: str | Path) -> Path:
-        """Render and save the canvas as a lossless PNG file on disk.
-
-        Parameters
-        ----------
-        path : str or Path
-            Destination filesystem path for the PNG output.
-
-        Returns
-        -------
-        Path
-            Resolved ``Path`` to the written PNG file.
-        """
+        """Render and save the canvas as a lossless PNG file on disk."""
         out_path = Path(path)
         out_path.parent.mkdir(parents=True, exist_ok=True)
         image = self.render_image()
         image.save(out_path, format="PNG")
         return out_path.resolve()
 
-    def inspect_state(self) -> dict[str, Any]:
-        """Return a complete JSON-serializable snapshot of canvas dimensions and layers.
+    def to_project_dict(self) -> dict[str, Any]:
+        """Serialize the complete canvas into a portable ``.osproj`` dictionary."""
+        return {
+            "format": "openstudio.osproj",
+            "schema_version": "1.0",
+            "kind": "canvas",
+            "id": self._id,
+            "version": self._graph.version,
+            "width": self._width,
+            "height": self._height,
+            "background": serialize_fill(self._background),
+            "strict_bounds": self._strict_bounds,
+            "layers": [_serialize_layer_for_project(layer) for layer in self.layers],
+        }
+
+    @classmethod
+    def from_project_dict(
+        cls,
+        data: dict[str, Any],
+        *,
+        session: Session | None = None,
+    ) -> Canvas:
+        """Reconstruct a ``Canvas`` from a portable ``.osproj`` dictionary."""
+        bg = deserialize_fill(data.get("background", "#FFFFFF"))
+        assert bg is not None
+        canvas = cls(
+            width=int(data["width"]),
+            height=int(data["height"]),
+            background=bg,
+            id=str(data["id"]),
+            session=session,
+            strict_bounds=bool(data.get("strict_bounds", True)),
+        )
+        for layer_data in data.get("layers", []):
+            layer = _deserialize_layer_from_project(layer_data)
+            canvas._graph.state[layer.id] = layer
+        return canvas
+
+    def save_project(self, path: str | Path) -> Path:
+        """Save the canvas state to a portable deterministic ``.osproj`` JSON file.
+
+        Parameters
+        ----------
+        path : str or Path
+            Destination ``.osproj`` file path.
 
         Returns
         -------
-        dict[str, Any]
-            Structured scene-graph dictionary suitable for LLM inspection and IPC sync.
+        Path
+            Resolved path to the written project file.
         """
+        out_path = Path(path)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(json.dumps(self.to_project_dict(), indent=2) + "\n", encoding="utf-8")
+        return out_path.resolve()
+
+    @classmethod
+    def load_project(cls, path: str | Path, *, session: Session | None = None) -> Canvas:
+        """Load a ``Canvas`` from a portable ``.osproj`` JSON file.
+
+        Parameters
+        ----------
+        path : str or Path
+            Path to an existing ``.osproj`` canvas file.
+        session : Session or None, default=None
+            Optional ``Session`` to bind to the loaded canvas.
+
+        Returns
+        -------
+        Canvas
+            Restored ``Canvas`` instance.
+        """
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        if data.get("kind") != "canvas":
+            raise ValueError(f"Expected canvas .osproj file, got kind={data.get('kind')!r}.")
+        return cls.from_project_dict(data, session=session)
+
+    def inspect_state(self) -> dict[str, Any]:
+        """Return a complete JSON-serializable snapshot of canvas dimensions and layers."""
         return {
             "id": self._id,
             "kind": "canvas",
             "version": self._graph.version,
             "width": self._width,
             "height": self._height,
-            "background": self._background,
+            "background": serialize_fill(self._background),
             "strict_bounds": self._strict_bounds,
             "layer_count": len(self._graph.state),
             "layers": [layer.to_dict() for layer in self.layers],
         }
 
 
-__all__ = ["Canvas"]
+__all__ = ["Canvas", "LinearGradient", "RadialGradient"]
