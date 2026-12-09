@@ -4,28 +4,31 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from openstudio import Anchor, Canvas, CanvasEmbed, Document, FontStyle, Paragraph
+from openstudio import Anchor, BrandTheme, Canvas, CanvasEmbed, Document, FontStyle, Paragraph
 
 
 def _create_kpi_chart() -> Canvas:
-    """Build an in-memory bar chart Canvas (zero disk files)."""
-    chart = Canvas(width=960, height=440, background="#0F172A", id="deck_kpi_chart")
+    """Build an in-memory bar chart Canvas using BrandTheme, GroupLayer, and fit_text_to_box."""
+    theme = BrandTheme.resolve("midnight_pro")
+    chart = Canvas(width=960, height=440, theme=theme, id="deck_kpi_chart")
     with chart.transaction("draw_kpi_chart", validate_bounds=True, forbid_text_overlap=True):
         title = chart.add_text(
             "Render Latency vs. SLA Budget (ms)",
             font_style=FontStyle.BOLD,
-            font_size=28,
-            color="#F8FAFC",
+            font_size=40,
+            color=theme.text_primary,
             id="kpi_title",
         )
+        chart.fit_text_to_box(title.id, max_width=880.0, max_height=48.0, min_size=18, max_size=34)
         chart.align_to(title.id, anchor=Anchor.TOP_LEFT, margin=36.0)
 
         bars = [
-            ("bar_canvas", "Canvas 1080p", 120, "#38BDF8"),
-            ("bar_doc", "Doc 2-Page", 190, "#22C55E"),
+            ("bar_canvas", "Canvas 1080p", 120, theme.primary),
+            ("bar_doc", "Doc 2-Page", 190, theme.accent),
             ("bar_ipc", "IPC Frame", 60, "#A855F7"),
         ]
         prev_id: str | None = None
+        grouped_ids: list[str] = []
         for bar_id, label_text, bar_h, color in bars:
             bar = chart.add_shape(
                 "rect",
@@ -43,11 +46,14 @@ def _create_kpi_chart() -> Canvas:
                 label_text,
                 font_family="mono",
                 font_size=18,
-                color="#E2E8F0",
+                color=theme.text_secondary,
                 id=f"{bar_id}_lbl",
             )
             chart.place_below(lbl.id, bar.id, gap=12.0, align="center")
+            grouped_ids.extend([bar.id, lbl.id])
             prev_id = bar.id
+
+        chart.group_layers(grouped_ids, id="kpi_bars_group")
 
     chart.assert_within_bounds(padding=16.0)
     chart.assert_contrast("kpi_title", min_ratio=4.5)
@@ -114,6 +120,7 @@ def build_cross_app_deck(
 
     deck.verify_layout()
     written_pdf = deck.export_pdf(pdf_path)
+    deck.export_docx(Path(pdf_path).with_suffix(".docx"))
     written_pngs = deck.export_pages_png(slides_dir, prefix="slide", dpi=144)
     return written_pdf, written_pngs
 

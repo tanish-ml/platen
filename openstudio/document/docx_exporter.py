@@ -32,7 +32,7 @@ from openstudio.document.blocks import (
     TableOfContents,
 )
 from openstudio.document.exporter import DocumentExporter
-from openstudio.document.layout import LayoutBox, resolve_embed_dimensions
+from openstudio.document.layout import LayoutBox, resolve_embed_dimensions, resolve_grid_col_widths
 
 _ALIGN_MAP: dict[str, Any] = {
     "left": WD_ALIGN_PARAGRAPH.LEFT,
@@ -247,16 +247,15 @@ def _emit_block(container: Any, block: Block, avail_width: float) -> None:
     if isinstance(block, Grid):
         if not block.blocks:
             return
-        n_cols = block.columns if isinstance(block.columns, int) else len(block.columns)
-        n_cols = max(1, n_cols)
+        col_widths = resolve_grid_col_widths(block, avail_width)
+        n_cols = max(1, len(col_widths))
         n_rows = (len(block.blocks) + n_cols - 1) // n_cols
         tbl = container.add_table(rows=n_rows, cols=n_cols)
-        col_w = max(40.0, avail_width / float(n_cols))
         for idx, child in enumerate(block.blocks):
             r_i, c_i = divmod(idx, n_cols)
             cell = tbl.cell(r_i, c_i)
             _set_cell_margins(cell, 4.0)
-            _emit_block(cell, child, col_w)
+            _emit_block(cell, child, col_widths[c_i])
         return
 
     if isinstance(block, CanvasEmbed) and block.canvas is not None:

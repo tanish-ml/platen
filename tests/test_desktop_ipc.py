@@ -92,6 +92,24 @@ def test_offscreen_qt_viewport_receives_live_canvas_document_and_timeline(tmp_pa
         assert exported.exists()
         assert exported.stat().st_size > 100
 
+        # Verify Phase 14 Workstation controls: Property Inspector, Undo/Redo, BrandTheme,
+        # Recipe dropdown, and Multi-Format Export.
+        snippet = window.inspect_node("c1")
+        assert "c1" in snippet
+        assert "timeline.render_frame" in snippet
+
+        assert window.undo_history() is True
+        assert window.redo_history() is True
+
+        theme = window.apply_brand_theme("swiss_grid")
+        assert window.active_theme_name == "swiss_grid"
+        assert theme.name == "swiss_grid"
+
+        assert window.recipe_combo.count() >= 4
+        assert window.export_format_combo.count() == 6
+        svg_meta = window.export_artifact(tmp_path / "artifact.svg", fmt="SVG")
+        assert svg_meta.exists()
+
         console_text = window.diff_console.toPlainText()
         assert "live_banner" in console_text
         assert "live_deck" in console_text

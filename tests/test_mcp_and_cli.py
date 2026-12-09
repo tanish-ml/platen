@@ -35,6 +35,12 @@ print("rendered")
         assert Path(res["preview_paths"][0]).exists()
         assert res["workspace"]["artifact_count"] == 1
 
+        # Verify Phase 14 export_artifact (SVG) from WorkspaceRuntime
+        svg_res = rt.export_artifact("mcp_c", "svg", tmp_path / "mcp_c.svg")
+        assert svg_res["ok"] is True
+        assert Path(svg_res["path"]).exists()
+        assert "<svg" in Path(svg_res["path"]).read_text(encoding="utf-8")
+
         # Trigger compiler-style SpatialBoundsError and verify structured diagnostics.
         err_res = rt.execute_script(
             """
@@ -61,9 +67,14 @@ def test_mcp_server_registers_tools_and_resources(tmp_path: Path) -> None:
         server = create_mcp_server(runtime=rt)
         tools = asyncio.run(server.list_tools())
         tool_names = {tool.name for tool in tools}
-        assert {"execute_script", "inspect_workspace", "get_api_schema", "list_recipes"} <= (
-            tool_names
-        )
+        assert {
+            "execute_script",
+            "inspect_workspace",
+            "get_api_schema",
+            "list_recipes",
+            "export_artifact",
+            "list_brand_themes",
+        } <= tool_names
 
         resources = asyncio.run(server.list_resources())
         uris = {str(res.uri) for res in resources}

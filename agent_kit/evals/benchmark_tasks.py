@@ -1,4 +1,4 @@
-"""Twelve graded benchmark tasks spanning Canvas, Document, Timeline, and Cross-App pipelines."""
+"""Eighteen graded benchmark tasks spanning Canvas, Document, Timeline, and Cross-App pipelines."""
 
 from __future__ import annotations
 
@@ -76,8 +76,31 @@ def _verify_timeline(ns: dict[str, Any], min_frames: int = 5) -> Timeline:
     return obj
 
 
+def _verify_docx_export(ns: dict[str, Any]) -> None:
+    import tempfile
+    from pathlib import Path
+
+    obj = _verify_document_pdf(ns, min_pages=1)
+    with tempfile.TemporaryDirectory() as td:
+        out = obj.export_docx(Path(td) / "out.docx")
+        assert out.exists() and out.stat().st_size > 2000
+
+
+def _verify_svg_and_group(ns: dict[str, Any]) -> None:
+    import tempfile
+    from pathlib import Path
+
+    from openstudio import GroupLayer
+
+    obj = _verify_canvas_non_uniform(ns, min_layers=3)
+    assert any(isinstance(layer, GroupLayer) for layer in obj.layers)
+    with tempfile.TemporaryDirectory() as td:
+        svg_path = obj.export_svg(Path(td) / "out.svg")
+        assert "<svg" in svg_path.read_text(encoding="utf-8")
+
+
 def get_benchmark_tasks() -> list[BenchmarkTask]:
-    """Return the canonical 12-task OpenStudio benchmark suite across 4 categories."""
+    """Return the canonical 18-task OpenStudio benchmark suite across 4 categories."""
     return [
         # --- Canvas (3) ---
         BenchmarkTask(
@@ -174,7 +197,84 @@ def get_benchmark_tasks() -> list[BenchmarkTask]:
                 "    result.place_below(t2.id, 'card_1', gap=12.0, align='center')\n"
             ),
         ),
-        # --- Document (3) ---
+        BenchmarkTask(
+            task_id="C4",
+            category="Canvas",
+            title="BrandTheme, GroupLayer Alignment & SVG Export",
+            prompt=(
+                "Create a 640x360 Canvas named `result` using BrandTheme('editorial_light'), "
+                "group a badge and headline with group_layers(), center the group, and support SVG."
+            ),
+            verifier=_verify_svg_and_group,
+            turn1_code=(
+                "result = Canvas(640, 360, theme='editorial_light', id='c4')\n"
+                "with result.transaction('group_build', validate_bounds=True):\n"
+                "    b = result.add_shape('rect', width=360, height=120, fill='#1D4ED8', id='bg')\n"
+                "    t = result.add_text('Design System', font_size=28, "
+                "color='#FFFFFF', id='lbl')\n"
+                "    result.align_to(t.id, target=b.id, anchor=Anchor.CENTER)\n"
+                "    grp = result.group_layers([b.id, t.id], id='hero_group')\n"
+                "    result.align_to(grp.id, anchor=Anchor.CENTER)\n"
+            ),
+            repaired_code="",
+        ),
+        BenchmarkTask(
+            task_id="C5",
+            category="Canvas",
+            title="Auto-Fit Typography (fit_text_to_box) & Locked Layer Repair",
+            prompt=(
+                "Create a 640x320 Canvas named `result`, lock the background card, and auto-fit "
+                "a long headline inside the card with fit_text_to_box()."
+            ),
+            verifier=lambda ns: _verify_canvas_non_uniform(ns, min_layers=2) and None,
+            turn1_code=(
+                "result = Canvas(640, 320, background='#0F172A', id='c5')\n"
+                "with result.transaction('setup'):\n"
+                "    bg = result.add_shape('rect', width=560, height=240, "
+                "fill='#1E293B', id='card')\n"
+                "    result.update_layer(bg.id, locked=True)\n"
+                "with result.transaction('locked_err'):\n"
+                "    result.align_to('card', anchor=Anchor.CENTER)\n"
+            ),
+            repaired_code=(
+                "result = Canvas(640, 320, background='#0F172A', id='c5')\n"
+                "with result.transaction('autofit_ok', validate_bounds=True):\n"
+                "    bg = result.add_shape('rect', width=560, height=240, "
+                "fill='#1E293B', id='card')\n"
+                "    result.align_to(bg.id, anchor=Anchor.CENTER)\n"
+                "    result.update_layer('card', locked=True)\n"
+                "    h = result.add_text('OpenStudio Production Auto-Fit Headline', "
+                "font_style=FontStyle.BOLD, font_size=64, color='#F8FAFC', id='h1')\n"
+                "    result.fit_text_to_box(h.id, max_width=480.0, max_height=80.0)\n"
+                "    result.align_to(h.id, target='card', anchor=Anchor.CENTER)\n"
+            ),
+        ),
+        BenchmarkTask(
+            task_id="C6",
+            category="Canvas",
+            title="Focal-Point Cover Cropping & Extended Blend Modes",
+            prompt=(
+                "Create a 480x270 Canvas named `result` with an ImageLayer using cover fit and "
+                "focal_point=(0.25, 0.25) plus a SOFT_LIGHT accent overlay."
+            ),
+            verifier=lambda ns: _verify_canvas_non_uniform(ns, min_layers=2) and None,
+            turn1_code=(
+                "import numpy as np\n"
+                "arr = np.zeros((200, 400, 4), dtype=np.uint8)\n"
+                "arr[:, :200] = [56, 189, 248, 255]\n"
+                "arr[:, 200:] = [15, 23, 42, 255]\n"
+                "result = Canvas(480, 270, background='#0F172A', id='c6')\n"
+                "with result.transaction('focal'):\n"
+                "    img = result.add_image(arr, width=420, height=220, fit='cover', "
+                "focal_point=(0.25, 0.25), id='photo')\n"
+                "    result.align_to(img.id, anchor=Anchor.CENTER)\n"
+                "    ov = result.add_shape('rect', width=420, height=220, fill='#A855F7', "
+                "opacity=0.35, blend_mode=BlendMode.SOFT_LIGHT, id='tint')\n"
+                "    result.align_to(ov.id, anchor=Anchor.CENTER)\n"
+            ),
+            repaired_code="",
+        ),
+        # --- Document (6) ---
         BenchmarkTask(
             task_id="D1",
             category="Document",
@@ -238,6 +338,71 @@ def get_benchmark_tasks() -> list[BenchmarkTask]:
                 "    result.add_bullet_list(items[9:], font_size=13.0, item_gap=8.0)\n"
             ),
         ),
+        BenchmarkTask(
+            task_id="D4",
+            category="Document",
+            title="Editable Microsoft Word (.docx) Publishing Pipeline",
+            prompt=(
+                "Create an A4 Document named `result` with headings, a table, callout, and chart "
+                "that exports cleanly to both PDF and editable .docx."
+            ),
+            verifier=_verify_docx_export,
+            turn1_code=(
+                "result = Document(size='A4', title='Word Publishing Spec', id='d4')\n"
+                "result.set_header('OpenStudio Publishing')\n"
+                "result.set_footer('Page {page} of {total}')\n"
+                "with result.transaction('build_docx'):\n"
+                "    result.add_heading('Quarterly Architecture Review', level=1)\n"
+                "    result.add_callout('Summary', 'All systems green.', variant='success')\n"
+                "    result.add_table(['Area', 'Status'], [['Canvas', 'PASS'], ['Doc', 'PASS']])\n"
+                "    result.add_chart('bar', ['Q1', 'Q2'], {'Score': [88.0, 96.0]}, height=150.0)\n"
+            ),
+            repaired_code="",
+        ),
+        BenchmarkTask(
+            task_id="D5",
+            category="Document",
+            title="Smart Pagination: Auto-ToC, Orphan Prevention & Split Table",
+            prompt=(
+                "Create an auto-paginated A4 Document named `result` with add_toc(), "
+                "keep_with_next headings, a page break, and a 30-row split table."
+            ),
+            verifier=lambda ns: _verify_document_pdf(ns, min_pages=3) and None,
+            turn1_code=(
+                "result = Document(size='A4', title='Paginated Spec', "
+                "auto_paginate=True, id='d5')\n"
+                "with result.transaction('smart_pages'):\n"
+                "    result.add_toc(title='Contents')\n"
+                "    result.add_heading('Overview', level=1, keep_with_next=True)\n"
+                "    result.add_paragraph('Executive overview of the paginated report.')\n"
+                "    result.add_page_break()\n"
+                "    result.add_heading('Full Metrics Table', level=1, keep_with_next=True)\n"
+                "    result.add_table(['ID', 'Metric'], "
+                "[[f'M-{i:02d}', f'Value {i}'] for i in range(30)], repeat_header=True)\n"
+            ),
+            repaired_code="",
+        ),
+        BenchmarkTask(
+            task_id="D6",
+            category="Document",
+            title="Template Slot Hydration (fill_slots) with Live Canvas",
+            prompt=(
+                "Create a Document named `result` with {{org}} and {{chart_slot}} placeholders "
+                "and hydrate them via fill_slots()."
+            ),
+            verifier=lambda ns: _verify_document_pdf(ns, min_pages=1) and None,
+            turn1_code=(
+                "ch = Canvas(360, 140, background='#0F172A', id='d6_ch')\n"
+                "with ch.transaction('c'):\n"
+                "    ch.add_shape('rect', x=24, y=24, width=90, height=90, fill='#38BDF8')\n"
+                "result = Document(size='A4', title='Report for {{org}}', id='d6')\n"
+                "with result.transaction('tmpl'):\n"
+                "    result.add_heading('{{org}} Executive Brief', level=1)\n"
+                "    result.add_paragraph('{{chart_slot}}')\n"
+                "result.fill_slots({'org': 'OpenStudio Labs', 'chart_slot': ch})\n"
+            ),
+            repaired_code="",
+        ),
         # --- Timeline (3) ---
         BenchmarkTask(
             task_id="T1",
@@ -284,20 +449,30 @@ def get_benchmark_tasks() -> list[BenchmarkTask]:
         BenchmarkTask(
             task_id="T3",
             category="Timeline",
-            title="Multi-Track Slide Transition Sequence",
+            title="Camera2D Rig, Kinetic Captions & Audio Sync Self-Repair",
             prompt=(
-                "Create a 320x180 10fps Timeline named `result` using a slide_left transition."
+                "Create a 320x180 10fps Timeline named `result` with Camera2D zoom, kinetic "
+                "captions, and an AudioCue validated via validate_sync=True."
             ),
             verifier=lambda ns: _verify_timeline(ns, min_frames=10) and None,
             turn1_code=(
                 "result = Timeline(320, 180, fps=10, id='t3')\n"
-                "with result.transaction('slides'):\n"
+                "with result.transaction('bad_sync', validate_sync=True):\n"
                 "    result.add_clip('bg', LinearGradient('#0F172A', '#1E3A8A', 90), "
                 "start=0.0, duration=1.0)\n"
-                "    result.add_clip('fg', '#38BDF8', start=0.2, duration=0.8, "
-                "transition_in=Transition('slide_left', 0.3))\n"
+                "    result.add_audio_cue(AudioCue(id='vo', start=0.0, duration=2.2))\n"
             ),
-            repaired_code="",
+            repaired_code=(
+                "result = Timeline(320, 180, fps=10, id='t3')\n"
+                "with result.transaction('synced_cam', validate_sync=True):\n"
+                "    result.add_clip('bg', LinearGradient('#0F172A', '#1E3A8A', 90), "
+                "start=0.0, duration=1.0)\n"
+                "    result.camera.add_keyframe(0.0, zoom=1.0, easing='ease_in_out')\n"
+                "    result.camera.add_keyframe(1.0, zoom=1.25, x=12.0)\n"
+                "    result.add_captions([Caption(0.0, 1.0, 'Camera Rig Active', "
+                "highlight_word='Rig')], style='pill_dark')\n"
+                "    result.add_audio_cue(AudioCue(id='vo', start=0.0, duration=0.95))\n"
+            ),
         ),
         # --- Cross-App (3) ---
         BenchmarkTask(

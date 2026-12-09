@@ -690,6 +690,12 @@ with canvas.transaction(label="compose_with_footer", validate_bounds=True):
   - `doc.add_callout(title, body, variant="info" | "success" | "warning" | "accent")`
   - `doc.set_header(text, align="right")` and `doc.set_footer("Page {page} of {total}", align="center")`
   - `Document.from_markdown(md_text, size="A4")`
+- **Production Design Systems, Publishing & Video (Phases 11–14):**
+  - **`BrandTheme`**: Pass `theme="midnight_pro" | "editorial_light" | "swiss_grid" | "warm_studio"` (or a custom `BrandTheme`) to `Canvas`, `Document`, or `Timeline`.
+  - **`Canvas` Production Engine**: `canvas.group_layers(layer_ids, id=...)` / `ungroup_layer(group_id)`, `canvas.fit_text_to_box(layer_id, max_width, max_height)`, `ImageLayer` `crop_rect` & `focal_point=(0.5, 0.5)`, `BlendMode.SOFT_LIGHT`/`HARD_LIGHT`/`DIFFERENCE`, `visible`/`locked` layer guards (`OS-E201`), `canvas.export_png(path, scale=2.0)`, and `canvas.export_svg(path)`.
+  - **`Document` Publishing & Word**: `doc.export_docx(path)` (editable Microsoft Word), `Heading(..., keep_with_next=True)` orphan prevention, `Table(..., repeat_header=True)` multi-page table splitting, `doc.add_page_break()`, `doc.add_toc()` auto-numbered Table of Contents, and `doc.fill_slots({"key": "value", "chart": canvas_obj})` template hydration.
+  - **`Timeline` Video, Camera & Captions**: `timeline.camera.add_keyframe(t, zoom=1.25, x=20, y=-10, rotation=2.0, easing="ease_in_out")`, `timeline.add_captions([Caption(start, end, text, highlight_word=...)], style="pill_dark" | "bold_outline" | "minimal")`, `timeline.export_srt(path)`, `timeline.add_audio_cue(AudioCue(...))` + `assert_audio_video_sync()` (`TimelineSyncError` `OS-E302`), and headless H.264 `timeline.export_mp4(path, crf=20, preset="medium")`.
+  - **MCP Server Tools**: `execute_script`, `inspect_workspace`, `get_api_schema`, `list_recipes`, `export_artifact`, and `list_brand_themes`.
 
 
 ---

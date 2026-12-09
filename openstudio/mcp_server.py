@@ -16,7 +16,9 @@ from openstudio.canvas.project import Canvas
 from openstudio.core.errors import OpenStudioError
 from openstudio.core.protocols import StatefulArtifact
 from openstudio.core.session import Session
+from openstudio.core.theme import BrandTheme
 from openstudio.document.doc import Document
+from openstudio.timeline.sequence import Timeline
 
 _REPO_ROOT: Path = Path(__file__).resolve().parents[1]
 
@@ -125,6 +127,77 @@ class WorkspaceRuntime:
         """Return the current ``Session`` workspace snapshot."""
         return self._session.inspect_state()
 
+    def export_artifact(
+        self,
+        artifact_id: str,
+        fmt: str,
+        output_path: str | Path,
+    ) -> dict[str, Any]:
+        """Export a registered Canvas, Document, or Timeline artifact to ``fmt``.
+
+        Parameters
+        ----------
+        artifact_id : str
+            Identifier of an active artifact in the current ``Session``.
+        fmt : str
+            Target format (``"png"``, ``"svg"``, ``"pdf"``, ``"docx"``, ``"gif"``, ``"mp4"``,
+            or ``"srt"``).
+        output_path : str or Path
+            Destination file path.
+
+        Returns
+        -------
+        dict[str, Any]
+            Export result dictionary containing ``ok``, ``artifact_id``, ``format``, and ``path``.
+        """
+        target: Any = None
+        for value in self._namespace.values():
+            if (
+                not isinstance(value, type)
+                and isinstance(value, StatefulArtifact)
+                and value.id == artifact_id
+            ):
+                target = value
+                break
+        if target is None:
+            return {
+                "ok": False,
+                "error": f"Artifact {artifact_id!r} not found in active workspace.",
+            }
+
+        key = fmt.strip().lower().lstrip(".")
+        out = Path(output_path)
+        if isinstance(target, Canvas):
+            if key == "png":
+                written = target.export_png(out)
+            elif key == "svg":
+                written = target.export_svg(out)
+            else:
+                return {"ok": False, "error": f"Canvas does not support export format {fmt!r}."}
+        elif isinstance(target, Document):
+            if key == "pdf":
+                written = target.export_pdf(out)
+            elif key == "docx":
+                written = target.export_docx(out)
+            elif key == "png":
+                written_list = target.export_pages_png(out.parent, prefix=out.stem)
+                written = written_list[0] if written_list else out
+            else:
+                return {"ok": False, "error": f"Document does not support export format {fmt!r}."}
+        elif isinstance(target, Timeline):
+            if key == "gif":
+                written = target.export_gif(out)
+            elif key == "mp4":
+                written = target.export_mp4(out)
+            elif key == "srt":
+                written = target.export_srt(out)
+            else:
+                return {"ok": False, "error": f"Timeline does not support export format {fmt!r}."}
+        else:
+            return {"ok": False, "error": f"Unsupported artifact type {type(target).__name__}."}
+
+        return {"ok": True, "artifact_id": artifact_id, "format": key, "path": str(written)}
+
     def close(self) -> None:
         """Close the runtime session and release IPC resources."""
         self._session.close()
@@ -214,6 +287,17 @@ def create_mcp_server(*, runtime: WorkspaceRuntime | None = None) -> MCPServer:
     def list_recipes() -> str:
         """Return the list of golden runnable OpenStudio recipe scripts."""
         return json.dumps(list_recipe_summaries())
+
+    @mcp.tool()
+    def export_artifact(artifact_id: str, format: str, path: str) -> str:
+        """Export an active artifact to PNG, SVG, PDF, DOCX, GIF, MP4, or SRT."""
+        return json.dumps(active_runtime.export_artifact(artifact_id, format, path))
+
+    @mcp.tool()
+    def list_brand_themes() -> str:
+        """Return all built-in ``BrandTheme`` design token presets."""
+        presets = {name: BrandTheme.resolve(name).to_dict() for name in BrandTheme.list_presets()}
+        return json.dumps(presets)
 
     @mcp.resource("openstudio://docs/agents")
     def resource_agents_manual() -> str:

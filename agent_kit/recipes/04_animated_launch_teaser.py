@@ -6,7 +6,10 @@ from pathlib import Path
 
 from openstudio import (
     Anchor,
+    AudioCue,
+    BrandTheme,
     Canvas,
+    Caption,
     Document,
     Easing,
     FontStyle,
@@ -83,8 +86,14 @@ def build_animated_launch_teaser(
         "teaser_scene_2",
     )
 
-    timeline = Timeline(width=640, height=360, fps=30, background="#0B1120", id="launch_teaser")
-    with timeline.transaction("sequence_teaser", validate_overlaps=True):
+    timeline = Timeline(
+        width=640,
+        height=360,
+        fps=30,
+        theme=BrandTheme.resolve("midnight_pro"),
+        id="launch_teaser",
+    )
+    with timeline.transaction("sequence_teaser", validate_overlaps=True, validate_sync=True):
         timeline.add_track("main")
         timeline.add_clip(
             "main",
@@ -106,10 +115,25 @@ def build_animated_launch_teaser(
             transition_in=Transition("slide_left", duration=0.35),
             id="outro_clip",
         )
+        timeline.camera.add_keyframe(0.0, zoom=1.0, x=0.0, y=0.0, easing="ease_in_out")
+        timeline.camera.add_keyframe(2.0, zoom=1.12, x=14.0, y=-6.0)
+        timeline.add_captions(
+            [
+                Caption(0.1, 0.95, "OpenStudio Code-First Suite", highlight_word="Code-First"),
+                Caption(1.05, 1.95, "Zero-Copy Motion & PDF Export", highlight_word="Motion"),
+            ],
+            style="pill_dark",
+        )
+        timeline.add_audio_cue(
+            AudioCue(id="bed_track", start=0.0, duration=1.95, label="music_bed")
+        )
 
     timeline.assert_no_track_overlaps()
     timeline.assert_duration_bounds(max_seconds=2.5)
+    timeline.assert_audio_video_sync(tolerance=0.05)
     written_gif = timeline.export_gif(gif_path)
+    timeline.export_mp4(Path(gif_path).with_suffix(".mp4"), crf=23, preset="ultrafast")
+    timeline.export_srt(Path(gif_path).with_suffix(".srt"))
 
     # 3-Way Cross-App: Embed hero keyframe at t=1.5s directly into a PDF summary (zero temp files).
     summary = Document(size="16:9", margins=44.0, title="Animated Teaser Summary", id="teaser_pdf")
