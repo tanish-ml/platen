@@ -1,6 +1,8 @@
-# OpenStudio
+# OpenStudio (`openstudio-ai`)
 
 **An AI-Native, Headless-First Creative & Productivity Suite in Pure Python 3.11+.**
+
+> **Package Note:** Published on PyPI as **`openstudio-ai`** (importing `openstudio` and exposing the `openstudio` CLI). This project is an AI-native creative & document engineering suite and is unrelated to the U.S. Department of Energy's OpenStudio building energy modeling toolkit.
 
 > **Core Thesis:** Frontier LLMs fail at traditional creative software (Photoshop, Figma, Word, Keynote, Premiere) not because they lack design reasoning, but because GUI software forces them to guess raw pixels and click brittle UI trees. When creative tools are built **code-first, deterministic, and strictly headless**—with declarative relative layout, atomic copy-on-write transactions, and compiler-style spatial errors—any LLM can design banners, vector SVGs, editable Word/PDF reports, slide decks, and H.264 motion videos with 100% reliability and zero GUI automation.
 
@@ -42,6 +44,11 @@ flowchart LR
 
 ### 1. Install
 ```powershell
+# From PyPI (headless core) or with optional PySide6 Studio Workstation:
+pip install openstudio-ai
+pip install "openstudio-ai[desktop]"
+
+# Or from source in a local virtual environment:
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e ".[dev,desktop]"
 .\.venv\Scripts\openstudio.exe doctor
@@ -94,8 +101,11 @@ openstudio schemas --verify
 # Launch the optional PySide6 Studio Workstation
 openstudio viewport
 
-# Start the stdio Model Context Protocol (MCP) server
+# Start the stdio Model Context Protocol (MCP) server (AST-sandboxed + LRU sessions)
 openstudio mcp
+
+# Generate a ready-to-use MCP client JSON config (claude, gemini, cursor, generic)
+openstudio init-mcp --client claude --write
 ```
 
 MCP server exposes `execute_script`, `inspect_workspace`, `get_api_schema`, `list_recipes`, `export_artifact`, and `list_brand_themes` tools plus `openstudio://docs/agents` and `openstudio://schemas/{canvas,document,timeline}` resources:
@@ -153,9 +163,12 @@ Run via `python -m agent_kit.benchmark_runner` (supports any OpenAI-compatible e
 
 ---
 
-## Documentation & Engineering Standards
+## Documentation, Security & Governance
 
 - [AGENTS.md](AGENTS.md) — Self-contained AI agent control manual & exception self-repair playbook.
 - [ARCHITECTURE.md](ARCHITECTURE.md) — System topology, geometry/layout math, state graph, and IPC protocol.
 - [REQUIREMENTS.md](REQUIREMENTS.md) — Formal functional (`FR-01`–`FR-15`) and non-functional (`NFR-01`–`NFR-10`) specifications.
-- [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) — Phased build roadmap and verification gates.
+- [SECURITY.md](SECURITY.md) — AST execution sandbox (`SandboxPolicy`), path jail, and timeout security model.
+- [CONTRIBUTING.md](CONTRIBUTING.md) — Contributor workflow, strict typing, NumPy docstrings, and PR checklist.
+- [CHANGELOG.md](CHANGELOG.md) — Complete release history from Phase 0 through v1.0.0.
+- [LICENSE](LICENSE) — Apache License 2.0.
