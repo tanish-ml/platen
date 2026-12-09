@@ -12,12 +12,15 @@ from openstudio.document.blocks import (
     Grid,
     Heading,
     Page,
+    PageBreak,
     PageSize,
     Paragraph,
     Spacer,
     Table,
+    TableOfContents,
 )
 from openstudio.document.doc import Document
+from openstudio.document.docx_exporter import DocxExporter
 from openstudio.document.exporter import DocumentExporter
 from openstudio.document.layout import DocumentLayoutSolver, LayoutBox
 
@@ -31,12 +34,15 @@ __all__ = [
     "Document",
     "DocumentExporter",
     "DocumentLayoutSolver",
+    "DocxExporter",
     "Grid",
     "Heading",
     "LayoutBox",
     "Page",
+    "PageBreak",
     "PageSize",
     "Paragraph",
     "Spacer",
     "Table",
+    "TableOfContents",
 ]

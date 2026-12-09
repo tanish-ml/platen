@@ -15,6 +15,7 @@ dependencies = [
     "websockets>=13.0",
     "pydantic>=2.8.0",
     "mcp>=1.2.0",
+    "python-docx>=1.1.0",
 ]
 
 [project.scripts]
@@ -52,7 +53,7 @@ strict = true
 warn_unreachable = true
 
 [[tool.mypy.overrides]]
-module = ["reportlab.*", "pypdfium2.*"]
+module = ["reportlab.*", "pypdfium2.*", "docx.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

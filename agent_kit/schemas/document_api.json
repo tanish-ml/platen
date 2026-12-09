@@ -522,6 +522,14 @@
             "description": ""
           },
           {
+            "name": "keep_with_next",
+            "annotation": "bool",
+            "kind": "keyword_only",
+            "required": false,
+            "default": true,
+            "description": ""
+          },
+          {
             "name": "space_after",
             "annotation": "float",
             "kind": "keyword_only",
@@ -558,6 +566,30 @@
         ],
         "return_type": "Page",
         "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      {
+        "name": "add_page_break",
+        "summary": "Append an explicit ``PageBreak`` block forcing subsequent blocks onto a new page.",
+        "parameters": [
+          {
+            "name": "id",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Optional stable block identifier."
+          }
+        ],
+        "return_type": "PageBreak",
+        "returns": [
+          {
+            "name": "PageBreak",
+            "type": "",
+            "description": "Created page break block."
+          }
+        ],
         "raises": [],
         "examples": []
       },
@@ -722,6 +754,14 @@
             "description": ""
           },
           {
+            "name": "repeat_header",
+            "annotation": "bool",
+            "kind": "keyword_only",
+            "required": false,
+            "default": true,
+            "description": ""
+          },
+          {
             "name": "space_after",
             "annotation": "float",
             "kind": "keyword_only",
@@ -740,6 +780,62 @@
         ],
         "return_type": "Table",
         "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      {
+        "name": "add_toc",
+        "summary": "Append an auto-numbered ``TableOfContents`` block resolved during layout.",
+        "parameters": [
+          {
+            "name": "title",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "Table of Contents",
+            "description": "Heading text rendered above the table of contents entries."
+          },
+          {
+            "name": "font_size",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 10.5,
+            "description": "Font size in points for entries."
+          },
+          {
+            "name": "max_level",
+            "annotation": "int",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 3,
+            "description": "Maximum heading level (``1..6``) included in the table of contents."
+          },
+          {
+            "name": "space_after",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 14.0,
+            "description": "Trailing vertical spacing in points."
+          },
+          {
+            "name": "id",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Optional stable block identifier."
+          }
+        ],
+        "return_type": "TableOfContents",
+        "returns": [
+          {
+            "name": "TableOfContents",
+            "type": "",
+            "description": "Created table of contents block whose ``entries`` are populated on layout solve."
+          }
+        ],
         "raises": [],
         "examples": []
       },
@@ -766,6 +862,30 @@
         ],
         "return_type": "StateDiff",
         "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      {
+        "name": "export_docx",
+        "summary": "Compile the document into an editable Microsoft Word ``.docx`` file at ``path``.",
+        "parameters": [
+          {
+            "name": "path",
+            "annotation": "str | Path",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "Destination ``.docx`` file path."
+          }
+        ],
+        "return_type": "Path",
+        "returns": [
+          {
+            "name": "Path",
+            "type": "",
+            "description": "Resolved filesystem path of the written ``.docx`` file."
+          }
+        ],
         "raises": [],
         "examples": []
       },
@@ -818,6 +938,30 @@
         ],
         "return_type": "Path",
         "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      {
+        "name": "fill_slots",
+        "summary": "Hydrate ``{{slot_name}}`` template placeholders across all pages and blocks. String values replace ``{{slot_name}}`` occurrences inside headings, paragraphs, bullet items, tables, callouts, captions, running headers/footers, and document title. When a ``Paragraph`` contains solely ``{{slot_name}}`` and ``values[slot_name]`` is a ``RenderableCanvas``, the paragraph is replaced in-place by a ``CanvasEmbed``.",
+        "parameters": [
+          {
+            "name": "values",
+            "annotation": "Mapping[str, str | RenderableCanvas]",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "Mapping from slot name (without braces) to replacement string or live canvas."
+          }
+        ],
+        "return_type": "Document",
+        "returns": [
+          {
+            "name": "Document",
+            "type": "",
+            "description": "This ``Document`` instance after in-place slot hydration."
+          }
+        ],
         "raises": [],
         "examples": []
       },
@@ -2044,6 +2188,14 @@
             "description": ""
           },
           {
+            "name": "keep_with_next",
+            "annotation": "bool",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": true,
+            "description": ""
+          },
+          {
             "name": "id",
             "annotation": "str",
             "kind": "keyword_only",
@@ -2417,6 +2569,14 @@
             "kind": "positional_or_keyword",
             "required": false,
             "default": 8.0,
+            "description": ""
+          },
+          {
+            "name": "repeat_header",
+            "annotation": "bool",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": true,
             "description": ""
           },
           {
@@ -2866,6 +3026,142 @@
         {
           "name": "to_dict",
           "summary": "Serialize divider rule attributes into a JSON-compatible dictionary.",
+          "parameters": [],
+          "return_type": "dict[str, Any]",
+          "returns": [],
+          "raises": [],
+          "examples": []
+        }
+      ],
+      "examples": []
+    },
+    {
+      "class_name": "PageBreak",
+      "module": "openstudio.document.blocks",
+      "summary": "Represent an explicit page break forcing subsequent blocks onto a new page.",
+      "constructor": {
+        "name": "__init__",
+        "summary": "Initialize self.  See help(type(self)) for accurate signature.",
+        "parameters": [
+          {
+            "name": "space_after",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 0.0,
+            "description": ""
+          },
+          {
+            "name": "id",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "<factory>",
+            "description": ""
+          },
+          {
+            "name": "bounds",
+            "annotation": "Rect | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": ""
+          }
+        ],
+        "return_type": "None",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      "properties": [],
+      "methods": [
+        {
+          "name": "to_dict",
+          "summary": "Serialize page break metadata into a JSON-compatible dictionary.",
+          "parameters": [],
+          "return_type": "dict[str, Any]",
+          "returns": [],
+          "raises": [],
+          "examples": []
+        }
+      ],
+      "examples": []
+    },
+    {
+      "class_name": "TableOfContents",
+      "module": "openstudio.document.blocks",
+      "summary": "Represent an auto-numbered Table of Contents resolved during two-pass layout.",
+      "constructor": {
+        "name": "__init__",
+        "summary": "Initialize self.  See help(type(self)) for accurate signature.",
+        "parameters": [
+          {
+            "name": "title",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "Table of Contents",
+            "description": ""
+          },
+          {
+            "name": "font_size",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 10.5,
+            "description": ""
+          },
+          {
+            "name": "max_level",
+            "annotation": "int",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 3,
+            "description": ""
+          },
+          {
+            "name": "entries",
+            "annotation": "list[tuple[int, str, int]]",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "<factory>",
+            "description": ""
+          },
+          {
+            "name": "id",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "<factory>",
+            "description": ""
+          },
+          {
+            "name": "space_after",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 12.0,
+            "description": ""
+          },
+          {
+            "name": "bounds",
+            "annotation": "Rect | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": ""
+          }
+        ],
+        "return_type": "None",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      "properties": [],
+      "methods": [
+        {
+          "name": "to_dict",
+          "summary": "Serialize Table of Contents configuration and resolved entries.",
           "parameters": [],
           "return_type": "dict[str, Any]",
           "returns": [],

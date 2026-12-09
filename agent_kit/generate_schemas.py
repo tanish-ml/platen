@@ -33,6 +33,7 @@ from openstudio import (
     LinearGradient,
     Padding,
     Page,
+    PageBreak,
     PageSize,
     Paragraph,
     RadialGradient,
@@ -41,6 +42,7 @@ from openstudio import (
     ShapeLayer,
     Spacer,
     Table,
+    TableOfContents,
     TextLayer,
     Timeline,
     Track,
@@ -283,6 +285,8 @@ def build_api_schemas() -> dict[str, dict[str, Any]]:
                 CanvasEmbed,
                 Spacer,
                 Divider,
+                PageBreak,
+                TableOfContents,
             )
         ],
     }

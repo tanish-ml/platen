@@ -45,10 +45,12 @@ from openstudio.document import (
     Grid,
     Heading,
     Page,
+    PageBreak,
     PageSize,
     Paragraph,
     Spacer,
     Table,
+    TableOfContents,
 )
 from openstudio.timeline import (
     Clip,
@@ -93,6 +95,7 @@ __all__ = [
     "OpenStudioError",
     "Padding",
     "Page",
+    "PageBreak",
     "PageSize",
     "Paragraph",
     "RadialGradient",
@@ -102,6 +105,7 @@ __all__ = [
     "Spacer",
     "SpatialBoundsError",
     "Table",
+    "TableOfContents",
     "TextLayer",
     "Timeline",
     "TimelineOverlapError",

@@ -18,10 +18,12 @@ from openstudio.document.blocks import (
     Grid,
     Heading,
     Page,
+    PageBreak,
     PageSize,
     Paragraph,
     Spacer,
     Table,
+    TableOfContents,
 )
 
 HEADING_FONT_SIZES: dict[int, float] = {
@@ -209,6 +211,25 @@ def _measure_block_height(block: Block, avail_width: float, page_index: int) -> 
     if isinstance(block, Divider):
         return max(1.0, float(block.thickness))
 
+    if isinstance(block, PageBreak):
+        return 0.0
+
+    if isinstance(block, TableOfContents):
+        total_h = 0.0
+        if block.title:
+            _, _, th = FontRegistry.wrap_and_measure_text(
+                block.title,
+                family="sans",
+                style=FontStyle.BOLD,
+                font_size=14.0,
+                max_width=avail_width,
+                line_height=1.25,
+            )
+            total_h += th + 8.0
+        row_step = block.font_size * 1.45
+        total_h += max(1, len(block.entries)) * row_step
+        return total_h
+
     if isinstance(block, Chart):
         return float(block.height)
 
@@ -349,24 +370,78 @@ def _build_layout_box(
     return LayoutBox(block=block, page_index=page_index, rect=rect)
 
 
+def _measure_table_parts(
+    block: Table,
+    avail_width: float,
+    page_index: int,
+) -> tuple[float, list[float]]:
+    """Measure header height and per-row heights in points for a ``Table`` block."""
+    col_widths = resolve_table_col_widths(block, avail_width, page_index)
+    if not col_widths:
+        return (0.0, [])
+    header_h = 0.0
+    if block.headers:
+        for idx, col_w in enumerate(col_widths):
+            text = block.headers[idx] if idx < len(block.headers) else ""
+            inner_w = max(12.0, col_w - 2.0 * block.cell_padding)
+            _, _, cell_h = FontRegistry.wrap_and_measure_text(
+                text,
+                family="sans",
+                style=FontStyle.BOLD,
+                font_size=block.font_size,
+                max_width=inner_w,
+                line_height=1.35,
+            )
+            header_h = max(header_h, cell_h + 2.0 * block.cell_padding)
+
+    row_heights: list[float] = []
+    for row in block.rows:
+        row_h = 0.0
+        for idx, col_w in enumerate(col_widths):
+            text = row[idx] if idx < len(row) else ""
+            inner_w = max(12.0, col_w - 2.0 * block.cell_padding)
+            _, _, cell_h = FontRegistry.wrap_and_measure_text(
+                text,
+                family="sans",
+                style=FontStyle.REGULAR,
+                font_size=block.font_size,
+                max_width=inner_w,
+                line_height=1.35,
+            )
+            row_h = max(row_h, cell_h + 2.0 * block.cell_padding)
+        row_heights.append(row_h)
+    return (header_h, row_heights)
+
+
+def _min_keep_with_next_height(
+    next_block: Block,
+    avail_width: float,
+    content_height: float,
+    page_index: int,
+) -> float:
+    """Return the minimum vertical height required to avoid orphaning a preceding heading."""
+    if isinstance(next_block, PageBreak):
+        return 0.0
+    if isinstance(next_block, Table):
+        header_h, row_heights = _measure_table_parts(next_block, avail_width, page_index)
+        first_row = row_heights[0] if row_heights else 0.0
+        return min(content_height, header_h + first_row)
+    return min(content_height, _measure_block_height(next_block, avail_width, page_index))
+
+
 class DocumentLayoutSolver:
     """Solve deterministic block measurements, multi-column grids, and page breaks."""
 
     @classmethod
-    def solve_with_backgrounds(
+    def _solve_single_pass(
         cls,
         pages: Sequence[Page],
-        size: PageSize,
-        margins: Padding,
         *,
         auto_paginate: bool,
-        has_header: bool = False,
-        has_footer: bool = False,
+        has_header: bool,
+        has_footer: bool,
     ) -> tuple[list[list[LayoutBox]], list[str]]:
-        """Execute two-pass layout solving and return solved pages with page backgrounds."""
-        if not pages:
-            return ([[]], ["#FFFFFF"])
-
+        """Execute a single pagination pass over logical pages."""
         solved_pages: list[list[LayoutBox]] = []
         backgrounds: list[str] = []
 
@@ -386,7 +461,120 @@ class DocumentLayoutSolver:
             phys_idx = len(solved_pages) - 1
             cursor_y = content.top
 
-            for block in logical_page.blocks:
+            def _start_new_page(
+                bg: str = logical_page.background, top: float = content.top
+            ) -> None:
+                nonlocal current_boxes, phys_idx, cursor_y
+                current_boxes = []
+                solved_pages.append(current_boxes)
+                backgrounds.append(bg)
+                phys_idx = len(solved_pages) - 1
+                cursor_y = top
+
+            blocks = logical_page.blocks
+            for b_idx, block in enumerate(blocks):
+                if isinstance(block, PageBreak):
+                    _start_new_page()
+                    continue
+
+                # Multi-page split table support when auto_paginate is active
+                if isinstance(block, Table) and auto_paginate:
+                    header_h, row_heights = _measure_table_parts(block, content.width, phys_idx)
+                    total_table_h = header_h + sum(row_heights)
+                    if cursor_y + total_table_h > content.bottom + 1e-3 and row_heights:
+                        min_chunk_h = header_h + row_heights[0]
+                        if min_chunk_h > content.height + 1e-3:
+                            overflow = min_chunk_h - content.height
+                            raise LayoutOverflowError(
+                                f"Table {block.id!r} header + first row ({min_chunk_h:.1f}pt) "
+                                f"exceeds printable height {content.height:.1f}pt.",
+                                remediation="Reduce table font_size or cell_padding.",
+                                details={
+                                    "page_index": phys_idx,
+                                    "block_id": block.id,
+                                    "block_type": "Table",
+                                    "axis": "vertical",
+                                    "overflow_pt": round(overflow, 2),
+                                    "available_height": round(content.height, 2),
+                                    "required_height": round(min_chunk_h, 2),
+                                },
+                            )
+                        row_cursor = 0
+                        part_idx = 0
+                        while row_cursor < len(block.rows):
+                            include_hdr = bool(block.headers) and (
+                                part_idx == 0 or block.repeat_header
+                            )
+                            hdr_h = header_h if include_hdr else 0.0
+                            avail_h = content.bottom - cursor_y
+                            if hdr_h + row_heights[row_cursor] > avail_h + 1e-3:
+                                if current_boxes:
+                                    _start_new_page()
+                                    avail_h = content.bottom - cursor_y
+                                else:
+                                    overflow = (hdr_h + row_heights[row_cursor]) - avail_h
+                                    raise LayoutOverflowError(
+                                        f"Table {block.id!r} row {row_cursor} exceeds page height.",
+                                        remediation="Reduce table font_size or cell_padding.",
+                                        details={
+                                            "page_index": phys_idx,
+                                            "block_id": block.id,
+                                            "block_type": "Table",
+                                            "axis": "vertical",
+                                            "overflow_pt": round(overflow, 2),
+                                            "available_height": round(avail_h, 2),
+                                            "required_height": round(
+                                                hdr_h + row_heights[row_cursor], 2
+                                            ),
+                                        },
+                                    )
+                            chunk_rows: list[Sequence[str]] = []
+                            chunk_h = hdr_h
+                            while row_cursor < len(block.rows):
+                                next_rh = row_heights[row_cursor]
+                                if chunk_rows and chunk_h + next_rh > avail_h + 1e-3:
+                                    break
+                                chunk_rows.append(block.rows[row_cursor])
+                                chunk_h += next_rh
+                                row_cursor += 1
+                            chunk_block = Table(
+                                headers=list(block.headers) if include_hdr else [],
+                                rows=[list(r) for r in chunk_rows],
+                                col_widths=(
+                                    list(block.col_widths) if block.col_widths is not None else None
+                                ),
+                                header_bg=block.header_bg,
+                                header_fg=block.header_fg,
+                                zebra_bg=block.zebra_bg,
+                                font_size=block.font_size,
+                                cell_padding=block.cell_padding,
+                                repeat_header=block.repeat_header,
+                                id=block.id if part_idx == 0 else f"{block.id}_p{part_idx + 1}",
+                                space_after=(
+                                    block.space_after if row_cursor >= len(block.rows) else 0.0
+                                ),
+                            )
+                            box = _build_layout_box(
+                                chunk_block,
+                                content.left,
+                                cursor_y,
+                                content.width,
+                                chunk_h,
+                                phys_idx,
+                            )
+                            if part_idx == 0:
+                                block.bounds = box.rect
+                            current_boxes.append(box)
+                            cursor_y += chunk_h + (
+                                max(0.0, block.space_after)
+                                if row_cursor >= len(block.rows)
+                                else 0.0
+                            )
+                            part_idx += 1
+                            if row_cursor < len(block.rows):
+                                _start_new_page()
+                        continue
+
                 block_h = _measure_block_height(block, content.width, phys_idx)
                 if block_h > content.height + 1e-3:
                     overflow = block_h - content.height
@@ -409,13 +597,28 @@ class DocumentLayoutSolver:
                         },
                     )
 
+                # Heading orphan prevention (keep_with_next)
+                if (
+                    auto_paginate
+                    and isinstance(block, Heading)
+                    and block.keep_with_next
+                    and current_boxes
+                    and b_idx + 1 < len(blocks)
+                ):
+                    next_blk = blocks[b_idx + 1]
+                    next_min_h = _min_keep_with_next_height(
+                        next_blk, content.width, content.height, phys_idx
+                    )
+                    needed = block_h + max(0.0, block.space_after) + next_min_h
+                    if (
+                        cursor_y + needed > content.bottom + 1e-3
+                        and needed <= content.height + 1e-3
+                    ):
+                        _start_new_page()
+
                 if cursor_y + block_h > content.bottom + 1e-3:
                     if auto_paginate and current_boxes:
-                        current_boxes = []
-                        solved_pages.append(current_boxes)
-                        backgrounds.append(logical_page.background)
-                        phys_idx = len(solved_pages) - 1
-                        cursor_y = content.top
+                        _start_new_page()
                     else:
                         available_h = max(0.0, content.bottom - cursor_y)
                         overflow = (cursor_y + block_h) - content.bottom
@@ -447,6 +650,54 @@ class DocumentLayoutSolver:
                 cursor_y += block_h + trailing
 
         return solved_pages, backgrounds
+
+    @classmethod
+    def solve_with_backgrounds(
+        cls,
+        pages: Sequence[Page],
+        size: PageSize,
+        margins: Padding,
+        *,
+        auto_paginate: bool,
+        has_header: bool = False,
+        has_footer: bool = False,
+    ) -> tuple[list[list[LayoutBox]], list[str]]:
+        """Execute two-pass layout solving and return solved pages with page backgrounds."""
+        if not pages:
+            return ([[]], ["#FFFFFF"])
+
+        toc_blocks = [
+            blk for page in pages for blk in page.blocks if isinstance(blk, TableOfContents)
+        ]
+        if toc_blocks:
+            all_headings = [
+                blk for page in pages for blk in page.blocks if isinstance(blk, Heading)
+            ]
+            for toc in toc_blocks:
+                toc.entries = [
+                    (h.level, h.text, 1) for h in all_headings if h.level <= toc.max_level
+                ]
+
+            pass1_pages, _ = cls._solve_single_pass(
+                pages,
+                auto_paginate=auto_paginate,
+                has_header=has_header,
+                has_footer=has_footer,
+            )
+            heading_pages: list[tuple[int, str, int]] = []
+            for p_idx, boxes in enumerate(pass1_pages):
+                for box in boxes:
+                    if isinstance(box.block, Heading):
+                        heading_pages.append((box.block.level, box.block.text, p_idx + 1))
+            for toc in toc_blocks:
+                toc.entries = [entry for entry in heading_pages if entry[0] <= toc.max_level]
+
+        return cls._solve_single_pass(
+            pages,
+            auto_paginate=auto_paginate,
+            has_header=has_header,
+            has_footer=has_footer,
+        )
 
     @classmethod
     def solve(

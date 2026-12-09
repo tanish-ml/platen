@@ -109,12 +109,19 @@ class Heading(Block):
     level: int = 1
     color: str = "#0F172A"
     align: str = "left"
+    keep_with_next: bool = True
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize heading block attributes into a JSON-compatible dictionary."""
         data = Block.to_dict(self)
         data.update(
-            {"text": self.text, "level": self.level, "color": self.color, "align": self.align}
+            {
+                "text": self.text,
+                "level": self.level,
+                "color": self.color,
+                "align": self.align,
+                "keep_with_next": self.keep_with_next,
+            }
         )
         return data
 
@@ -205,6 +212,7 @@ class Table(Block):
     zebra_bg: str = "#F8FAFC"
     font_size: float = 10.0
     cell_padding: float = 8.0
+    repeat_header: bool = True
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize table headers, rows, and styling into a JSON-compatible dictionary."""
@@ -219,6 +227,7 @@ class Table(Block):
                 "zebra_bg": self.zebra_bg,
                 "font_size": self.font_size,
                 "cell_padding": self.cell_padding,
+                "repeat_header": self.repeat_header,
             }
         )
         return data
@@ -377,6 +386,55 @@ class Divider(Block):
 
 
 @dataclass(slots=True)
+class PageBreak(Block):
+    """Represent an explicit page break forcing subsequent blocks onto a new page."""
+
+    space_after: float = 0.0
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize page break metadata into a JSON-compatible dictionary."""
+        return Block.to_dict(self)
+
+
+@dataclass(slots=True)
+class TableOfContents(Block):
+    """Represent an auto-numbered Table of Contents resolved during two-pass layout.
+
+    Parameters
+    ----------
+    title : str, default="Table of Contents"
+        Heading text rendered above the table of contents entries.
+    font_size : float, default=10.5
+        Font size in points for table of contents entries.
+    max_level : int, default=3
+        Maximum heading level (``1..6``) included in the generated entries.
+    entries : list[tuple[int, str, int]], optional
+        Resolved ``(level, heading_text, page_number)`` tuples populated by
+        ``DocumentLayoutSolver``.
+    """
+
+    title: str = "Table of Contents"
+    font_size: float = 10.5
+    max_level: int = 3
+    entries: list[tuple[int, str, int]] = field(default_factory=list)
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize Table of Contents configuration and resolved entries."""
+        data = Block.to_dict(self)
+        data.update(
+            {
+                "title": self.title,
+                "font_size": self.font_size,
+                "max_level": self.max_level,
+                "entries": [
+                    {"level": lvl, "text": txt, "page": pg} for lvl, txt, pg in self.entries
+                ],
+            }
+        )
+        return data
+
+
+@dataclass(slots=True)
 class Page:
     """Represent a single page container inside a multi-page ``Document``."""
 
@@ -408,8 +466,10 @@ __all__ = [
     "Grid",
     "Heading",
     "Page",
+    "PageBreak",
     "PageSize",
     "Paragraph",
     "Spacer",
     "Table",
+    "TableOfContents",
 ]

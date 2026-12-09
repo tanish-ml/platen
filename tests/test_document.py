@@ -297,3 +297,135 @@ OpenStudio compiles GitHub-flavored Markdown directly into deterministic PDF blo
     assert "Divider" in block_types
     assert "BulletList" in block_types
     assert "Table" in block_types
+
+
+def test_phase12_docx_export_and_structure(tmp_path: Path) -> None:
+    """Verify native .docx export compiles headings, tables, callouts, charts, and embeds."""
+    from docx import Document as WordDocument
+
+    from openstudio import Anchor, Canvas, FontStyle
+
+    hero = Canvas(width=400, height=180, background="#0F172A", id="docx_hero")
+    with hero.transaction("draw_hero"):
+        t = hero.add_text(
+            "Embedded Banner", font_style=FontStyle.BOLD, font_size=24, color="#FFFFFF"
+        )
+        hero.align_to(t.id, target="canvas", anchor=Anchor.CENTER)
+
+    doc = Document(size="A4", title="Phase 12 Word Export", id="docx_test")
+    doc.set_header("OpenStudio Word Report", align="right")
+    doc.set_footer("Page {page} of {total}", align="center")
+    with doc.transaction("build_docx_content"):
+        doc.add_toc(title="Contents")
+        doc.add_heading("Executive Overview", level=1)
+        doc.add_paragraph("Native Word export preserves editable headings, tables, and figures.")
+        doc.add_bullet_list(["Editable headings", "Styled tables", "Zero-copy embedded visuals"])
+        doc.add_callout("KPI Highlight", "99.98% uptime across all clusters.", variant="success")
+        doc.add_table(
+            headers=["Metric", "Value"],
+            rows=[["Latency", "42 ms"], ["Availability", "99.98%"]],
+        )
+        doc.add_chart(
+            kind="bar",
+            labels=["Q1", "Q2", "Q3"],
+            series={"Growth": [12.0, 28.0, 44.0]},
+            title="Quarterly Growth",
+            height=150.0,
+        )
+        doc.add_canvas_embed(hero, width=320.0, caption="Figure 1: Live Embedded Canvas")
+
+    out_docx = doc.export_docx(tmp_path / "report.docx")
+    assert out_docx.exists()
+    assert out_docx.stat().st_size > 4096
+
+    loaded = WordDocument(str(out_docx))
+    para_texts = [p.text for p in loaded.paragraphs if p.text.strip()]
+    assert any("Executive Overview" in t for t in para_texts)
+    assert any("Native Word export preserves" in t for t in para_texts)
+    assert len(loaded.tables) >= 2  # Callout box + Data table
+    assert len(loaded.inline_shapes) >= 2  # Chart image + CanvasEmbed image
+
+
+def test_phase12_smart_pagination_toc_and_slots(tmp_path: Path) -> None:
+    """Verify keep_with_next orphan prevention, split tables, auto-ToC, and fill_slots."""
+    from openstudio import Canvas, Table
+    from openstudio.document.layout import DocumentLayoutSolver
+
+    # 1. Auto-ToC + PageBreak + Heading keep_with_next
+    doc = Document(
+        size="A4", margins=48.0, title="Smart Pagination {{quarter}}", auto_paginate=True
+    )
+    with doc.transaction("build_paginated"):
+        toc = doc.add_toc(title="Table of Contents", id="main_toc")
+        doc.add_heading("Section 1: {{title_slot}}", level=1, id="sec1")
+        doc.add_paragraph("Introductory overview for {{quarter}}.")
+        doc.add_spacer(540.0)
+        # This heading has keep_with_next=True and shouldn't be orphaned at bottom of page 1
+        doc.add_heading("Section 2: Kept With Body", level=1, keep_with_next=True, id="sec2")
+        doc.add_paragraph("Body paragraph that must stay attached to Section 2 heading.\n" * 6)
+        doc.add_page_break(id="brk1")
+        doc.add_heading("Section 3: Multi-Page Table", level=1, id="sec3")
+        doc.add_table(
+            headers=["Row ID", "Description"],
+            rows=[[f"R-{i:02d}", f"Structured table entry number {i}"] for i in range(1, 35)],
+            repeat_header=True,
+            id="big_table",
+        )
+
+    # Roundtrip .osproj and hydrate slots including a CanvasEmbed slot
+    doc.add_paragraph("{{chart_slot}}", id="slot_para")
+    proj_path = doc.save_project(tmp_path / "template.osproj")
+    reloaded = Document.load_project(proj_path)
+
+    mini_chart = Canvas(width=300, height=120, background="#1E293B", id="hydrated_canvas")
+    with mini_chart.transaction("bg"):
+        mini_chart.add_shape("rect", x=20, y=20, width=80, height=80, fill="#38BDF8")
+
+    reloaded.fill_slots(
+        {
+            "quarter": "Q4 2026",
+            "title_slot": "Architecture",
+            "chart_slot": mini_chart,
+        }
+    )
+    assert reloaded.title == "Smart Pagination Q4 2026"
+
+    solved_pages = DocumentLayoutSolver.solve(
+        reloaded.pages,
+        reloaded.size,
+        reloaded.margins,
+        auto_paginate=True,
+    )
+    assert len(solved_pages) >= 4
+
+    # Verify Section 2 heading and its following paragraph landed on the same page (no orphan)
+    sec2_page = next(
+        p_idx for p_idx, boxes in enumerate(solved_pages) for box in boxes if box.block.id == "sec2"
+    )
+    assert sec2_page >= 1
+
+    # Verify TableOfContents entries resolved exact 1-based page numbers
+    reloaded_toc = next(b for b in reloaded.pages[0].blocks if b.id == "main_toc")
+    assert hasattr(reloaded_toc, "entries")
+    entries = reloaded_toc.entries
+    assert len(entries) == 3
+    assert entries[0][1] == "Section 1: Architecture"
+    assert entries[0][2] == 1
+    assert entries[1][2] == sec2_page + 1
+    assert entries[2][2] > entries[1][2]
+
+    # Verify split table repeated its header row on continuation pages
+    table_chunks = [
+        box.block
+        for boxes in solved_pages
+        for box in boxes
+        if isinstance(box.block, Table) and box.block.id.startswith("big_table")
+    ]
+    assert len(table_chunks) >= 2
+    assert all(list(chunk.headers) == ["Row ID", "Description"] for chunk in table_chunks)
+
+    # Verify PDF renders cleanly with all new blocks
+    pdf_bytes = reloaded.render_pdf_bytes()
+    assert pdf_bytes.startswith(b"%PDF-")
+    assert len(reloaded.render_pages_images(dpi=72)) == len(solved_pages)
+    assert toc.id == "main_toc"

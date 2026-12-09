@@ -8,7 +8,7 @@ import io
 import json
 import re
 import time
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
@@ -36,11 +36,14 @@ from openstudio.document.blocks import (
     Grid,
     Heading,
     Page,
+    PageBreak,
     PageSize,
     Paragraph,
     Spacer,
     Table,
+    TableOfContents,
 )
+from openstudio.document.docx_exporter import DocxExporter
 from openstudio.document.exporter import DocumentExporter
 from openstudio.document.layout import DocumentLayoutSolver
 
@@ -131,6 +134,7 @@ def _deserialize_block_from_project(data: dict[str, Any]) -> Block:
             level=int(data.get("level", 1)),
             color=str(data.get("color", "#0F172A")),
             align=str(data.get("align", "left")),
+            keep_with_next=bool(data.get("keep_with_next", True)),
             id=bid,
             space_after=space_after,
         )
@@ -177,6 +181,7 @@ def _deserialize_block_from_project(data: dict[str, Any]) -> Block:
             zebra_bg=str(data.get("zebra_bg", "#F8FAFC")),
             font_size=float(data.get("font_size", 10.0)),
             cell_padding=float(data.get("cell_padding", 8.0)),
+            repeat_header=bool(data.get("repeat_header", True)),
             id=bid,
             space_after=space_after,
         )
@@ -220,6 +225,23 @@ def _deserialize_block_from_project(data: dict[str, Any]) -> Block:
         return Divider(
             thickness=float(data.get("thickness", 1.0)),
             color=str(data.get("color", "#CBD5E1")),
+            id=bid,
+            space_after=space_after,
+        )
+    if btype == "PageBreak":
+        return PageBreak(id=bid, space_after=0.0)
+    if btype == "TableOfContents":
+        raw_entries = data.get("entries", [])
+        entries = [
+            (int(e["level"]), str(e["text"]), int(e["page"]))
+            for e in raw_entries
+            if isinstance(e, dict)
+        ]
+        return TableOfContents(
+            title=str(data.get("title", "Table of Contents")),
+            font_size=float(data.get("font_size", 10.5)),
+            max_level=int(data.get("max_level", 3)),
+            entries=entries,
             id=bid,
             space_after=space_after,
         )
@@ -465,6 +487,7 @@ class Document:
         level: int = 1,
         color: str = "#0F172A",
         align: str = "left",
+        keep_with_next: bool = True,
         space_after: float = 12.0,
         id: str | None = None,
     ) -> Heading:
@@ -474,6 +497,7 @@ class Document:
             level=level,
             color=color,
             align=align,
+            keep_with_next=keep_with_next,
             space_after=space_after,
             id=id if id is not None else f"heading_{uuid4().hex[:8]}",
         )
@@ -559,6 +583,7 @@ class Document:
         zebra_bg: str = "#F8FAFC",
         font_size: float = 10.0,
         cell_padding: float = 8.0,
+        repeat_header: bool = True,
         space_after: float = 14.0,
         id: str | None = None,
     ) -> Table:
@@ -572,6 +597,7 @@ class Document:
             zebra_bg=zebra_bg,
             font_size=font_size,
             cell_padding=cell_padding,
+            repeat_header=repeat_header,
             space_after=space_after,
             id=id if id is not None else f"table_{uuid4().hex[:8]}",
         )
@@ -728,6 +754,135 @@ class Document:
         self._append_block(block)
         return block
 
+    def add_page_break(self, *, id: str | None = None) -> PageBreak:
+        """Append an explicit ``PageBreak`` block forcing subsequent blocks onto a new page.
+
+        Parameters
+        ----------
+        id : str or None, default=None
+            Optional stable block identifier.
+
+        Returns
+        -------
+        PageBreak
+            Created page break block.
+        """
+        block = PageBreak(id=id if id is not None else f"pagebreak_{uuid4().hex[:8]}")
+        self._append_block(block)
+        return block
+
+    def add_toc(
+        self,
+        title: str = "Table of Contents",
+        *,
+        font_size: float = 10.5,
+        max_level: int = 3,
+        space_after: float = 14.0,
+        id: str | None = None,
+    ) -> TableOfContents:
+        """Append an auto-numbered ``TableOfContents`` block resolved during layout.
+
+        Parameters
+        ----------
+        title : str, default="Table of Contents"
+            Heading text rendered above the table of contents entries.
+        font_size : float, default=10.5
+            Font size in points for entries.
+        max_level : int, default=3
+            Maximum heading level (``1..6``) included in the table of contents.
+        space_after : float, default=14.0
+            Trailing vertical spacing in points.
+        id : str or None, default=None
+            Optional stable block identifier.
+
+        Returns
+        -------
+        TableOfContents
+            Created table of contents block whose ``entries`` are populated on layout solve.
+        """
+        block = TableOfContents(
+            title=title,
+            font_size=font_size,
+            max_level=max_level,
+            space_after=space_after,
+            id=id if id is not None else f"toc_{uuid4().hex[:8]}",
+        )
+        self._append_block(block)
+        return block
+
+    def fill_slots(self, values: Mapping[str, str | RenderableCanvas]) -> Document:
+        """Hydrate ``{{slot_name}}`` template placeholders across all pages and blocks.
+
+        String values replace ``{{slot_name}}`` occurrences inside headings, paragraphs,
+        bullet items, tables, callouts, captions, running headers/footers, and document title.
+        When a ``Paragraph`` contains solely ``{{slot_name}}`` and ``values[slot_name]`` is a
+        ``RenderableCanvas``, the paragraph is replaced in-place by a ``CanvasEmbed``.
+
+        Parameters
+        ----------
+        values : Mapping[str, str or RenderableCanvas]
+            Mapping from slot name (without braces) to replacement string or live canvas.
+
+        Returns
+        -------
+        Document
+            This ``Document`` instance after in-place slot hydration.
+        """
+        str_slots: dict[str, str] = {k: v for k, v in values.items() if isinstance(v, str)}
+        canvas_slots: dict[str, RenderableCanvas] = {
+            k: v for k, v in values.items() if not isinstance(v, str)
+        }
+
+        def _sub(text: str) -> str:
+            result = text
+            for key, val in str_slots.items():
+                result = result.replace(f"{{{{{key}}}}}", val)
+            return result
+
+        def _hydrate_block(blk: Block) -> Block:
+            if isinstance(blk, Paragraph):
+                m = re.fullmatch(r"\{\{\s*([A-Za-z0-9_.-]+)\s*\}\}", blk.text.strip())
+                if m and m.group(1) in canvas_slots:
+                    return CanvasEmbed(
+                        canvas=canvas_slots[m.group(1)],
+                        align=blk.align,
+                        space_after=blk.space_after,
+                        id=blk.id,
+                    )
+                blk.text = _sub(blk.text)
+                return blk
+            if isinstance(blk, Heading):
+                blk.text = _sub(blk.text)
+                return blk
+            if isinstance(blk, BulletList):
+                blk.items = [_sub(item) for item in blk.items]
+                return blk
+            if isinstance(blk, Table):
+                blk.headers = [_sub(h) for h in blk.headers]
+                blk.rows = [[_sub(c) for c in row] for row in blk.rows]
+                return blk
+            if isinstance(blk, Callout):
+                blk.title = _sub(blk.title)
+                blk.body = _sub(blk.body)
+                return blk
+            if isinstance(blk, CanvasEmbed) and blk.caption is not None:
+                blk.caption = _sub(blk.caption)
+                return blk
+            if isinstance(blk, Grid):
+                blk.blocks = [_hydrate_block(child) for child in blk.blocks]
+                return blk
+            return blk
+
+        self._title = _sub(self._title)
+        if self._header is not None:
+            self._header = (_sub(self._header[0]), self._header[1])
+        if self._footer is not None:
+            self._footer = (_sub(self._footer[0]), self._footer[1])
+
+        for page in self._graph.state:
+            page.blocks = [_hydrate_block(blk) for blk in page.blocks]
+        return self
+
     @classmethod
     def from_markdown(
         cls,
@@ -860,6 +1015,30 @@ class Document:
         out_path.parent.mkdir(parents=True, exist_ok=True)
         out_path.write_bytes(self.render_pdf_bytes())
         return out_path.resolve()
+
+    def export_docx(self, path: str | Path) -> Path:
+        """Compile the document into an editable Microsoft Word ``.docx`` file at ``path``.
+
+        Parameters
+        ----------
+        path : str or Path
+            Destination ``.docx`` file path.
+
+        Returns
+        -------
+        Path
+            Resolved filesystem path of the written ``.docx`` file.
+        """
+        self.verify_layout()
+        return DocxExporter.export_docx(
+            [page.blocks for page in self._graph.state],
+            self._size,
+            self._margins,
+            path,
+            title=self._title,
+            header=self._header,
+            footer=self._footer,
+        )
 
     def render_pages_images(self, *, dpi: int = 144) -> list[Image.Image]:
         """Render all document pages into RGBA ``PIL.Image.Image`` previews via ``pypdfium2``."""

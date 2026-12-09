@@ -25,10 +25,12 @@ from openstudio.document.blocks import (
     Divider,
     Grid,
     Heading,
+    PageBreak,
     PageSize,
     Paragraph,
     Spacer,
     Table,
+    TableOfContents,
 )
 from openstudio.document.layout import (
     CAPTION_FONT_SIZE,
@@ -340,7 +342,67 @@ def _draw_layout_box(pdf: rl_canvas.Canvas, box: LayoutBox, page_height: float) 
     block = box.block
     rect = box.rect
 
-    if isinstance(block, Spacer):
+    if isinstance(block, (Spacer, PageBreak)):
+        return
+
+    if isinstance(block, TableOfContents):
+        cursor_y = rect.top
+        if block.title:
+            bold_font = FontRegistry.resolve_reportlab_name("sans", FontStyle.BOLD)
+            t_lines, _, th = FontRegistry.wrap_and_measure_text(
+                block.title,
+                family="sans",
+                style=FontStyle.BOLD,
+                font_size=14.0,
+                max_width=rect.width,
+                line_height=1.25,
+            )
+            _draw_text_lines(
+                pdf,
+                t_lines,
+                x=rect.left,
+                top_y=cursor_y,
+                width=rect.width,
+                page_height=page_height,
+                font_name=bold_font,
+                font_size=14.0,
+                line_height=1.25,
+                color_hex="#0F172A",
+                style=FontStyle.BOLD,
+            )
+            cursor_y += th + 8.0
+
+        reg_font = FontRegistry.resolve_reportlab_name("sans", FontStyle.REGULAR)
+        row_step = block.font_size * 1.45
+        for level, text, page_num in block.entries:
+            indent = max(0, level - 1) * 14.0
+            _draw_text_lines(
+                pdf,
+                [text],
+                x=rect.left + indent,
+                top_y=cursor_y,
+                width=max(20.0, rect.width - indent - 36.0),
+                page_height=page_height,
+                font_name=reg_font,
+                font_size=block.font_size,
+                line_height=1.3,
+                color_hex="#334155",
+                align="left",
+            )
+            _draw_text_lines(
+                pdf,
+                [str(page_num)],
+                x=rect.left,
+                top_y=cursor_y,
+                width=rect.width,
+                page_height=page_height,
+                font_name=reg_font,
+                font_size=block.font_size,
+                line_height=1.3,
+                color_hex="#64748B",
+                align="right",
+            )
+            cursor_y += row_step
         return
 
     if isinstance(block, Divider):
