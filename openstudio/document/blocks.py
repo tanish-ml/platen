@@ -38,6 +38,13 @@ class PageSize:
     LETTER: ClassVar[PageSize]
     SLIDE_16_9: ClassVar[PageSize]
 
+    def __post_init__(self) -> None:
+        """Validate positive page dimensions."""
+        if self.width <= 0.0 or self.height <= 0.0:
+            raise ValueError(
+                f"PageSize dimensions must be positive, got {self.width}x{self.height}"
+            )
+
     @classmethod
     def resolve(cls, size: str | PageSize) -> PageSize:
         """Resolve a preset string (``"A4"``, ``"LETTER"``, ``"16:9"``) or ``PageSize``.
@@ -51,8 +58,36 @@ class PageSize:
         -------
         PageSize
             Resolved ``PageSize`` definition.
+
+        Raises
+        ------
+        ValueError
+            Raised when ``size`` is an unrecognized preset string.
         """
-        raise NotImplementedError("Phase 0 stub: PageSize.resolve is implemented in Phase 3.")
+        if isinstance(size, PageSize):
+            return size
+        key = size.strip().upper()
+        presets: dict[str, PageSize] = {
+            "A4": cls.A4,
+            "LETTER": cls.LETTER,
+            "16:9": cls.SLIDE_16_9,
+            "SLIDE_16_9": cls.SLIDE_16_9,
+        }
+        if key not in presets:
+            raise ValueError(
+                f"Unknown page size preset {size!r}. Expected one of {sorted(presets.keys())}."
+            )
+        return presets[key]
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize page dimensions and preset name into a JSON-compatible dictionary.
+
+        Returns
+        -------
+        dict[str, Any]
+            Dictionary containing ``name``, ``width``, and ``height``.
+        """
+        return {"name": self.name, "width": self.width, "height": self.height}
 
 
 PageSize.A4 = PageSize(width=595.2756, height=841.8898, name="A4")
@@ -86,7 +121,12 @@ class Block:
         dict[str, Any]
             Structured block state dictionary.
         """
-        raise NotImplementedError("Phase 0 stub: Block.to_dict is implemented in Phase 3.")
+        return {
+            "id": self.id,
+            "type": type(self).__name__,
+            "space_after": self.space_after,
+            "bounds": self.bounds.to_dict() if self.bounds is not None else None,
+        }
 
 
 @dataclass(slots=True)
@@ -109,6 +149,19 @@ class Heading(Block):
     level: int = 1
     color: str = "#0F172A"
     align: str = "left"
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize heading block attributes into a JSON-compatible dictionary."""
+        data = Block.to_dict(self)
+        data.update(
+            {
+                "text": self.text,
+                "level": self.level,
+                "color": self.color,
+                "align": self.align,
+            }
+        )
+        return data
 
 
 @dataclass(slots=True)
@@ -135,6 +188,20 @@ class Paragraph(Block):
     color: str = "#334155"
     align: str = "left"
 
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize paragraph block attributes into a JSON-compatible dictionary."""
+        data = Block.to_dict(self)
+        data.update(
+            {
+                "text": self.text,
+                "font_size": self.font_size,
+                "line_height": self.line_height,
+                "color": self.color,
+                "align": self.align,
+            }
+        )
+        return data
+
 
 @dataclass(slots=True)
 class BulletList(Block):
@@ -160,6 +227,20 @@ class BulletList(Block):
     indent: float = 18.0
     item_gap: float = 6.0
 
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize bullet list attributes into a JSON-compatible dictionary."""
+        data = Block.to_dict(self)
+        data.update(
+            {
+                "items": list(self.items),
+                "font_size": self.font_size,
+                "color": self.color,
+                "indent": self.indent,
+                "item_gap": self.item_gap,
+            }
+        )
+        return data
+
 
 @dataclass(slots=True)
 class Grid(Block):
@@ -178,6 +259,21 @@ class Grid(Block):
     blocks: Sequence[Block] = ()
     columns: int | Sequence[float] = 2
     gap: float = 16.0
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize grid container and child blocks into a JSON-compatible dictionary."""
+        data = Block.to_dict(self)
+        cols: int | list[float] = (
+            self.columns if isinstance(self.columns, int) else list(self.columns)
+        )
+        data.update(
+            {
+                "columns": cols,
+                "gap": self.gap,
+                "blocks": [child.to_dict() for child in self.blocks],
+            }
+        )
+        return data
 
 
 @dataclass(slots=True)
@@ -213,6 +309,23 @@ class Table(Block):
     font_size: float = 10.0
     cell_padding: float = 8.0
 
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize table headers, rows, and styling into a JSON-compatible dictionary."""
+        data = Block.to_dict(self)
+        data.update(
+            {
+                "headers": list(self.headers),
+                "rows": [list(row) for row in self.rows],
+                "col_widths": list(self.col_widths) if self.col_widths is not None else None,
+                "header_bg": self.header_bg,
+                "header_fg": self.header_fg,
+                "zebra_bg": self.zebra_bg,
+                "font_size": self.font_size,
+                "cell_padding": self.cell_padding,
+            }
+        )
+        return data
+
 
 @dataclass(slots=True)
 class CanvasEmbed(Block):
@@ -238,6 +351,23 @@ class CanvasEmbed(Block):
     caption: str | None = None
     align: str = "center"
 
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize embedded canvas metadata into a JSON-compatible dictionary."""
+        data = Block.to_dict(self)
+        data.update(
+            {
+                "canvas_id": self.canvas.id if self.canvas is not None else None,
+                "canvas_size": (
+                    [self.canvas.width, self.canvas.height] if self.canvas is not None else None
+                ),
+                "width": self.width,
+                "height": self.height,
+                "caption": self.caption,
+                "align": self.align,
+            }
+        )
+        return data
+
 
 @dataclass(slots=True)
 class Spacer(Block):
@@ -250,6 +380,12 @@ class Spacer(Block):
     """
 
     height: float = 16.0
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize spacer height into a JSON-compatible dictionary."""
+        data = Block.to_dict(self)
+        data["height"] = self.height
+        return data
 
 
 @dataclass(slots=True)
@@ -266,6 +402,12 @@ class Divider(Block):
 
     thickness: float = 1.0
     color: str = "#CBD5E1"
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize divider rule attributes into a JSON-compatible dictionary."""
+        data = Block.to_dict(self)
+        data.update({"thickness": self.thickness, "color": self.color})
+        return data
 
 
 @dataclass(slots=True)
@@ -291,6 +433,17 @@ class Page:
     margins: Padding
     background: str = "#FFFFFF"
     blocks: list[Block] = field(default_factory=list)
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize page dimensions, background, and child blocks into a dict."""
+        return {
+            "index": self.index,
+            "size": self.size.to_dict(),
+            "margins": self.margins.to_dict(),
+            "background": self.background,
+            "block_count": len(self.blocks),
+            "blocks": [block.to_dict() for block in self.blocks],
+        }
 
 
 __all__ = [

@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import base64
+import copy
+import io
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -12,7 +16,10 @@ import numpy as np
 from numpy.typing import NDArray
 from PIL import Image
 
+from openstudio.core.errors import OpenStudioError
 from openstudio.core.geometry import Padding
+from openstudio.core.graph import StateDiff, TransactionRecord, VersionedStateGraph
+from openstudio.core.ipc import ViewportEvent
 from openstudio.core.protocols import RenderableCanvas
 from openstudio.core.session import Session
 from openstudio.document.blocks import (
@@ -28,6 +35,73 @@ from openstudio.document.blocks import (
     Spacer,
     Table,
 )
+from openstudio.document.exporter import DocumentExporter
+from openstudio.document.layout import DocumentLayoutSolver
+
+
+def _clone_block(block: Block) -> Block:
+    """Clone a block while preserving live ``RenderableCanvas`` references without deep-copying."""
+    if isinstance(block, CanvasEmbed):
+        return CanvasEmbed(
+            canvas=block.canvas,
+            width=block.width,
+            height=block.height,
+            caption=block.caption,
+            align=block.align,
+            id=block.id,
+            space_after=block.space_after,
+            bounds=block.bounds,
+        )
+    if isinstance(block, Grid):
+        return Grid(
+            blocks=[_clone_block(child) for child in block.blocks],
+            columns=block.columns if isinstance(block.columns, int) else list(block.columns),
+            gap=block.gap,
+            id=block.id,
+            space_after=block.space_after,
+            bounds=block.bounds,
+        )
+    return copy.deepcopy(block)
+
+
+def _clone_pages(pages: list[Page]) -> list[Page]:
+    """Deep-copy page lists and block dataclasses while keeping ``CanvasEmbed`` zero-copy."""
+    return [
+        Page(
+            index=p.index,
+            size=p.size,
+            margins=p.margins,
+            background=p.background,
+            blocks=[_clone_block(b) for b in p.blocks],
+        )
+        for p in pages
+    ]
+
+
+def _diff_pages(before: list[Page], after: list[Page]) -> StateDiff:
+    """Compute added, modified, and removed block IDs between two page lists."""
+    before_map = {b.id: b.to_dict() for p in before for b in p.blocks}
+    after_map = {b.id: b.to_dict() for p in after for b in p.blocks}
+    added = tuple(sorted(k for k in after_map if k not in before_map))
+    removed = tuple(sorted(k for k in before_map if k not in after_map))
+    modified = tuple(
+        sorted(k for k in after_map if k in before_map and before_map[k] != after_map[k])
+    )
+    return StateDiff(added=added, modified=modified, removed=removed)
+
+
+def _encode_png_b64(image: Image.Image, max_dim: int = 800) -> str:
+    """Encode a Pillow page image into a compact base64 PNG string for IPC preview."""
+    preview = image
+    if max(image.width, image.height) > max_dim:
+        scale = max_dim / float(max(image.width, image.height))
+        preview = image.resize(
+            (max(1, round(image.width * scale)), max(1, round(image.height * scale))),
+            Image.Resampling.BILINEAR,
+        )
+    buf = io.BytesIO()
+    preview.save(buf, format="PNG", compress_level=1)
+    return base64.b64encode(buf.getvalue()).decode("ascii")
 
 
 class Document:
@@ -68,11 +142,23 @@ class Document:
         session: Session | None = None,
     ) -> None:
         self._id: str = id if id is not None else f"doc_{uuid4().hex[:8]}"
-        self._raw_size: str | PageSize = size
-        self._raw_margins: Padding | float = margins
+        self._size: PageSize = PageSize.resolve(size)
+        self._margins: Padding = Padding.from_value(margins)
         self._title: str = title
-        self._auto_paginate: bool | None = auto_paginate
+        if auto_paginate is None:
+            self._auto_paginate: bool = self._size.name != "16:9"
+        else:
+            self._auto_paginate = bool(auto_paginate)
         self._session: Session | None = session
+
+        initial_page = Page(index=0, size=self._size, margins=self._margins, background="#FFFFFF")
+        self._graph: VersionedStateGraph[list[Page]] = VersionedStateGraph(
+            [initial_page],
+            clone_fn=_clone_pages,
+            diff_fn=_diff_pages,
+        )
+        if session is not None:
+            session.register(self)
 
     @property
     def id(self) -> str:
@@ -83,6 +169,77 @@ class Document:
     def title(self) -> str:
         """Return the document title."""
         return self._title
+
+    @property
+    def size(self) -> PageSize:
+        """Return the resolved ``PageSize`` of the document."""
+        return self._size
+
+    @property
+    def margins(self) -> Padding:
+        """Return the four-edge page margins in points."""
+        return self._margins
+
+    @property
+    def auto_paginate(self) -> bool:
+        """Return ``True`` when automatic page breaks are enabled."""
+        return self._auto_paginate
+
+    @property
+    def version(self) -> int:
+        """Return the current committed transaction version number."""
+        return self._graph.version
+
+    @property
+    def pages(self) -> tuple[Page, ...]:
+        """Return the logical pages of the document."""
+        return tuple(self._graph.state)
+
+    def _active_page(self) -> Page:
+        if not self._graph.state:
+            self._graph.state.append(
+                Page(index=0, size=self._size, margins=self._margins, background="#FFFFFF")
+            )
+        return self._graph.state[-1]
+
+    def _broadcast_commit(self, record: TransactionRecord, _state: list[Page]) -> None:
+        if self._session is None or not self._session.enable_ipc:
+            return
+        page_imgs = self.render_pages_images(dpi=96)
+        encoded_pages = [_encode_png_b64(img) for img in page_imgs]
+        event = ViewportEvent(
+            event_type="state_committed",
+            artifact_id=self._id,
+            artifact_kind="document",
+            version=record.version,
+            timestamp=record.timestamp,
+            label=record.label,
+            state=self.inspect_state(),
+            diff=record.diff.to_dict(),
+            preview_png_b64=encoded_pages[0] if encoded_pages else None,
+            pages_png_b64=encoded_pages,
+        )
+        self._session.broadcast(event)
+
+    def _broadcast_rollback(self, exc: BaseException, _state: list[Page]) -> None:
+        if self._session is None or not self._session.enable_ipc:
+            return
+        diagnostics = (
+            exc.to_dict()
+            if isinstance(exc, OpenStudioError)
+            else {"error_type": type(exc).__name__, "message": str(exc)}
+        )
+        event = ViewportEvent(
+            event_type="transaction_rolled_back",
+            artifact_id=self._id,
+            artifact_kind="document",
+            version=self._graph.version,
+            timestamp=time.time(),
+            label="rollback",
+            state=self.inspect_state(),
+            diagnostics=diagnostics,
+        )
+        self._session.broadcast(event)
 
     @contextmanager
     def transaction(
@@ -112,11 +269,18 @@ class Document:
         InvalidTransactionError
             Raised if transactions are nested on the same document.
         """
-        if self._id != "":
-            raise NotImplementedError(
-                "Phase 0 stub: Document.transaction is implemented in Phase 3."
-            )
-        yield self
+
+        def _validate(_state: list[Page]) -> None:
+            if validate_layout:
+                self.verify_layout()
+
+        with self._graph.transaction(
+            label=label,
+            validator=_validate,
+            on_commit=self._broadcast_commit,
+            on_rollback=self._broadcast_rollback,
+        ):
+            yield self
 
     def add_page(self, background: str = "#FFFFFF") -> Page:
         """Append a new explicit ``Page`` to the document and make it the active target.
@@ -131,7 +295,17 @@ class Document:
         Page
             Newly appended ``Page`` container.
         """
-        raise NotImplementedError("Phase 0 stub: Document.add_page is implemented in Phase 3.")
+        new_page = Page(
+            index=len(self._graph.state),
+            size=self._size,
+            margins=self._margins,
+            background=background,
+        )
+        self._graph.state.append(new_page)
+        return new_page
+
+    def _append_block(self, block: Block) -> None:
+        self._active_page().blocks.append(block)
 
     def add_heading(
         self,
@@ -165,7 +339,16 @@ class Document:
         Heading
             Created ``Heading`` block.
         """
-        raise NotImplementedError("Phase 0 stub: Document.add_heading is implemented in Phase 3.")
+        block = Heading(
+            text=text,
+            level=level,
+            color=color,
+            align=align,
+            space_after=space_after,
+            id=id if id is not None else f"heading_{uuid4().hex[:8]}",
+        )
+        self._append_block(block)
+        return block
 
     def add_paragraph(
         self,
@@ -202,7 +385,17 @@ class Document:
         Paragraph
             Created ``Paragraph`` block.
         """
-        raise NotImplementedError("Phase 0 stub: Document.add_paragraph is implemented in Phase 3.")
+        block = Paragraph(
+            text=text,
+            font_size=font_size,
+            line_height=line_height,
+            color=color,
+            align=align,
+            space_after=space_after,
+            id=id if id is not None else f"para_{uuid4().hex[:8]}",
+        )
+        self._append_block(block)
+        return block
 
     def add_bullet_list(
         self,
@@ -239,9 +432,17 @@ class Document:
         BulletList
             Created ``BulletList`` block.
         """
-        raise NotImplementedError(
-            "Phase 0 stub: Document.add_bullet_list is implemented in Phase 3."
+        block = BulletList(
+            items=list(items),
+            font_size=font_size,
+            color=color,
+            indent=indent,
+            item_gap=item_gap,
+            space_after=space_after,
+            id=id if id is not None else f"bullets_{uuid4().hex[:8]}",
         )
+        self._append_block(block)
+        return block
 
     def add_grid(
         self,
@@ -272,7 +473,15 @@ class Document:
         Grid
             Created ``Grid`` block.
         """
-        raise NotImplementedError("Phase 0 stub: Document.add_grid is implemented in Phase 3.")
+        block = Grid(
+            blocks=list(blocks),
+            columns=columns if isinstance(columns, int) else list(columns),
+            gap=gap,
+            space_after=space_after,
+            id=id if id is not None else f"grid_{uuid4().hex[:8]}",
+        )
+        self._append_block(block)
+        return block
 
     def add_table(
         self,
@@ -318,7 +527,20 @@ class Document:
         Table
             Created ``Table`` block.
         """
-        raise NotImplementedError("Phase 0 stub: Document.add_table is implemented in Phase 3.")
+        block = Table(
+            headers=list(headers),
+            rows=[list(row) for row in rows],
+            col_widths=list(col_widths) if col_widths is not None else None,
+            header_bg=header_bg,
+            header_fg=header_fg,
+            zebra_bg=zebra_bg,
+            font_size=font_size,
+            cell_padding=cell_padding,
+            space_after=space_after,
+            id=id if id is not None else f"table_{uuid4().hex[:8]}",
+        )
+        self._append_block(block)
+        return block
 
     def add_canvas_embed(
         self,
@@ -355,9 +577,17 @@ class Document:
         CanvasEmbed
             Created ``CanvasEmbed`` block.
         """
-        raise NotImplementedError(
-            "Phase 0 stub: Document.add_canvas_embed is implemented in Phase 3."
+        block = CanvasEmbed(
+            canvas=canvas,
+            width=width,
+            height=height,
+            caption=caption,
+            align=align,
+            space_after=space_after,
+            id=id if id is not None else f"embed_{uuid4().hex[:8]}",
         )
+        self._append_block(block)
+        return block
 
     def add_spacer(self, height: float = 16.0, *, id: str | None = None) -> Spacer:
         """Append an explicit vertical ``Spacer`` block to the active page.
@@ -374,7 +604,13 @@ class Document:
         Spacer
             Created ``Spacer`` block.
         """
-        raise NotImplementedError("Phase 0 stub: Document.add_spacer is implemented in Phase 3.")
+        block = Spacer(
+            height=height,
+            space_after=0.0,
+            id=id if id is not None else f"spacer_{uuid4().hex[:8]}",
+        )
+        self._append_block(block)
+        return block
 
     def add_divider(
         self,
@@ -402,7 +638,14 @@ class Document:
         Divider
             Created ``Divider`` block.
         """
-        raise NotImplementedError("Phase 0 stub: Document.add_divider is implemented in Phase 3.")
+        block = Divider(
+            thickness=thickness,
+            color=color,
+            space_after=space_after,
+            id=id if id is not None else f"divider_{uuid4().hex[:8]}",
+        )
+        self._append_block(block)
+        return block
 
     def verify_layout(self) -> None:
         """Run the two-pass layout solver and assert zero page or column overflows.
@@ -413,7 +656,12 @@ class Document:
             Raised with exact point overflow delta and remediation instructions when
             blocks exceed printable boundaries.
         """
-        raise NotImplementedError("Phase 0 stub: Document.verify_layout is implemented in Phase 3.")
+        DocumentLayoutSolver.solve(
+            self._graph.state,
+            self._size,
+            self._margins,
+            auto_paginate=self._auto_paginate,
+        )
 
     def render_pdf_bytes(self) -> bytes:
         """Solve layout and generate a complete vector PDF byte buffer in memory.
@@ -423,8 +671,17 @@ class Document:
         bytes
             In-memory PDF binary content.
         """
-        raise NotImplementedError(
-            "Phase 0 stub: Document.render_pdf_bytes is implemented in Phase 3."
+        solved_pages, backgrounds = DocumentLayoutSolver.solve_with_backgrounds(
+            self._graph.state,
+            self._size,
+            self._margins,
+            auto_paginate=self._auto_paginate,
+        )
+        return DocumentExporter.render_pdf_bytes(
+            solved_pages,
+            backgrounds,
+            self._size,
+            title=self._title,
         )
 
     def export_pdf(self, path: str | Path) -> Path:
@@ -440,7 +697,10 @@ class Document:
         Path
             Resolved ``Path`` to the written PDF file.
         """
-        raise NotImplementedError("Phase 0 stub: Document.export_pdf is implemented in Phase 3.")
+        out_path = Path(path)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_bytes(self.render_pdf_bytes())
+        return out_path.resolve()
 
     def render_pages_images(self, *, dpi: int = 144) -> list[Image.Image]:
         """Render all document pages into RGBA ``PIL.Image.Image`` previews via ``pypdfium2``.
@@ -455,9 +715,7 @@ class Document:
         list[Image.Image]
             Ordered list of RGBA Pillow images, one per rendered page.
         """
-        raise NotImplementedError(
-            "Phase 0 stub: Document.render_pages_images is implemented in Phase 3."
-        )
+        return DocumentExporter.render_pages_images(self.render_pdf_bytes(), dpi=dpi)
 
     def render_pages_arrays(self, *, dpi: int = 144) -> list[NDArray[np.uint8]]:
         """Render all document pages into ``(H, W, 4)`` RGBA ``uint8`` NumPy arrays.
@@ -472,9 +730,7 @@ class Document:
         list[NDArray[np.uint8]]
             Ordered list of RGBA NumPy arrays, one per rendered page.
         """
-        raise NotImplementedError(
-            "Phase 0 stub: Document.render_pages_arrays is implemented in Phase 3."
-        )
+        return DocumentExporter.render_pages_arrays(self.render_pdf_bytes(), dpi=dpi)
 
     def export_pages_png(
         self,
@@ -499,9 +755,15 @@ class Document:
         list[Path]
             Ordered list of resolved ``Path`` objects for all exported PNG pages.
         """
-        raise NotImplementedError(
-            "Phase 0 stub: Document.export_pages_png is implemented in Phase 3."
-        )
+        out_dir = Path(output_dir)
+        out_dir.mkdir(parents=True, exist_ok=True)
+        images = self.render_pages_images(dpi=dpi)
+        written: list[Path] = []
+        for idx, img in enumerate(images, start=1):
+            target = out_dir / f"{prefix}_{idx:02d}.png"
+            img.save(target, format="PNG")
+            written.append(target.resolve())
+        return written
 
     def inspect_state(self) -> dict[str, Any]:
         """Return a JSON-serializable snapshot of solved pages, blocks, and bounds.
@@ -511,7 +773,17 @@ class Document:
         dict[str, Any]
             Structured document tree and solved ``Rect`` metrics for LLM inspection.
         """
-        raise NotImplementedError("Phase 0 stub: Document.inspect_state is implemented in Phase 3.")
+        return {
+            "id": self._id,
+            "kind": "document",
+            "title": self._title,
+            "version": self._graph.version,
+            "size": self._size.to_dict(),
+            "margins": self._margins.to_dict(),
+            "auto_paginate": self._auto_paginate,
+            "page_count": len(self._graph.state),
+            "pages": [page.to_dict() for page in self._graph.state],
+        }
 
 
 __all__ = ["Document"]
