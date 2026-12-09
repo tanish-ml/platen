@@ -291,6 +291,38 @@ class TimelineOverlapError(OpenStudioError):
         )
 
 
+class TimelineSyncError(OpenStudioError):
+    """Signal audio-video synchronization drift or audio cue overrun on a ``Timeline``.
+
+    Parameters
+    ----------
+    message : str
+        Diagnostic message detailing the cue ID and timing drift in seconds.
+    remediation : str or None, default=None
+        Suggested cue timing trim or timeline duration extension.
+    suggestion : str or None, default=None
+        Optional alias for ``remediation``.
+    details : dict[str, Any] or None, default=None
+        Structured timing payload with cue ID, cue end, and timeline duration.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        remediation: str | None = None,
+        suggestion: str | None = None,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(
+            message,
+            code="OS-E302",
+            remediation=remediation,
+            suggestion=suggestion,
+            details=details,
+        )
+
+
 __all__ = [
     "ContrastError",
     "InvalidTransactionError",
@@ -300,4 +332,5 @@ __all__ = [
     "OpenStudioError",
     "SpatialBoundsError",
     "TimelineOverlapError",
+    "TimelineSyncError",
 ]

@@ -10,12 +10,15 @@ from typing import Any
 
 from openstudio import (
     Anchor,
+    AudioCue,
     BlendMode,
     BrandTheme,
     BulletList,
     Callout,
+    Camera2D,
     Canvas,
     CanvasEmbed,
+    Caption,
     Chart,
     Clip,
     ColorAdjustment,
@@ -296,7 +299,17 @@ def build_api_schemas() -> dict[str, dict[str, Any]]:
         "primary_class": generate_class_schema(Timeline),
         "supporting_types": [
             generate_class_schema(cls)
-            for cls in (Session, Track, Clip, Keyframe, Easing, Transition)
+            for cls in (
+                Session,
+                Track,
+                Clip,
+                Keyframe,
+                Easing,
+                Transition,
+                Camera2D,
+                Caption,
+                AudioCue,
+            )
         ],
     }
     return {"canvas": canvas_schema, "document": document_schema, "timeline": timeline_schema}

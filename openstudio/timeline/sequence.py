@@ -6,8 +6,9 @@ import base64
 import copy
 import io
 import time
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -25,13 +26,21 @@ from openstudio.canvas.effects import (
     render_gradient_image,
     serialize_fill,
 )
-from openstudio.core.errors import OpenStudioError, TimelineOverlapError
+from openstudio.core.errors import OpenStudioError, TimelineOverlapError, TimelineSyncError
 from openstudio.core.graph import StateDiff, TransactionRecord, VersionedStateGraph
 from openstudio.core.ipc import ViewportEvent
 from openstudio.core.protocols import RenderableCanvas
 from openstudio.core.session import Session
 from openstudio.core.theme import BrandTheme
+from openstudio.timeline.camera import Camera2D
+from openstudio.timeline.captions import (
+    AudioCue,
+    Caption,
+    format_srt,
+    render_caption_overlay,
+)
 from openstudio.timeline.tracks import AnimatableFloat, Clip, ClipSource, Track, Transition
+from openstudio.timeline.video_exporter import export_mp4 as _export_mp4_file
 
 
 def _clone_clip(clip: Clip) -> Clip:
@@ -51,25 +60,46 @@ def _clone_clip(clip: Clip) -> Clip:
     )
 
 
-def _clone_tracks(tracks: dict[str, Track]) -> dict[str, Track]:
-    """Deep-copy track dictionary while keeping embedded ``RenderableCanvas`` zero-copy."""
-    return {
-        tid: Track(
-            id=tr.id,
-            z_index=tr.z_index,
-            clips=[_clone_clip(c) for c in tr.clips],
-        )
-        for tid, tr in tracks.items()
-    }
+@dataclass(slots=True)
+class _TimelineState:
+    """Internal versioned snapshot container for tracks, camera, captions, and audio cues."""
+
+    tracks: dict[str, Track] = field(default_factory=dict)
+    camera: Camera2D = field(default_factory=Camera2D)
+    captions: list[Caption] = field(default_factory=list)
+    caption_style: str = "pill_dark"
+    audio_cues: list[AudioCue] = field(default_factory=list)
 
 
-def _diff_tracks(before: dict[str, Track], after: dict[str, Track]) -> StateDiff:
-    """Compute added, modified, and removed clip IDs across all tracks."""
-    b_clips = {c.id: c.to_dict() for tr in before.values() for c in tr.clips}
-    a_clips = {c.id: c.to_dict() for tr in after.values() for c in tr.clips}
-    added = tuple(sorted(k for k in a_clips if k not in b_clips))
-    removed = tuple(sorted(k for k in b_clips if k not in a_clips))
-    modified = tuple(sorted(k for k in a_clips if k in b_clips and b_clips[k] != a_clips[k]))
+def _clone_timeline_state(state: _TimelineState) -> _TimelineState:
+    """Deep-copy timeline state while keeping embedded ``RenderableCanvas`` zero-copy."""
+    return _TimelineState(
+        tracks={
+            tid: Track(
+                id=tr.id,
+                z_index=tr.z_index,
+                clips=[_clone_clip(c) for c in tr.clips],
+            )
+            for tid, tr in state.tracks.items()
+        },
+        camera=copy.deepcopy(state.camera),
+        captions=copy.deepcopy(state.captions),
+        caption_style=state.caption_style,
+        audio_cues=copy.deepcopy(state.audio_cues),
+    )
+
+
+def _diff_timeline_state(before: _TimelineState, after: _TimelineState) -> StateDiff:
+    """Compute added, modified, and removed clip and audio cue IDs."""
+    b_items: dict[str, Any] = {c.id: c.to_dict() for tr in before.tracks.values() for c in tr.clips}
+    a_items: dict[str, Any] = {c.id: c.to_dict() for tr in after.tracks.values() for c in tr.clips}
+    for cue in before.audio_cues:
+        b_items[cue.id] = cue.to_dict()
+    for cue in after.audio_cues:
+        a_items[cue.id] = cue.to_dict()
+    added = tuple(sorted(k for k in a_items if k not in b_items))
+    removed = tuple(sorted(k for k in b_items if k not in a_items))
+    modified = tuple(sorted(k for k in a_items if k in b_items and b_items[k] != a_items[k]))
     return StateDiff(added=added, modified=modified, removed=removed)
 
 
@@ -185,10 +215,10 @@ class Timeline:
         self._fps: int = int(fps)
         self._background: FillSpec = resolved_bg
         self._session: Session | None = session
-        self._graph: VersionedStateGraph[dict[str, Track]] = VersionedStateGraph(
-            {},
-            clone_fn=_clone_tracks,
-            diff_fn=_diff_tracks,
+        self._graph: VersionedStateGraph[_TimelineState] = VersionedStateGraph(
+            _TimelineState(),
+            clone_fn=_clone_timeline_state,
+            diff_fn=_diff_timeline_state,
         )
         if session is not None:
             session.register(self)
@@ -221,12 +251,27 @@ class Timeline:
     @property
     def tracks(self) -> tuple[Track, ...]:
         """Return all tracks ordered by ascending ``z_index``."""
-        return tuple(sorted(self._graph.state.values(), key=lambda tr: tr.z_index))
+        return tuple(sorted(self._graph.state.tracks.values(), key=lambda tr: tr.z_index))
+
+    @property
+    def camera(self) -> Camera2D:
+        """Return the 2D virtual camera rig attached to this timeline."""
+        return self._graph.state.camera
+
+    @property
+    def captions(self) -> tuple[Caption, ...]:
+        """Return all timed kinetic captions registered on this timeline."""
+        return tuple(self._graph.state.captions)
+
+    @property
+    def audio_cues(self) -> tuple[AudioCue, ...]:
+        """Return all audio cues registered on this timeline."""
+        return tuple(self._graph.state.audio_cues)
 
     @property
     def duration(self) -> float:
         """Return total sequence duration in seconds across all tracks."""
-        ends = [clip.end for tr in self._graph.state.values() for clip in tr.clips]
+        ends = [clip.end for tr in self._graph.state.tracks.values() for clip in tr.clips]
         return max(ends, default=0.0)
 
     @property
@@ -234,7 +279,7 @@ class Timeline:
         """Return total integer frame count at ``self.fps``."""
         return max(1, round(self.duration * self._fps)) if self.duration > 0.0 else 1
 
-    def _broadcast_commit(self, record: TransactionRecord, _state: dict[str, Track]) -> None:
+    def _broadcast_commit(self, record: TransactionRecord, _state: _TimelineState) -> None:
         if self._session is None or not self._session.enable_ipc:
             return
         sample_count = min(12, self.frame_count)
@@ -257,7 +302,7 @@ class Timeline:
         )
         self._session.broadcast(event)
 
-    def _broadcast_rollback(self, exc: BaseException, _state: dict[str, Track]) -> None:
+    def _broadcast_rollback(self, exc: BaseException, _state: _TimelineState) -> None:
         if self._session is None or not self._session.enable_ipc:
             return
         diagnostics = (
@@ -283,12 +328,15 @@ class Timeline:
         label: str = "timeline_edit",
         *,
         validate_overlaps: bool = True,
+        validate_sync: bool = False,
     ) -> Iterator[Timeline]:
         """Open an atomic copy-on-write mutation transaction on the timeline."""
 
-        def _validate(_state: dict[str, Track]) -> None:
+        def _validate(_state: _TimelineState) -> None:
             if validate_overlaps:
                 self.assert_no_track_overlaps()
+            if validate_sync:
+                self.assert_audio_video_sync()
 
         with self._graph.transaction(
             label=label,
@@ -318,12 +366,12 @@ class Timeline:
         """Create and register a new ordered ``Track`` on the timeline."""
         track_id = id if id is not None else f"track_{uuid4().hex[:8]}"
         next_z = (
-            max((tr.z_index for tr in self._graph.state.values()), default=-1) + 1
+            max((tr.z_index for tr in self._graph.state.tracks.values()), default=-1) + 1
             if z_index is None
             else int(z_index)
         )
         track = Track(id=track_id, z_index=next_z)
-        self._graph.state[track_id] = track
+        self._graph.state.tracks[track_id] = track
         return track
 
     def add_clip(
@@ -342,7 +390,7 @@ class Timeline:
         id: str | None = None,
     ) -> Clip:
         """Add a ``Clip`` onto ``track_id`` (creating the track if not yet present)."""
-        track = self._graph.state.get(track_id)
+        track = self._graph.state.tracks.get(track_id)
         if track is None:
             track = self.add_track(id=track_id)
         clip = Clip(
@@ -359,6 +407,87 @@ class Timeline:
         )
         track.clips.append(clip)
         return clip
+
+    def add_captions(
+        self,
+        captions: Sequence[Caption],
+        *,
+        style: str = "pill_dark",
+    ) -> list[Caption]:
+        """Register kinetic subtitle ``Caption`` segments rendered onto video frames.
+
+        Parameters
+        ----------
+        captions : Sequence[Caption]
+            Ordered timed caption segments.
+        style : str, default="pill_dark"
+            Visual overlay style (``"pill_dark"``, ``"bold_outline"``, or ``"minimal"``).
+
+        Returns
+        -------
+        list[Caption]
+            List of registered ``Caption`` instances.
+        """
+        if style not in {"pill_dark", "bold_outline", "minimal"}:
+            raise ValueError(
+                f"Unknown caption style {style!r}. Expected 'pill_dark', 'bold_outline', or "
+                "'minimal'."
+            )
+        self._graph.state.caption_style = style
+        added = list(captions)
+        self._graph.state.captions.extend(added)
+        return added
+
+    def add_audio_cue(self, cue: AudioCue) -> AudioCue:
+        """Register a timed ``AudioCue`` on the timeline for audio-video sync validation.
+
+        Parameters
+        ----------
+        cue : AudioCue
+            Timed audio cue metadata.
+
+        Returns
+        -------
+        AudioCue
+            Registered audio cue.
+        """
+        self._graph.state.audio_cues.append(cue)
+        return cue
+
+    def assert_audio_video_sync(self, *, tolerance: float = 0.05) -> None:
+        """Assert that all ``AudioCue`` segments stay within video duration plus ``tolerance``.
+
+        Parameters
+        ----------
+        tolerance : float, default=0.05
+            Allowed timing drift tolerance in seconds.
+
+        Raises
+        ------
+        TimelineSyncError
+            Raised (``OS-E302``) when an audio cue overruns the video timeline duration.
+        """
+        vid_dur = self.duration
+        for cue in self._graph.state.audio_cues:
+            drift = cue.end - vid_dur
+            if drift > tolerance + 1e-6:
+                raise TimelineSyncError(
+                    f"AudioCue {cue.id!r} ({cue.label or 'unnamed'}) ends at {cue.end:.3f}s, "
+                    f"overrunning video duration {vid_dur:.3f}s by {drift:.3f}s "
+                    f"(tolerance={tolerance:.3f}s).",
+                    remediation=(
+                        f"Trim AudioCue {cue.id!r} duration to "
+                        f"<= {max(0.0, vid_dur - cue.start):.3f}s "
+                        "or extend video clip durations to match."
+                    ),
+                    details={
+                        "cue_id": cue.id,
+                        "cue_end": round(cue.end, 4),
+                        "video_duration": round(vid_dur, 4),
+                        "drift_seconds": round(drift, 4),
+                        "tolerance": tolerance,
+                    },
+                )
 
     def assert_no_track_overlaps(self) -> None:
         """Assert that no two clips on the same track overlap in time.
@@ -492,6 +621,16 @@ class Timeline:
                         source=(sx0, sy0, sx0 + (dst_x1 - dst_x0), sy0 + (dst_y1 - dst_y0)),
                     )
 
+        frame = self._graph.state.camera.apply_to_frame(frame, t)
+
+        for cap in self._graph.state.captions:
+            if cap.is_active(t):
+                frame = render_caption_overlay(
+                    frame,
+                    cap,
+                    style=self._graph.state.caption_style,
+                )
+
         return frame
 
     def frame_as_canvas(self, t: float) -> TimelineFrameAdapter:
@@ -566,8 +705,51 @@ class Timeline:
             written.append(target.resolve())
         return written
 
+    def export_mp4(
+        self,
+        path: str | Path,
+        *,
+        crf: int = 20,
+        preset: str = "medium",
+    ) -> Path:
+        """Render and encode the timeline into an H.264 ``.mp4`` video file headlessly.
+
+        Parameters
+        ----------
+        path : str or Path
+            Destination ``.mp4`` file path.
+        crf : int, default=20
+            Constant Rate Factor controlling H.264 quality (lower = higher quality).
+        preset : str, default="medium"
+            x264 speed/compression preset.
+
+        Returns
+        -------
+        Path
+            Resolved path to the written ``.mp4`` file.
+        """
+        return _export_mp4_file(self, path, crf=crf, preset=preset)
+
+    def export_srt(self, path: str | Path) -> Path:
+        """Export registered kinetic captions as a SubRip (``.srt``) subtitle file.
+
+        Parameters
+        ----------
+        path : str or Path
+            Destination ``.srt`` file path.
+
+        Returns
+        -------
+        Path
+            Resolved path to the written ``.srt`` file.
+        """
+        out_path = Path(path)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(format_srt(self._graph.state.captions), encoding="utf-8")
+        return out_path.resolve()
+
     def inspect_state(self) -> dict[str, Any]:
-        """Return a JSON-serializable snapshot of tracks, clips, duration, and fps."""
+        """Return a JSON-serializable snapshot of tracks, clips, camera, captions, and cues."""
         return {
             "id": self._id,
             "kind": "timeline",
@@ -578,8 +760,12 @@ class Timeline:
             "duration": round(self.duration, 4),
             "frame_count": self.frame_count,
             "background": serialize_fill(self._background),
-            "track_count": len(self._graph.state),
+            "track_count": len(self._graph.state.tracks),
             "tracks": [tr.to_dict() for tr in self.tracks],
+            "camera": self._graph.state.camera.to_dict(),
+            "caption_style": self._graph.state.caption_style,
+            "captions": [c.to_dict() for c in self._graph.state.captions],
+            "audio_cues": [cue.to_dict() for cue in self._graph.state.audio_cues],
         }
 
 

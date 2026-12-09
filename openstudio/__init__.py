@@ -32,6 +32,7 @@ from openstudio.core import (
     Session,
     SpatialBoundsError,
     TimelineOverlapError,
+    TimelineSyncError,
     errors,
 )
 from openstudio.document import (
@@ -53,6 +54,9 @@ from openstudio.document import (
     TableOfContents,
 )
 from openstudio.timeline import (
+    AudioCue,
+    Camera2D,
+    Caption,
     Clip,
     Easing,
     Keyframe,
@@ -63,13 +67,16 @@ from openstudio.timeline import (
 
 __all__ = [
     "Anchor",
+    "AudioCue",
     "BlendMode",
     "Block",
     "BrandTheme",
     "BulletList",
     "Callout",
+    "Camera2D",
     "Canvas",
     "CanvasEmbed",
+    "Caption",
     "Chart",
     "Clip",
     "ColorAdjustment",
@@ -109,6 +116,7 @@ __all__ = [
     "TextLayer",
     "Timeline",
     "TimelineOverlapError",
+    "TimelineSyncError",
     "Track",
     "Transition",
     "errors",

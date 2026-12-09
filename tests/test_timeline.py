@@ -119,3 +119,63 @@ def test_three_way_canvas_timeline_document_pipeline(tmp_path: Path) -> None:
         doc.add_heading("Hero Frame Capture", level=1)
         doc.add_canvas_embed(tl.frame_as_canvas(0.7), width=320.0, caption="t=0.7s")
     assert doc.render_pdf_bytes().startswith(b"%PDF-")
+
+
+def test_phase13_camera2d_captions_srt_mp4_and_sync_rollback(tmp_path: Path) -> None:
+    """Verify Camera2D zoom/pan, captions, SRT/MP4 export, and TimelineSyncError rollback."""
+    from openstudio import AudioCue, Caption, FontStyle, TimelineSyncError
+
+    scene = Canvas(width=320, height=180, background="#0F172A", id="cam_scene")
+    with scene.transaction("draw_scene"):
+        card = scene.add_shape("rect", width=160, height=90, fill="#38BDF8", corner_radius=12.0)
+        scene.align_to(card.id, anchor=Anchor.CENTER)
+        lbl = scene.add_text("CAMERA RIG", font_style=FontStyle.BOLD, font_size=22, color="#0F172A")
+        scene.align_to(lbl.id, target=card.id, anchor=Anchor.CENTER)
+
+    tl = Timeline(width=320, height=180, fps=10, background="#0B1120", id="p13_video")
+    with tl.transaction("build_video", validate_sync=True):
+        tl.add_clip("main", scene, start=0.0, duration=1.0, id="clip_main")
+        tl.camera.add_keyframe(0.0, zoom=1.0, x=0.0, y=0.0, rotation=0.0, easing="ease_in_out")
+        tl.camera.add_keyframe(1.0, zoom=1.35, x=24.0, y=-10.0, rotation=3.0)
+        tl.add_captions(
+            [
+                Caption(0.0, 0.5, "Headless Motion Engine", highlight_word="Motion"),
+                Caption(0.5, 1.0, "Zero-Copy Video Export", highlight_word="Video"),
+            ],
+            style="pill_dark",
+        )
+        tl.add_audio_cue(AudioCue(id="vo_intro", start=0.0, duration=0.95, label="voiceover"))
+
+    # Verify Camera2D interpolation & visible frame transformation
+    cam_mid = tl.camera.evaluate(0.5)
+    assert 1.1 < cam_mid["zoom"] < 1.25
+    frame_start = np.array(tl.render_frame(0.0), dtype=np.uint8)
+    frame_late = np.array(tl.render_frame(0.8), dtype=np.uint8)
+    assert not np.array_equal(frame_start, frame_late)
+
+    # Verify SRT subtitle export
+    srt_path = tl.export_srt(tmp_path / "captions.srt")
+    srt_text = srt_path.read_text(encoding="utf-8")
+    assert "00:00:00,000 --> 00:00:00,500" in srt_text
+    assert "Headless Motion Engine" in srt_text
+    assert "00:00:00,500 --> 00:00:01,000" in srt_text
+
+    # Verify real H.264 MP4 export with ISO-BMFF ftyp box header
+    mp4_path = tl.export_mp4(tmp_path / "teaser.mp4", crf=24, preset="ultrafast")
+    assert mp4_path.exists()
+    mp4_bytes = mp4_path.read_bytes()
+    assert len(mp4_bytes) > 1000
+    assert b"ftyp" in mp4_bytes[:32]
+
+    # Verify AudioCue overrun raises TimelineSyncError (OS-E302) and rolls back cleanly
+    pre_version = tl.version
+    with (
+        pytest.raises(TimelineSyncError) as exc_info,
+        tl.transaction("bad_audio", validate_sync=True),
+    ):
+        tl.add_audio_cue(AudioCue(id="too_long", start=0.0, duration=2.5, label="overflow_vo"))
+
+    assert exc_info.value.code == "OS-E302"
+    assert tl.version == pre_version
+    assert len(tl.audio_cues) == 1
+    assert tl.audio_cues[0].id == "vo_intro"

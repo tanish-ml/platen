@@ -16,6 +16,8 @@ dependencies = [
     "pydantic>=2.8.0",
     "mcp>=1.2.0",
     "python-docx>=1.1.0",
+    "imageio>=2.35.0",
+    "imageio-ffmpeg>=0.5.1",
 ]
 
 [project.scripts]
@@ -53,7 +55,7 @@ strict = true
 warn_unreachable = true
 
 [[tool.mypy.overrides]]
-module = ["reportlab.*", "pypdfium2.*", "docx.*"]
+module = ["reportlab.*", "pypdfium2.*", "docx.*", "imageio.*", "imageio_ffmpeg.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

@@ -73,6 +73,21 @@
     },
     "properties": [
       {
+        "name": "audio_cues",
+        "type": "tuple[AudioCue, ...]",
+        "summary": "Return all audio cues registered on this timeline."
+      },
+      {
+        "name": "camera",
+        "type": "Camera2D",
+        "summary": "Return the 2D virtual camera rig attached to this timeline."
+      },
+      {
+        "name": "captions",
+        "type": "tuple[Caption, ...]",
+        "summary": "Return all timed kinetic captions registered on this timeline."
+      },
+      {
         "name": "duration",
         "type": "float",
         "summary": "Return total sequence duration in seconds across all tracks."
@@ -114,6 +129,62 @@
       }
     ],
     "methods": [
+      {
+        "name": "add_audio_cue",
+        "summary": "Register a timed ``AudioCue`` on the timeline for audio-video sync validation.",
+        "parameters": [
+          {
+            "name": "cue",
+            "annotation": "AudioCue",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "Timed audio cue metadata."
+          }
+        ],
+        "return_type": "AudioCue",
+        "returns": [
+          {
+            "name": "AudioCue",
+            "type": "",
+            "description": "Registered audio cue."
+          }
+        ],
+        "raises": [],
+        "examples": []
+      },
+      {
+        "name": "add_captions",
+        "summary": "Register kinetic subtitle ``Caption`` segments rendered onto video frames.",
+        "parameters": [
+          {
+            "name": "captions",
+            "annotation": "Sequence[Caption]",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "Ordered timed caption segments."
+          },
+          {
+            "name": "style",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "pill_dark",
+            "description": "Visual overlay style (``\"pill_dark\"``, ``\"bold_outline\"``, or ``\"minimal\"``)."
+          }
+        ],
+        "return_type": "list[Caption]",
+        "returns": [
+          {
+            "name": "list[Caption]",
+            "type": "",
+            "description": "List of registered ``Caption`` instances."
+          }
+        ],
+        "raises": [],
+        "examples": []
+      },
       {
         "name": "add_clip",
         "summary": "Add a ``Clip`` onto ``track_id`` (creating the track if not yet present).",
@@ -236,6 +307,30 @@
         "return_type": "Track",
         "returns": [],
         "raises": [],
+        "examples": []
+      },
+      {
+        "name": "assert_audio_video_sync",
+        "summary": "Assert that all ``AudioCue`` segments stay within video duration plus ``tolerance``.",
+        "parameters": [
+          {
+            "name": "tolerance",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 0.05,
+            "description": "Allowed timing drift tolerance in seconds."
+          }
+        ],
+        "return_type": "None",
+        "returns": [],
+        "raises": [
+          {
+            "name": "TimelineSyncError",
+            "type": "",
+            "description": "Raised (``OS-E302``) when an audio cue overruns the video timeline duration."
+          }
+        ],
         "examples": []
       },
       {
@@ -362,6 +457,70 @@
         "examples": []
       },
       {
+        "name": "export_mp4",
+        "summary": "Render and encode the timeline into an H.264 ``.mp4`` video file headlessly.",
+        "parameters": [
+          {
+            "name": "path",
+            "annotation": "str | Path",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "Destination ``.mp4`` file path."
+          },
+          {
+            "name": "crf",
+            "annotation": "int",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 20,
+            "description": "Constant Rate Factor controlling H.264 quality (lower = higher quality)."
+          },
+          {
+            "name": "preset",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "medium",
+            "description": "x264 speed/compression preset."
+          }
+        ],
+        "return_type": "Path",
+        "returns": [
+          {
+            "name": "Path",
+            "type": "",
+            "description": "Resolved path to the written ``.mp4`` file."
+          }
+        ],
+        "raises": [],
+        "examples": []
+      },
+      {
+        "name": "export_srt",
+        "summary": "Export registered kinetic captions as a SubRip (``.srt``) subtitle file.",
+        "parameters": [
+          {
+            "name": "path",
+            "annotation": "str | Path",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "Destination ``.srt`` file path."
+          }
+        ],
+        "return_type": "Path",
+        "returns": [
+          {
+            "name": "Path",
+            "type": "",
+            "description": "Resolved path to the written ``.srt`` file."
+          }
+        ],
+        "raises": [],
+        "examples": []
+      },
+      {
         "name": "frame_as_canvas",
         "summary": "Return a zero-copy ``RenderableCanvas`` adapter sampling this timeline at ``t``.",
         "parameters": [
@@ -390,7 +549,7 @@
       },
       {
         "name": "inspect_state",
-        "summary": "Return a JSON-serializable snapshot of tracks, clips, duration, and fps.",
+        "summary": "Return a JSON-serializable snapshot of tracks, clips, camera, captions, and cues.",
         "parameters": [],
         "return_type": "dict[str, Any]",
         "returns": [],
@@ -475,6 +634,14 @@
             "kind": "keyword_only",
             "required": false,
             "default": true,
+            "description": ""
+          },
+          {
+            "name": "validate_sync",
+            "annotation": "bool",
+            "kind": "keyword_only",
+            "required": false,
+            "default": false,
             "description": ""
           }
         ],
@@ -1006,6 +1173,350 @@
         {
           "name": "to_dict",
           "summary": "Serialize transition specification into a JSON-compatible dictionary.",
+          "parameters": [],
+          "return_type": "dict[str, Any]",
+          "returns": [],
+          "raises": [],
+          "examples": []
+        }
+      ],
+      "examples": []
+    },
+    {
+      "class_name": "Camera2D",
+      "module": "openstudio.timeline.camera",
+      "summary": "Animate 2D camera pan (``x``, ``y``), ``zoom``, and ``rotation`` across a timeline.",
+      "constructor": {
+        "name": "__init__",
+        "summary": "Initialize self.  See help(type(self)) for accurate signature.",
+        "parameters": [
+          {
+            "name": "x_keyframes",
+            "annotation": "list[Keyframe]",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "<factory>",
+            "description": ""
+          },
+          {
+            "name": "y_keyframes",
+            "annotation": "list[Keyframe]",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "<factory>",
+            "description": ""
+          },
+          {
+            "name": "zoom_keyframes",
+            "annotation": "list[Keyframe]",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "<factory>",
+            "description": ""
+          },
+          {
+            "name": "rotation_keyframes",
+            "annotation": "list[Keyframe]",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "<factory>",
+            "description": ""
+          }
+        ],
+        "return_type": "None",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      "properties": [],
+      "methods": [
+        {
+          "name": "add_keyframe",
+          "summary": "Register one or more camera transform keyframes at timestamp ``time``.",
+          "parameters": [
+            {
+              "name": "time",
+              "annotation": "float",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": "Keyframe timestamp in seconds (must be ``>= 0.0``)."
+            },
+            {
+              "name": "x",
+              "annotation": "float | None",
+              "kind": "keyword_only",
+              "required": false,
+              "default": null,
+              "description": "Optional horizontal pan offset in pixels."
+            },
+            {
+              "name": "y",
+              "annotation": "float | None",
+              "kind": "keyword_only",
+              "required": false,
+              "default": null,
+              "description": "Optional vertical pan offset in pixels."
+            },
+            {
+              "name": "zoom",
+              "annotation": "float | None",
+              "kind": "keyword_only",
+              "required": false,
+              "default": null,
+              "description": "Optional positive zoom factor (``> 0.0``)."
+            },
+            {
+              "name": "rotation",
+              "annotation": "float | None",
+              "kind": "keyword_only",
+              "required": false,
+              "default": null,
+              "description": "Optional rotation angle in degrees."
+            },
+            {
+              "name": "easing",
+              "annotation": "Easing | str",
+              "kind": "keyword_only",
+              "required": false,
+              "default": "linear",
+              "description": "Easing curve from this keyframe to the next keyframe."
+            }
+          ],
+          "return_type": "Camera2D",
+          "returns": [
+            {
+              "name": "Camera2D",
+              "type": "",
+              "description": "This ``Camera2D`` instance for fluent chaining."
+            }
+          ],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "apply_to_frame",
+          "summary": "Apply evaluated camera zoom, pan, and rotation to ``frame`` at timestamp ``t``.",
+          "parameters": [
+            {
+              "name": "frame",
+              "annotation": "Image.Image",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": "Composited RGBA video frame."
+            },
+            {
+              "name": "t",
+              "annotation": "float",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": "Evaluation timestamp in seconds."
+            }
+          ],
+          "return_type": "Image.Image",
+          "returns": [
+            {
+              "name": "PIL.Image.Image",
+              "type": "",
+              "description": "Transformed RGBA frame with identical ``(width, height)``."
+            }
+          ],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "evaluate",
+          "summary": "Evaluate camera ``x``, ``y``, ``zoom``, and ``rotation`` at timestamp ``t``.",
+          "parameters": [
+            {
+              "name": "t",
+              "annotation": "float",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": ""
+            }
+          ],
+          "return_type": "dict[str, float]",
+          "returns": [],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "is_identity",
+          "summary": "Return ``True`` if camera transform at ``t`` is an exact no-op.",
+          "parameters": [
+            {
+              "name": "t",
+              "annotation": "float",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": ""
+            }
+          ],
+          "return_type": "bool",
+          "returns": [],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "to_dict",
+          "summary": "Serialize all camera keyframe tracks into a JSON-compatible dictionary.",
+          "parameters": [],
+          "return_type": "dict[str, Any]",
+          "returns": [],
+          "raises": [],
+          "examples": []
+        }
+      ],
+      "examples": []
+    },
+    {
+      "class_name": "Caption",
+      "module": "openstudio.timeline.captions",
+      "summary": "Represent a timed subtitle/caption segment with optional kinetic word highlight.",
+      "constructor": {
+        "name": "__init__",
+        "summary": "Initialize self.  See help(type(self)) for accurate signature.",
+        "parameters": [
+          {
+            "name": "start",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "end",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "text",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "highlight_word",
+            "annotation": "str | None",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": null,
+            "description": ""
+          }
+        ],
+        "return_type": "None",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      "properties": [],
+      "methods": [
+        {
+          "name": "is_active",
+          "summary": "Return ``True`` when timestamp ``t`` falls inside ``[start, end)``.",
+          "parameters": [
+            {
+              "name": "t",
+              "annotation": "float",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": ""
+            }
+          ],
+          "return_type": "bool",
+          "returns": [],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "to_dict",
+          "summary": "Serialize caption timing and text into a JSON-compatible dictionary.",
+          "parameters": [],
+          "return_type": "dict[str, Any]",
+          "returns": [],
+          "raises": [],
+          "examples": []
+        }
+      ],
+      "examples": []
+    },
+    {
+      "class_name": "AudioCue",
+      "module": "openstudio.timeline.captions",
+      "summary": "Represent a timed audio track cue for timeline synchronization checks.",
+      "constructor": {
+        "name": "__init__",
+        "summary": "Initialize self.  See help(type(self)) for accurate signature.",
+        "parameters": [
+          {
+            "name": "id",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "<factory>",
+            "description": ""
+          },
+          {
+            "name": "start",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 0.0,
+            "description": ""
+          },
+          {
+            "name": "duration",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 1.0,
+            "description": ""
+          },
+          {
+            "name": "label",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "",
+            "description": ""
+          },
+          {
+            "name": "gain_db",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 0.0,
+            "description": ""
+          }
+        ],
+        "return_type": "None",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      "properties": [
+        {
+          "name": "end",
+          "type": "float",
+          "summary": "Return audio cue end timestamp in seconds."
+        }
+      ],
+      "methods": [
+        {
+          "name": "to_dict",
+          "summary": "Serialize audio cue metadata into a JSON-compatible dictionary.",
           "parameters": [],
           "return_type": "dict[str, Any]",
           "returns": [],
