@@ -203,7 +203,11 @@ def build_drop_shadow(layer_image: Image.Image, shadow: DropShadow) -> tuple[Ima
     alpha = layer_image.convert("RGBA").getchannel("A")
     padded_alpha = Image.new("L", (out_w, out_h), 0)
     padded_alpha.paste(alpha, (pad, pad))
-    if shadow.blur_radius >= 4.0 and out_w >= 16 and out_h >= 16:
+    if shadow.blur_radius >= 12.0 and out_w >= 32 and out_h >= 32:
+        small = padded_alpha.resize((out_w // 4, out_h // 4), Image.Resampling.BILINEAR)
+        small = small.filter(ImageFilter.GaussianBlur(radius=shadow.blur_radius / 4.0))
+        padded_alpha = small.resize((out_w, out_h), Image.Resampling.BILINEAR)
+    elif shadow.blur_radius >= 4.0 and out_w >= 16 and out_h >= 16:
         small = padded_alpha.resize((out_w // 2, out_h // 2), Image.Resampling.BILINEAR)
         small = small.filter(ImageFilter.GaussianBlur(radius=shadow.blur_radius / 2.0))
         padded_alpha = small.resize((out_w, out_h), Image.Resampling.BILINEAR)

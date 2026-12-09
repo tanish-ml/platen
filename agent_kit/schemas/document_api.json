@@ -1,0 +1,2423 @@
+{
+  "schema_version": "1.0.0",
+  "domain": "document",
+  "primary_class": {
+    "class_name": "Document",
+    "module": "openstudio.document.doc",
+    "summary": "Manage a transactional multi-page document or slide deck with deterministic layout.",
+    "constructor": {
+      "name": "__init__",
+      "summary": "Initialize self.  See help(type(self)) for accurate signature.",
+      "parameters": [
+        {
+          "name": "size",
+          "annotation": "str | PageSize",
+          "kind": "positional_or_keyword",
+          "required": false,
+          "default": "A4",
+          "description": ""
+        },
+        {
+          "name": "margins",
+          "annotation": "Padding | float",
+          "kind": "positional_or_keyword",
+          "required": false,
+          "default": 48.0,
+          "description": ""
+        },
+        {
+          "name": "title",
+          "annotation": "str",
+          "kind": "keyword_only",
+          "required": false,
+          "default": "Untitled Document",
+          "description": ""
+        },
+        {
+          "name": "auto_paginate",
+          "annotation": "bool | None",
+          "kind": "keyword_only",
+          "required": false,
+          "default": null,
+          "description": ""
+        },
+        {
+          "name": "id",
+          "annotation": "str | None",
+          "kind": "keyword_only",
+          "required": false,
+          "default": null,
+          "description": ""
+        },
+        {
+          "name": "session",
+          "annotation": "Session | None",
+          "kind": "keyword_only",
+          "required": false,
+          "default": null,
+          "description": ""
+        }
+      ],
+      "return_type": "None",
+      "returns": [],
+      "raises": [],
+      "examples": []
+    },
+    "properties": [
+      {
+        "name": "auto_paginate",
+        "type": "bool",
+        "summary": "Return ``True`` when automatic page breaks are enabled."
+      },
+      {
+        "name": "id",
+        "type": "str",
+        "summary": "Return the unique identifier of this document."
+      },
+      {
+        "name": "margins",
+        "type": "Padding",
+        "summary": "Return the four-edge page margins in points."
+      },
+      {
+        "name": "pages",
+        "type": "tuple[Page, ...]",
+        "summary": "Return the logical pages of the document."
+      },
+      {
+        "name": "size",
+        "type": "PageSize",
+        "summary": "Return the resolved ``PageSize`` of the document."
+      },
+      {
+        "name": "title",
+        "type": "str",
+        "summary": "Return the document title."
+      },
+      {
+        "name": "version",
+        "type": "int",
+        "summary": "Return the current committed transaction version number."
+      }
+    ],
+    "methods": [
+      {
+        "name": "add_bullet_list",
+        "summary": "Append an indented ``BulletList`` block to the active page.",
+        "parameters": [
+          {
+            "name": "items",
+            "annotation": "list[str]",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "Non-empty list of bullet text items."
+          },
+          {
+            "name": "font_size",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 11.0,
+            "description": "Font size in typographic points."
+          },
+          {
+            "name": "color",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "#334155",
+            "description": "Foreground hex color string."
+          },
+          {
+            "name": "indent",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 18.0,
+            "description": "Hanging bullet indent in points."
+          },
+          {
+            "name": "item_gap",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 6.0,
+            "description": "Vertical spacing between bullet items in points."
+          },
+          {
+            "name": "space_after",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 12.0,
+            "description": "Trailing vertical space below the list in points."
+          },
+          {
+            "name": "id",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Optional deterministic block ID."
+          }
+        ],
+        "return_type": "BulletList",
+        "returns": [
+          {
+            "name": "BulletList",
+            "type": "",
+            "description": "Created ``BulletList`` block."
+          }
+        ],
+        "raises": [],
+        "examples": []
+      },
+      {
+        "name": "add_canvas_embed",
+        "summary": "Embed a live ``RenderableCanvas`` in memory without temporary disk files.",
+        "parameters": [
+          {
+            "name": "canvas",
+            "annotation": "RenderableCanvas",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "In-memory ``Canvas`` instance satisfying ``RenderableCanvas``."
+          },
+          {
+            "name": "width",
+            "annotation": "float | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Display width in points; defaults to available content width when omitted."
+          },
+          {
+            "name": "height",
+            "annotation": "float | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Display height in points; computed from canvas aspect ratio when omitted."
+          },
+          {
+            "name": "caption",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Optional figure caption rendered directly under the embedded graphic."
+          },
+          {
+            "name": "align",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "center",
+            "description": "Horizontal alignment (``\"left\"``, ``\"center\"``, or ``\"right\"``)."
+          },
+          {
+            "name": "space_after",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 14.0,
+            "description": "Trailing vertical space below the figure in points."
+          },
+          {
+            "name": "id",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Optional deterministic block ID."
+          }
+        ],
+        "return_type": "CanvasEmbed",
+        "returns": [
+          {
+            "name": "CanvasEmbed",
+            "type": "",
+            "description": "Created ``CanvasEmbed`` block."
+          }
+        ],
+        "raises": [],
+        "examples": []
+      },
+      {
+        "name": "add_divider",
+        "summary": "Append a horizontal rule ``Divider`` block across the printable width.",
+        "parameters": [
+          {
+            "name": "thickness",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 1.0,
+            "description": "Line thickness in typographic points."
+          },
+          {
+            "name": "color",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "#CBD5E1",
+            "description": "Rule hex color string."
+          },
+          {
+            "name": "space_after",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 12.0,
+            "description": "Trailing vertical space below the divider in points."
+          },
+          {
+            "name": "id",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Optional deterministic block ID."
+          }
+        ],
+        "return_type": "Divider",
+        "returns": [
+          {
+            "name": "Divider",
+            "type": "",
+            "description": "Created ``Divider`` block."
+          }
+        ],
+        "raises": [],
+        "examples": []
+      },
+      {
+        "name": "add_grid",
+        "summary": "Append a multi-column ``Grid`` block arranging ``blocks`` horizontally.",
+        "parameters": [
+          {
+            "name": "blocks",
+            "annotation": "list[Block]",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "Child flow blocks placed into grid cells in row-major order."
+          },
+          {
+            "name": "columns",
+            "annotation": "int | list[float]",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 2,
+            "description": "Number of equal columns or explicit relative column width weights."
+          },
+          {
+            "name": "gap",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 16.0,
+            "description": "Gutter spacing between columns and rows in points."
+          },
+          {
+            "name": "space_after",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 14.0,
+            "description": "Trailing vertical space below the grid in points."
+          },
+          {
+            "name": "id",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Optional deterministic block ID."
+          }
+        ],
+        "return_type": "Grid",
+        "returns": [
+          {
+            "name": "Grid",
+            "type": "",
+            "description": "Created ``Grid`` block."
+          }
+        ],
+        "raises": [],
+        "examples": []
+      },
+      {
+        "name": "add_heading",
+        "summary": "Append a hierarchical ``Heading`` block to the active page.",
+        "parameters": [
+          {
+            "name": "text",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "Heading text string."
+          },
+          {
+            "name": "level",
+            "annotation": "int",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 1,
+            "description": "Semantic heading level in ``[1, 6]``."
+          },
+          {
+            "name": "color",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "#0F172A",
+            "description": "Foreground hex color string."
+          },
+          {
+            "name": "align",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "left",
+            "description": "Horizontal alignment (``\"left\"``, ``\"center\"``, or ``\"right\"``)."
+          },
+          {
+            "name": "space_after",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 12.0,
+            "description": "Trailing vertical space below the heading in points."
+          },
+          {
+            "name": "id",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Optional deterministic block ID."
+          }
+        ],
+        "return_type": "Heading",
+        "returns": [
+          {
+            "name": "Heading",
+            "type": "",
+            "description": "Created ``Heading`` block."
+          }
+        ],
+        "raises": [],
+        "examples": []
+      },
+      {
+        "name": "add_page",
+        "summary": "Append a new explicit ``Page`` to the document and make it the active target.",
+        "parameters": [
+          {
+            "name": "background",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "#FFFFFF",
+            "description": "Hex background fill color for the new page."
+          }
+        ],
+        "return_type": "Page",
+        "returns": [
+          {
+            "name": "Page",
+            "type": "",
+            "description": "Newly appended ``Page`` container."
+          }
+        ],
+        "raises": [],
+        "examples": []
+      },
+      {
+        "name": "add_paragraph",
+        "summary": "Append a wrapped ``Paragraph`` block to the active page.",
+        "parameters": [
+          {
+            "name": "text",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "Paragraph body text."
+          },
+          {
+            "name": "font_size",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 11.0,
+            "description": "Font size in typographic points."
+          },
+          {
+            "name": "line_height",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 1.45,
+            "description": "Line-spacing multiplier relative to ``font_size``."
+          },
+          {
+            "name": "color",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "#334155",
+            "description": "Foreground hex color string."
+          },
+          {
+            "name": "align",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "left",
+            "description": "Horizontal alignment (``\"left\"``, ``\"center\"``, or ``\"right\"``)."
+          },
+          {
+            "name": "space_after",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 10.0,
+            "description": "Trailing vertical space below the paragraph in points."
+          },
+          {
+            "name": "id",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Optional deterministic block ID."
+          }
+        ],
+        "return_type": "Paragraph",
+        "returns": [
+          {
+            "name": "Paragraph",
+            "type": "",
+            "description": "Created ``Paragraph`` block."
+          }
+        ],
+        "raises": [],
+        "examples": []
+      },
+      {
+        "name": "add_spacer",
+        "summary": "Append an explicit vertical ``Spacer`` block to the active page.",
+        "parameters": [
+          {
+            "name": "height",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 16.0,
+            "description": "Vertical whitespace height in points."
+          },
+          {
+            "name": "id",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Optional deterministic block ID."
+          }
+        ],
+        "return_type": "Spacer",
+        "returns": [
+          {
+            "name": "Spacer",
+            "type": "",
+            "description": "Created ``Spacer`` block."
+          }
+        ],
+        "raises": [],
+        "examples": []
+      },
+      {
+        "name": "add_table",
+        "summary": "Append a formatted ``Table`` block with header styling and zebra rows.",
+        "parameters": [
+          {
+            "name": "headers",
+            "annotation": "list[str]",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "Column header titles."
+          },
+          {
+            "name": "rows",
+            "annotation": "list[list[str]]",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "Data rows matching the column count of ``headers``."
+          },
+          {
+            "name": "col_widths",
+            "annotation": "list[float] | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Optional proportional or explicit column widths in points."
+          },
+          {
+            "name": "header_bg",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "#1E293B",
+            "description": "Header background fill hex color."
+          },
+          {
+            "name": "header_fg",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "#FFFFFF",
+            "description": "Header foreground text hex color."
+          },
+          {
+            "name": "zebra_bg",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "#F8FAFC",
+            "description": "Alternating row fill hex color."
+          },
+          {
+            "name": "font_size",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 10.0,
+            "description": "Table cell font size in points."
+          },
+          {
+            "name": "cell_padding",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 8.0,
+            "description": "Four-edge interior cell padding in points."
+          },
+          {
+            "name": "space_after",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 14.0,
+            "description": "Trailing vertical space below the table in points."
+          },
+          {
+            "name": "id",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Optional deterministic block ID."
+          }
+        ],
+        "return_type": "Table",
+        "returns": [
+          {
+            "name": "Table",
+            "type": "",
+            "description": "Created ``Table`` block."
+          }
+        ],
+        "raises": [],
+        "examples": []
+      },
+      {
+        "name": "export_pages_png",
+        "summary": "Rasterize and save every page of the document as a numbered PNG file.",
+        "parameters": [
+          {
+            "name": "output_dir",
+            "annotation": "str | Path",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "Target directory where ``<prefix>_01.png`` files are written."
+          },
+          {
+            "name": "prefix",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "page",
+            "description": "Filename stem prefix for exported PNG files."
+          },
+          {
+            "name": "dpi",
+            "annotation": "int",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 144,
+            "description": "Rasterization DPI."
+          }
+        ],
+        "return_type": "list[Path]",
+        "returns": [
+          {
+            "name": "list[Path]",
+            "type": "",
+            "description": "Ordered list of resolved ``Path`` objects for all exported PNG pages."
+          }
+        ],
+        "raises": [],
+        "examples": []
+      },
+      {
+        "name": "export_pdf",
+        "summary": "Render the document and write the resulting vector PDF to ``path``.",
+        "parameters": [
+          {
+            "name": "path",
+            "annotation": "str | Path",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "Destination filesystem path for the ``.pdf`` output."
+          }
+        ],
+        "return_type": "Path",
+        "returns": [
+          {
+            "name": "Path",
+            "type": "",
+            "description": "Resolved ``Path`` to the written PDF file."
+          }
+        ],
+        "raises": [],
+        "examples": []
+      },
+      {
+        "name": "inspect_state",
+        "summary": "Return a JSON-serializable snapshot of solved pages, blocks, and bounds.",
+        "parameters": [],
+        "return_type": "dict[str, Any]",
+        "returns": [
+          {
+            "name": "dict[str, Any]",
+            "type": "",
+            "description": "Structured document tree and solved ``Rect`` metrics for LLM inspection."
+          }
+        ],
+        "raises": [],
+        "examples": []
+      },
+      {
+        "name": "render_pages_arrays",
+        "summary": "Render all document pages into ``(H, W, 4)`` RGBA ``uint8`` NumPy arrays.",
+        "parameters": [
+          {
+            "name": "dpi",
+            "annotation": "int",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 144,
+            "description": "Rasterization DPI."
+          }
+        ],
+        "return_type": "list[NDArray[np.uint8]]",
+        "returns": [
+          {
+            "name": "list[NDArray[np.uint8]]",
+            "type": "",
+            "description": "Ordered list of RGBA NumPy arrays, one per rendered page."
+          }
+        ],
+        "raises": [],
+        "examples": []
+      },
+      {
+        "name": "render_pages_images",
+        "summary": "Render all document pages into RGBA ``PIL.Image.Image`` previews via ``pypdfium2``.",
+        "parameters": [
+          {
+            "name": "dpi",
+            "annotation": "int",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 144,
+            "description": "Rasterization DPI for visual self-critique previews."
+          }
+        ],
+        "return_type": "list[Image.Image]",
+        "returns": [
+          {
+            "name": "list[Image.Image]",
+            "type": "",
+            "description": "Ordered list of RGBA Pillow images, one per rendered page."
+          }
+        ],
+        "raises": [],
+        "examples": []
+      },
+      {
+        "name": "render_pdf_bytes",
+        "summary": "Solve layout and generate a complete vector PDF byte buffer in memory.",
+        "parameters": [],
+        "return_type": "bytes",
+        "returns": [
+          {
+            "name": "bytes",
+            "type": "",
+            "description": "In-memory PDF binary content."
+          }
+        ],
+        "raises": [],
+        "examples": []
+      },
+      {
+        "name": "transaction",
+        "summary": "Open an atomic copy-on-write mutation transaction on the document.",
+        "parameters": [
+          {
+            "name": "label",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "document_edit",
+            "description": "Human- or agent-readable description of the edit batch."
+          },
+          {
+            "name": "validate_layout",
+            "annotation": "bool",
+            "kind": "keyword_only",
+            "required": false,
+            "default": true,
+            "description": "Run ``verify_layout()`` automatically on exit and roll back on overflow."
+          }
+        ],
+        "return_type": "Iterator[Document]",
+        "returns": [
+          {
+            "name": "Document",
+            "type": "",
+            "description": "This ``Document`` instance ready for transactional block mutations."
+          }
+        ],
+        "raises": [
+          {
+            "name": "LayoutOverflowError",
+            "type": "",
+            "description": "Raised on commit if ``validate_layout=True`` and blocks overflow bounds."
+          },
+          {
+            "name": "InvalidTransactionError",
+            "type": "",
+            "description": "Raised if transactions are nested on the same document."
+          }
+        ],
+        "examples": []
+      },
+      {
+        "name": "verify_layout",
+        "summary": "Run the two-pass layout solver and assert zero page or column overflows.",
+        "parameters": [],
+        "return_type": "None",
+        "returns": [],
+        "raises": [
+          {
+            "name": "LayoutOverflowError",
+            "type": "",
+            "description": "Raised with exact point overflow delta and remediation instructions when blocks exceed printable boundaries."
+          }
+        ],
+        "examples": []
+      }
+    ],
+    "examples": [
+      ">>> doc = Document(size=\"A4\", title=\"Q4 Summary\")",
+      ">>> with doc.transaction(\"draft_intro\"):",
+      "...     doc.add_heading(\"Executive Summary\", level=1)",
+      "...     doc.add_paragraph(\"Key performance highlights across product lines.\")"
+    ]
+  },
+  "supporting_types": [
+    {
+      "class_name": "Session",
+      "module": "openstudio.core.session",
+      "summary": "Coordinate registered ``Canvas`` and ``Document`` artifacts in a workspace session.",
+      "constructor": {
+        "name": "__init__",
+        "summary": "Initialize self.  See help(type(self)) for accurate signature.",
+        "parameters": [
+          {
+            "name": "host",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "127.0.0.1",
+            "description": ""
+          },
+          {
+            "name": "port",
+            "annotation": "int",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 8765,
+            "description": ""
+          },
+          {
+            "name": "enable_ipc",
+            "annotation": "bool",
+            "kind": "keyword_only",
+            "required": false,
+            "default": true,
+            "description": ""
+          }
+        ],
+        "return_type": "None",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      "properties": [],
+      "methods": [
+        {
+          "name": "broadcast",
+          "summary": "Broadcast a ``ViewportEvent`` through the session's non-blocking IPC channel.",
+          "parameters": [
+            {
+              "name": "event",
+              "annotation": "ViewportEvent",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": "Event payload describing a committed transaction or state snapshot."
+            }
+          ],
+          "return_type": "bool",
+          "returns": [
+            {
+              "name": "bool",
+              "type": "",
+              "description": "``True`` when accepted for broadcast, ``False`` when IPC is disabled."
+            }
+          ],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "close",
+          "summary": "Close the session and release background IPC resources.",
+          "parameters": [],
+          "return_type": "None",
+          "returns": [],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "flush_ipc",
+          "summary": "Wait for queued IPC events to be processed.",
+          "parameters": [
+            {
+              "name": "timeout",
+              "annotation": "float",
+              "kind": "positional_or_keyword",
+              "required": false,
+              "default": 0.5,
+              "description": "Maximum seconds to wait."
+            }
+          ],
+          "return_type": "bool",
+          "returns": [
+            {
+              "name": "bool",
+              "type": "",
+              "description": "``True`` when the IPC queue drained within ``timeout``."
+            }
+          ],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "get_artifact",
+          "summary": "Return a registered artifact by identifier.",
+          "parameters": [
+            {
+              "name": "artifact_id",
+              "annotation": "str",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": "Identifier of the artifact."
+            }
+          ],
+          "return_type": "StatefulArtifact",
+          "returns": [
+            {
+              "name": "StatefulArtifact",
+              "type": "",
+              "description": "The registered artifact."
+            }
+          ],
+          "raises": [
+            {
+              "name": "KeyError",
+              "type": "",
+              "description": "If no artifact with that identifier is registered."
+            }
+          ],
+          "examples": []
+        },
+        {
+          "name": "inspect_state",
+          "summary": "Return a JSON-serializable state snapshot of all registered session artifacts.",
+          "parameters": [],
+          "return_type": "dict[str, Any]",
+          "returns": [
+            {
+              "name": "dict[str, Any]",
+              "type": "",
+              "description": "Aggregated workspace metadata and per-artifact state trees."
+            }
+          ],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "register",
+          "summary": "Register a ``Canvas`` or ``Document`` artifact with this session.",
+          "parameters": [
+            {
+              "name": "obj",
+              "annotation": "ArtifactT",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": "Artifact satisfying the ``StatefulArtifact`` protocol."
+            }
+          ],
+          "return_type": "ArtifactT",
+          "returns": [
+            {
+              "name": "ArtifactT",
+              "type": "",
+              "description": "The registered artifact instance for fluent chaining."
+            }
+          ],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "unregister",
+          "summary": "Remove an artifact from this session (no-op when unknown).",
+          "parameters": [
+            {
+              "name": "artifact_id",
+              "annotation": "str",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": "Identifier of the artifact to remove."
+            }
+          ],
+          "return_type": "None",
+          "returns": [],
+          "raises": [],
+          "examples": []
+        }
+      ],
+      "examples": []
+    },
+    {
+      "class_name": "Page",
+      "module": "openstudio.document.blocks",
+      "summary": "Represent a single page container inside a multi-page ``Document``.",
+      "constructor": {
+        "name": "__init__",
+        "summary": "Initialize self.  See help(type(self)) for accurate signature.",
+        "parameters": [
+          {
+            "name": "index",
+            "annotation": "int",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "size",
+            "annotation": "PageSize",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "margins",
+            "annotation": "Padding",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "background",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "#FFFFFF",
+            "description": ""
+          },
+          {
+            "name": "blocks",
+            "annotation": "list[Block]",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "<factory>",
+            "description": ""
+          }
+        ],
+        "return_type": "None",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      "properties": [],
+      "methods": [
+        {
+          "name": "to_dict",
+          "summary": "Serialize page dimensions, background, and child blocks into a dict.",
+          "parameters": [],
+          "return_type": "dict[str, Any]",
+          "returns": [],
+          "raises": [],
+          "examples": []
+        }
+      ],
+      "examples": []
+    },
+    {
+      "class_name": "PageSize",
+      "module": "openstudio.document.blocks",
+      "summary": "Represent physical or presentation page dimensions in typographic points (1/72 in).",
+      "constructor": {
+        "name": "__init__",
+        "summary": "Initialize self.  See help(type(self)) for accurate signature.",
+        "parameters": [
+          {
+            "name": "width",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "height",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "name",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "custom",
+            "description": ""
+          }
+        ],
+        "return_type": "None",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      "properties": [],
+      "methods": [
+        {
+          "name": "resolve",
+          "summary": "Resolve a preset string (``\"A4\"``, ``\"LETTER\"``, ``\"16:9\"``) or ``PageSize``.",
+          "parameters": [
+            {
+              "name": "size",
+              "annotation": "str | PageSize",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": "Preset name string or explicit ``PageSize`` instance."
+            }
+          ],
+          "return_type": "PageSize",
+          "returns": [
+            {
+              "name": "PageSize",
+              "type": "",
+              "description": "Resolved ``PageSize`` definition."
+            }
+          ],
+          "raises": [
+            {
+              "name": "ValueError",
+              "type": "",
+              "description": "Raised when ``size`` is an unrecognized preset string."
+            }
+          ],
+          "examples": []
+        },
+        {
+          "name": "to_dict",
+          "summary": "Serialize page dimensions and preset name into a JSON-compatible dictionary.",
+          "parameters": [],
+          "return_type": "dict[str, Any]",
+          "returns": [
+            {
+              "name": "dict[str, Any]",
+              "type": "",
+              "description": "Dictionary containing ``name``, ``width``, and ``height``."
+            }
+          ],
+          "raises": [],
+          "examples": []
+        }
+      ],
+      "examples": []
+    },
+    {
+      "class_name": "Padding",
+      "module": "openstudio.core.geometry",
+      "summary": "Represent four-edge box padding or page margin dimensions.",
+      "constructor": {
+        "name": "__init__",
+        "summary": "Initialize self.  See help(type(self)) for accurate signature.",
+        "parameters": [
+          {
+            "name": "top",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "right",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "bottom",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "left",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          }
+        ],
+        "return_type": "None",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      "properties": [
+        {
+          "name": "horizontal",
+          "type": "float",
+          "summary": "Return the combined left and right padding."
+        },
+        {
+          "name": "vertical",
+          "type": "float",
+          "summary": "Return the combined top and bottom padding."
+        }
+      ],
+      "methods": [
+        {
+          "name": "from_value",
+          "summary": "Normalize a scalar float or existing ``Padding`` into a ``Padding`` object.",
+          "parameters": [
+            {
+              "name": "value",
+              "annotation": "Padding | float",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": "Scalar uniform inset or pre-constructed ``Padding``."
+            }
+          ],
+          "return_type": "Padding",
+          "returns": [
+            {
+              "name": "Padding",
+              "type": "",
+              "description": "Normalized ``Padding`` instance."
+            }
+          ],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "symmetric",
+          "summary": "Create padding symmetric on the vertical and horizontal axes.",
+          "parameters": [
+            {
+              "name": "vertical",
+              "annotation": "float",
+              "kind": "positional_or_keyword",
+              "required": false,
+              "default": 0.0,
+              "description": "Inset applied to top and bottom."
+            },
+            {
+              "name": "horizontal",
+              "annotation": "float",
+              "kind": "positional_or_keyword",
+              "required": false,
+              "default": 0.0,
+              "description": "Inset applied to left and right."
+            }
+          ],
+          "return_type": "Padding",
+          "returns": [
+            {
+              "name": "Padding",
+              "type": "",
+              "description": "Axis-symmetric ``Padding`` instance."
+            }
+          ],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "to_dict",
+          "summary": "Serialize the padding into a JSON-friendly dictionary.",
+          "parameters": [],
+          "return_type": "dict[str, float]",
+          "returns": [
+            {
+              "name": "dict[str, float]",
+              "type": "",
+              "description": "Mapping with ``top``, ``right``, ``bottom``, and ``left`` keys."
+            }
+          ],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "uniform",
+          "summary": "Create uniform padding across all four edges.",
+          "parameters": [
+            {
+              "name": "value",
+              "annotation": "float",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": "Inset distance applied identically to top, right, bottom, and left."
+            }
+          ],
+          "return_type": "Padding",
+          "returns": [
+            {
+              "name": "Padding",
+              "type": "",
+              "description": "Uniform four-edge ``Padding`` instance."
+            }
+          ],
+          "raises": [],
+          "examples": []
+        }
+      ],
+      "examples": []
+    },
+    {
+      "class_name": "Rect",
+      "module": "openstudio.core.geometry",
+      "summary": "Represent an axis-aligned 2D bounding rectangle.",
+      "constructor": {
+        "name": "__init__",
+        "summary": "Initialize self.  See help(type(self)) for accurate signature.",
+        "parameters": [
+          {
+            "name": "x",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "y",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "width",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "height",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          }
+        ],
+        "return_type": "None",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      "properties": [
+        {
+          "name": "area",
+          "type": "float",
+          "summary": "Return the area (``width * height``) of the rectangle."
+        },
+        {
+          "name": "bottom",
+          "type": "float",
+          "summary": "Return the bottom Y coordinate (``y + height``) of the rectangle."
+        },
+        {
+          "name": "center",
+          "type": "tuple[float, float]",
+          "summary": "Return the ``(center_x, center_y)`` midpoint of the rectangle."
+        },
+        {
+          "name": "center_x",
+          "type": "float",
+          "summary": "Return the horizontal midpoint X coordinate of the rectangle."
+        },
+        {
+          "name": "center_y",
+          "type": "float",
+          "summary": "Return the vertical midpoint Y coordinate of the rectangle."
+        },
+        {
+          "name": "left",
+          "type": "float",
+          "summary": "Return the left X coordinate of the rectangle."
+        },
+        {
+          "name": "right",
+          "type": "float",
+          "summary": "Return the right X coordinate (``x + width``) of the rectangle."
+        },
+        {
+          "name": "top",
+          "type": "float",
+          "summary": "Return the top Y coordinate of the rectangle."
+        }
+      ],
+      "methods": [
+        {
+          "name": "anchor_point",
+          "summary": "Resolve the ``(x, y)`` coordinate corresponding to a 9-point ``Anchor``.",
+          "parameters": [
+            {
+              "name": "anchor",
+              "annotation": "Anchor | str",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": "Target 9-point anchor position on this rectangle."
+            }
+          ],
+          "return_type": "tuple[float, float]",
+          "returns": [
+            {
+              "name": "tuple[float, float]",
+              "type": "",
+              "description": "Resolved ``(x, y)`` coordinate pair."
+            }
+          ],
+          "raises": [
+            {
+              "name": "ValueError",
+              "type": "",
+              "description": "If ``anchor`` is not a valid anchor identifier."
+            }
+          ],
+          "examples": []
+        },
+        {
+          "name": "contains",
+          "summary": "Determine whether ``other`` lies completely inside this rectangle.",
+          "parameters": [
+            {
+              "name": "other",
+              "annotation": "Rect",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": "Candidate inner bounding rectangle."
+            },
+            {
+              "name": "tolerance",
+              "annotation": "float",
+              "kind": "keyword_only",
+              "required": false,
+              "default": 1e-06,
+              "description": "Slack permitted on each edge."
+            }
+          ],
+          "return_type": "bool",
+          "returns": [
+            {
+              "name": "bool",
+              "type": "",
+              "description": "``True`` if every edge of ``other`` lies within or on this rectangle's edges."
+            }
+          ],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "inset",
+          "summary": "Return a new rectangle shrunk inward by ``padding``.",
+          "parameters": [
+            {
+              "name": "padding",
+              "annotation": "Padding | float",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": "Uniform scalar inset or four-edge ``Padding``."
+            }
+          ],
+          "return_type": "Rect",
+          "returns": [
+            {
+              "name": "Rect",
+              "type": "",
+              "description": "Inset bounding rectangle with dimensions clamped to be non-negative."
+            }
+          ],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "intersection",
+          "summary": "Compute the overlapping rectangle shared with ``other``.",
+          "parameters": [
+            {
+              "name": "other",
+              "annotation": "Rect",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": "Other axis-aligned rectangle."
+            }
+          ],
+          "return_type": "Rect | None",
+          "returns": [
+            {
+              "name": "Rect or None",
+              "type": "",
+              "description": "Overlapping ``Rect`` when areas intersect, otherwise ``None``."
+            }
+          ],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "intersects",
+          "summary": "Determine whether ``other`` shares positive area with this rectangle.",
+          "parameters": [
+            {
+              "name": "other",
+              "annotation": "Rect",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": "Candidate colliding rectangle."
+            },
+            {
+              "name": "tolerance",
+              "annotation": "float",
+              "kind": "keyword_only",
+              "required": false,
+              "default": 1e-06,
+              "description": "Minimum overlap extent on each axis; edge-touching rectangles do not intersect."
+            }
+          ],
+          "return_type": "bool",
+          "returns": [
+            {
+              "name": "bool",
+              "type": "",
+              "description": "``True`` if the intersection of both rectangles has strictly positive area."
+            }
+          ],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "outset",
+          "summary": "Return a new rectangle grown outward by ``padding``.",
+          "parameters": [
+            {
+              "name": "padding",
+              "annotation": "Padding | float",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": "Uniform scalar outset or four-edge ``Padding``."
+            }
+          ],
+          "return_type": "Rect",
+          "returns": [
+            {
+              "name": "Rect",
+              "type": "",
+              "description": "Expanded bounding rectangle."
+            }
+          ],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "overflow_deltas",
+          "summary": "Compute how far this rectangle extends beyond ``bounds`` on each edge.",
+          "parameters": [
+            {
+              "name": "bounds",
+              "annotation": "Rect",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": "Container rectangle."
+            }
+          ],
+          "return_type": "dict[str, float]",
+          "returns": [
+            {
+              "name": "dict[str, float]",
+              "type": "",
+              "description": "Non-negative ``left``, ``top``, ``right``, ``bottom`` overflow amounts."
+            }
+          ],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "to_dict",
+          "summary": "Serialize the rectangle into a JSON-friendly dictionary.",
+          "parameters": [],
+          "return_type": "dict[str, float]",
+          "returns": [
+            {
+              "name": "dict[str, float]",
+              "type": "",
+              "description": "Mapping with ``x``, ``y``, ``width``, and ``height`` keys."
+            }
+          ],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "translate",
+          "summary": "Return a copy shifted by ``(dx, dy)``.",
+          "parameters": [
+            {
+              "name": "dx",
+              "annotation": "float",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": "Horizontal displacement."
+            },
+            {
+              "name": "dy",
+              "annotation": "float",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": "Vertical displacement."
+            }
+          ],
+          "return_type": "Rect",
+          "returns": [
+            {
+              "name": "Rect",
+              "type": "",
+              "description": "Translated rectangle."
+            }
+          ],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "with_position",
+          "summary": "Return a copy with the top-left corner moved to ``(x, y)``.",
+          "parameters": [
+            {
+              "name": "x",
+              "annotation": "float",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": "New left coordinate."
+            },
+            {
+              "name": "y",
+              "annotation": "float",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": "New top coordinate."
+            }
+          ],
+          "return_type": "Rect",
+          "returns": [
+            {
+              "name": "Rect",
+              "type": "",
+              "description": "Repositioned rectangle."
+            }
+          ],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "with_size",
+          "summary": "Return a copy with new dimensions and the same top-left corner.",
+          "parameters": [
+            {
+              "name": "width",
+              "annotation": "float",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": "New non-negative width."
+            },
+            {
+              "name": "height",
+              "annotation": "float",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": "New non-negative height."
+            }
+          ],
+          "return_type": "Rect",
+          "returns": [
+            {
+              "name": "Rect",
+              "type": "",
+              "description": "Resized rectangle."
+            }
+          ],
+          "raises": [],
+          "examples": []
+        }
+      ],
+      "examples": []
+    },
+    {
+      "class_name": "Heading",
+      "module": "openstudio.document.blocks",
+      "summary": "Represent a hierarchical section heading block (levels 1 through 6).",
+      "constructor": {
+        "name": "__init__",
+        "summary": "Initialize self.  See help(type(self)) for accurate signature.",
+        "parameters": [
+          {
+            "name": "text",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "",
+            "description": ""
+          },
+          {
+            "name": "level",
+            "annotation": "int",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 1,
+            "description": ""
+          },
+          {
+            "name": "color",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "#0F172A",
+            "description": ""
+          },
+          {
+            "name": "align",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "left",
+            "description": ""
+          },
+          {
+            "name": "id",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "<factory>",
+            "description": ""
+          },
+          {
+            "name": "space_after",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 12.0,
+            "description": ""
+          },
+          {
+            "name": "bounds",
+            "annotation": "Rect | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": ""
+          }
+        ],
+        "return_type": "None",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      "properties": [],
+      "methods": [
+        {
+          "name": "to_dict",
+          "summary": "Serialize heading block attributes into a JSON-compatible dictionary.",
+          "parameters": [],
+          "return_type": "dict[str, Any]",
+          "returns": [],
+          "raises": [],
+          "examples": []
+        }
+      ],
+      "examples": []
+    },
+    {
+      "class_name": "Paragraph",
+      "module": "openstudio.document.blocks",
+      "summary": "Represent a word-wrapped body paragraph block.",
+      "constructor": {
+        "name": "__init__",
+        "summary": "Initialize self.  See help(type(self)) for accurate signature.",
+        "parameters": [
+          {
+            "name": "text",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "",
+            "description": ""
+          },
+          {
+            "name": "font_size",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 11.0,
+            "description": ""
+          },
+          {
+            "name": "line_height",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 1.45,
+            "description": ""
+          },
+          {
+            "name": "color",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "#334155",
+            "description": ""
+          },
+          {
+            "name": "align",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "left",
+            "description": ""
+          },
+          {
+            "name": "id",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "<factory>",
+            "description": ""
+          },
+          {
+            "name": "space_after",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 12.0,
+            "description": ""
+          },
+          {
+            "name": "bounds",
+            "annotation": "Rect | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": ""
+          }
+        ],
+        "return_type": "None",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      "properties": [],
+      "methods": [
+        {
+          "name": "to_dict",
+          "summary": "Serialize paragraph block attributes into a JSON-compatible dictionary.",
+          "parameters": [],
+          "return_type": "dict[str, Any]",
+          "returns": [],
+          "raises": [],
+          "examples": []
+        }
+      ],
+      "examples": []
+    },
+    {
+      "class_name": "BulletList",
+      "module": "openstudio.document.blocks",
+      "summary": "Represent an indented bulleted list of wrapped text items.",
+      "constructor": {
+        "name": "__init__",
+        "summary": "Initialize self.  See help(type(self)) for accurate signature.",
+        "parameters": [
+          {
+            "name": "items",
+            "annotation": "Sequence[str]",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "()",
+            "description": ""
+          },
+          {
+            "name": "font_size",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 11.0,
+            "description": ""
+          },
+          {
+            "name": "color",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "#334155",
+            "description": ""
+          },
+          {
+            "name": "indent",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 18.0,
+            "description": ""
+          },
+          {
+            "name": "item_gap",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 6.0,
+            "description": ""
+          },
+          {
+            "name": "id",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "<factory>",
+            "description": ""
+          },
+          {
+            "name": "space_after",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 12.0,
+            "description": ""
+          },
+          {
+            "name": "bounds",
+            "annotation": "Rect | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": ""
+          }
+        ],
+        "return_type": "None",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      "properties": [],
+      "methods": [
+        {
+          "name": "to_dict",
+          "summary": "Serialize bullet list attributes into a JSON-compatible dictionary.",
+          "parameters": [],
+          "return_type": "dict[str, Any]",
+          "returns": [],
+          "raises": [],
+          "examples": []
+        }
+      ],
+      "examples": []
+    },
+    {
+      "class_name": "Grid",
+      "module": "openstudio.document.blocks",
+      "summary": "Represent an N-column horizontal grid container laying out child blocks side-by-side.",
+      "constructor": {
+        "name": "__init__",
+        "summary": "Initialize self.  See help(type(self)) for accurate signature.",
+        "parameters": [
+          {
+            "name": "blocks",
+            "annotation": "Sequence[Block]",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "()",
+            "description": ""
+          },
+          {
+            "name": "columns",
+            "annotation": "int | Sequence[float]",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 2,
+            "description": ""
+          },
+          {
+            "name": "gap",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 16.0,
+            "description": ""
+          },
+          {
+            "name": "id",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "<factory>",
+            "description": ""
+          },
+          {
+            "name": "space_after",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 12.0,
+            "description": ""
+          },
+          {
+            "name": "bounds",
+            "annotation": "Rect | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": ""
+          }
+        ],
+        "return_type": "None",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      "properties": [],
+      "methods": [
+        {
+          "name": "to_dict",
+          "summary": "Serialize grid container and child blocks into a JSON-compatible dictionary.",
+          "parameters": [],
+          "return_type": "dict[str, Any]",
+          "returns": [],
+          "raises": [],
+          "examples": []
+        }
+      ],
+      "examples": []
+    },
+    {
+      "class_name": "Table",
+      "module": "openstudio.document.blocks",
+      "summary": "Represent a structured data table with styled headers and zebra striping.",
+      "constructor": {
+        "name": "__init__",
+        "summary": "Initialize self.  See help(type(self)) for accurate signature.",
+        "parameters": [
+          {
+            "name": "headers",
+            "annotation": "Sequence[str]",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "()",
+            "description": ""
+          },
+          {
+            "name": "rows",
+            "annotation": "Sequence[Sequence[str]]",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "()",
+            "description": ""
+          },
+          {
+            "name": "col_widths",
+            "annotation": "Sequence[float] | None",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "header_bg",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "#1E293B",
+            "description": ""
+          },
+          {
+            "name": "header_fg",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "#FFFFFF",
+            "description": ""
+          },
+          {
+            "name": "zebra_bg",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "#F8FAFC",
+            "description": ""
+          },
+          {
+            "name": "font_size",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 10.0,
+            "description": ""
+          },
+          {
+            "name": "cell_padding",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 8.0,
+            "description": ""
+          },
+          {
+            "name": "id",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "<factory>",
+            "description": ""
+          },
+          {
+            "name": "space_after",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 12.0,
+            "description": ""
+          },
+          {
+            "name": "bounds",
+            "annotation": "Rect | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": ""
+          }
+        ],
+        "return_type": "None",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      "properties": [],
+      "methods": [
+        {
+          "name": "to_dict",
+          "summary": "Serialize table headers, rows, and styling into a JSON-compatible dictionary.",
+          "parameters": [],
+          "return_type": "dict[str, Any]",
+          "returns": [],
+          "raises": [],
+          "examples": []
+        }
+      ],
+      "examples": []
+    },
+    {
+      "class_name": "CanvasEmbed",
+      "module": "openstudio.document.blocks",
+      "summary": "Represent a zero-copy in-memory ``RenderableCanvas`` figure embedded in a document.",
+      "constructor": {
+        "name": "__init__",
+        "summary": "Initialize self.  See help(type(self)) for accurate signature.",
+        "parameters": [
+          {
+            "name": "canvas",
+            "annotation": "RenderableCanvas | None",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "width",
+            "annotation": "float | None",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "height",
+            "annotation": "float | None",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "caption",
+            "annotation": "str | None",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "align",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "center",
+            "description": ""
+          },
+          {
+            "name": "id",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "<factory>",
+            "description": ""
+          },
+          {
+            "name": "space_after",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 12.0,
+            "description": ""
+          },
+          {
+            "name": "bounds",
+            "annotation": "Rect | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": ""
+          }
+        ],
+        "return_type": "None",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      "properties": [],
+      "methods": [
+        {
+          "name": "to_dict",
+          "summary": "Serialize embedded canvas metadata into a JSON-compatible dictionary.",
+          "parameters": [],
+          "return_type": "dict[str, Any]",
+          "returns": [],
+          "raises": [],
+          "examples": []
+        }
+      ],
+      "examples": []
+    },
+    {
+      "class_name": "Spacer",
+      "module": "openstudio.document.blocks",
+      "summary": "Represent explicit vertical whitespace separating flow blocks.",
+      "constructor": {
+        "name": "__init__",
+        "summary": "Initialize self.  See help(type(self)) for accurate signature.",
+        "parameters": [
+          {
+            "name": "height",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 16.0,
+            "description": ""
+          },
+          {
+            "name": "id",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "<factory>",
+            "description": ""
+          },
+          {
+            "name": "space_after",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 12.0,
+            "description": ""
+          },
+          {
+            "name": "bounds",
+            "annotation": "Rect | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": ""
+          }
+        ],
+        "return_type": "None",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      "properties": [],
+      "methods": [
+        {
+          "name": "to_dict",
+          "summary": "Serialize spacer height into a JSON-compatible dictionary.",
+          "parameters": [],
+          "return_type": "dict[str, Any]",
+          "returns": [],
+          "raises": [],
+          "examples": []
+        }
+      ],
+      "examples": []
+    },
+    {
+      "class_name": "Divider",
+      "module": "openstudio.document.blocks",
+      "summary": "Represent a horizontal rule divider spanning available content width.",
+      "constructor": {
+        "name": "__init__",
+        "summary": "Initialize self.  See help(type(self)) for accurate signature.",
+        "parameters": [
+          {
+            "name": "thickness",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 1.0,
+            "description": ""
+          },
+          {
+            "name": "color",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "#CBD5E1",
+            "description": ""
+          },
+          {
+            "name": "id",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "<factory>",
+            "description": ""
+          },
+          {
+            "name": "space_after",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 12.0,
+            "description": ""
+          },
+          {
+            "name": "bounds",
+            "annotation": "Rect | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": ""
+          }
+        ],
+        "return_type": "None",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      "properties": [],
+      "methods": [
+        {
+          "name": "to_dict",
+          "summary": "Serialize divider rule attributes into a JSON-compatible dictionary.",
+          "parameters": [],
+          "return_type": "dict[str, Any]",
+          "returns": [],
+          "raises": [],
+          "examples": []
+        }
+      ],
+      "examples": []
+    }
+  ]
+}

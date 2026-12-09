@@ -1,0 +1,2619 @@
+{
+  "schema_version": "1.0.0",
+  "domain": "canvas",
+  "primary_class": {
+    "class_name": "Canvas",
+    "module": "openstudio.canvas.project",
+    "summary": "Manage a transactional 2D layer scene graph with declarative spatial layout.",
+    "constructor": {
+      "name": "__init__",
+      "summary": "Initialize self.  See help(type(self)) for accurate signature.",
+      "parameters": [
+        {
+          "name": "width",
+          "annotation": "int",
+          "kind": "positional_or_keyword",
+          "required": false,
+          "default": 1920,
+          "description": ""
+        },
+        {
+          "name": "height",
+          "annotation": "int",
+          "kind": "positional_or_keyword",
+          "required": false,
+          "default": 1080,
+          "description": ""
+        },
+        {
+          "name": "background",
+          "annotation": "str",
+          "kind": "positional_or_keyword",
+          "required": false,
+          "default": "#FFFFFF",
+          "description": ""
+        },
+        {
+          "name": "id",
+          "annotation": "str | None",
+          "kind": "keyword_only",
+          "required": false,
+          "default": null,
+          "description": ""
+        },
+        {
+          "name": "session",
+          "annotation": "Session | None",
+          "kind": "keyword_only",
+          "required": false,
+          "default": null,
+          "description": ""
+        },
+        {
+          "name": "strict_bounds",
+          "annotation": "bool",
+          "kind": "keyword_only",
+          "required": false,
+          "default": true,
+          "description": ""
+        }
+      ],
+      "return_type": "None",
+      "returns": [],
+      "raises": [],
+      "examples": []
+    },
+    "properties": [
+      {
+        "name": "background",
+        "type": "str",
+        "summary": "Return the canvas background hex color string."
+      },
+      {
+        "name": "bounds",
+        "type": "Rect",
+        "summary": "Return the canvas bounding ``Rect`` from ``(0, 0)`` to ``(width, height)``."
+      },
+      {
+        "name": "height",
+        "type": "int",
+        "summary": "Return the canvas height in pixels."
+      },
+      {
+        "name": "id",
+        "type": "str",
+        "summary": "Return the unique identifier of this canvas."
+      },
+      {
+        "name": "layers",
+        "type": "tuple[Layer, ...]",
+        "summary": "Return all registered layers ordered by ascending ``z_index``."
+      },
+      {
+        "name": "strict_bounds",
+        "type": "bool",
+        "summary": "Return ``True`` when automatic transaction bounds checking is enabled."
+      },
+      {
+        "name": "version",
+        "type": "int",
+        "summary": "Return the current committed transaction version number."
+      },
+      {
+        "name": "width",
+        "type": "int",
+        "summary": "Return the canvas width in pixels."
+      }
+    ],
+    "methods": [
+      {
+        "name": "add_image",
+        "summary": "Add a raster ``ImageLayer`` from a Pillow image, NumPy array, or file path.",
+        "parameters": [
+          {
+            "name": "source",
+            "annotation": "Image.Image | NDArray[np.uint8] | Path | str",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "In-memory raster image buffer or path to an image file on disk."
+          },
+          {
+            "name": "x",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 0.0,
+            "description": "Initial left X coordinate in pixels."
+          },
+          {
+            "name": "y",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 0.0,
+            "description": "Initial top Y coordinate in pixels."
+          },
+          {
+            "name": "width",
+            "annotation": "float | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Target bounding width in pixels; inferred from source when omitted."
+          },
+          {
+            "name": "height",
+            "annotation": "float | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Target bounding height in pixels; inferred from source when omitted."
+          },
+          {
+            "name": "fit",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "contain",
+            "description": "Aspect scaling behavior (``\"contain\"``, ``\"cover\"``, or ``\"fill\"``)."
+          },
+          {
+            "name": "corner_radius",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 0.0,
+            "description": "Rounded clipping mask radius in pixels."
+          },
+          {
+            "name": "opacity",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 1.0,
+            "description": "Layer opacity multiplier in ``[0.0, 1.0]``."
+          },
+          {
+            "name": "blend_mode",
+            "annotation": "BlendMode | str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "normal",
+            "description": "Layer blend mode."
+          },
+          {
+            "name": "shadow",
+            "annotation": "DropShadow | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Optional drop-shadow effect."
+          },
+          {
+            "name": "adjustment",
+            "annotation": "ColorAdjustment | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Optional tonal color adjustment filter."
+          },
+          {
+            "name": "z_index",
+            "annotation": "int | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Explicit stacking order; defaults to top of stack."
+          },
+          {
+            "name": "id",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Optional deterministic layer ID."
+          }
+        ],
+        "return_type": "ImageLayer",
+        "returns": [
+          {
+            "name": "ImageLayer",
+            "type": "",
+            "description": "Newly created and registered ``ImageLayer``."
+          }
+        ],
+        "raises": [],
+        "examples": []
+      },
+      {
+        "name": "add_shape",
+        "summary": "Add a vector geometric ``ShapeLayer`` to the canvas scene graph.",
+        "parameters": [
+          {
+            "name": "shape_kind",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "rect",
+            "description": "Primitive shape kind (``\"rect\"``, ``\"ellipse\"``, ``\"circle\"``, ``\"polygon\"``, or ``\"line\"``)."
+          },
+          {
+            "name": "x",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 0.0,
+            "description": "Initial left X coordinate in pixels."
+          },
+          {
+            "name": "y",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 0.0,
+            "description": "Initial top Y coordinate in pixels."
+          },
+          {
+            "name": "width",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 100.0,
+            "description": "Bounding-box width in pixels."
+          },
+          {
+            "name": "height",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 100.0,
+            "description": "Bounding-box height in pixels."
+          },
+          {
+            "name": "fill",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "#3B82F6",
+            "description": "Fill hex color string, or ``None`` for transparent fill."
+          },
+          {
+            "name": "stroke",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Outline stroke hex color string, or ``None`` for no stroke."
+          },
+          {
+            "name": "stroke_width",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 0.0,
+            "description": "Outline stroke thickness in pixels."
+          },
+          {
+            "name": "corner_radius",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 0.0,
+            "description": "Rounded corner radius for ``\"rect\"`` shapes in pixels."
+          },
+          {
+            "name": "points",
+            "annotation": "list[tuple[float, float]] | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Explicit coordinate vertices for ``\"polygon\"`` or ``\"line\"`` shapes."
+          },
+          {
+            "name": "opacity",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 1.0,
+            "description": "Layer opacity multiplier in ``[0.0, 1.0]``."
+          },
+          {
+            "name": "blend_mode",
+            "annotation": "BlendMode | str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "normal",
+            "description": "Layer blend mode against backdrop pixels."
+          },
+          {
+            "name": "shadow",
+            "annotation": "DropShadow | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Optional drop-shadow effect."
+          },
+          {
+            "name": "adjustment",
+            "annotation": "ColorAdjustment | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Optional tonal color adjustment filter."
+          },
+          {
+            "name": "z_index",
+            "annotation": "int | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Explicit stacking order; defaults to top of stack."
+          },
+          {
+            "name": "id",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Optional deterministic layer ID."
+          }
+        ],
+        "return_type": "ShapeLayer",
+        "returns": [
+          {
+            "name": "ShapeLayer",
+            "type": "",
+            "description": "Newly created and registered ``ShapeLayer``."
+          }
+        ],
+        "raises": [],
+        "examples": []
+      },
+      {
+        "name": "add_text",
+        "summary": "Add an automatically measured typographic ``TextLayer`` to the canvas.",
+        "parameters": [
+          {
+            "name": "text",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "UTF-8 string content to render."
+          },
+          {
+            "name": "x",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 0.0,
+            "description": "Initial left X coordinate in pixels."
+          },
+          {
+            "name": "y",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 0.0,
+            "description": "Initial top Y coordinate in pixels."
+          },
+          {
+            "name": "font_family",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "sans",
+            "description": "Logical font family resolved via ``FontRegistry``."
+          },
+          {
+            "name": "font_style",
+            "annotation": "FontStyle | str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "regular",
+            "description": "Font weight and posture variant."
+          },
+          {
+            "name": "font_size",
+            "annotation": "int",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 32,
+            "description": "Font size in pixels."
+          },
+          {
+            "name": "color",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "#0F172A",
+            "description": "Foreground hex color string."
+          },
+          {
+            "name": "max_width",
+            "annotation": "float | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Optional maximum wrapping width in pixels."
+          },
+          {
+            "name": "line_height",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 1.25,
+            "description": "Line-spacing multiplier relative to ``font_size``."
+          },
+          {
+            "name": "text_align",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "left",
+            "description": "Horizontal alignment (``\"left\"``, ``\"center\"``, or ``\"right\"``)."
+          },
+          {
+            "name": "opacity",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 1.0,
+            "description": "Layer opacity multiplier in ``[0.0, 1.0]``."
+          },
+          {
+            "name": "blend_mode",
+            "annotation": "BlendMode | str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "normal",
+            "description": "Layer blend mode."
+          },
+          {
+            "name": "shadow",
+            "annotation": "DropShadow | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Optional drop-shadow effect."
+          },
+          {
+            "name": "z_index",
+            "annotation": "int | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Explicit stacking order; defaults to top of stack."
+          },
+          {
+            "name": "id",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Optional deterministic layer ID."
+          }
+        ],
+        "return_type": "TextLayer",
+        "returns": [
+          {
+            "name": "TextLayer",
+            "type": "",
+            "description": "Newly measured and registered ``TextLayer``."
+          }
+        ],
+        "raises": [],
+        "examples": []
+      },
+      {
+        "name": "align_to",
+        "summary": "Align ``layer_id`` to a 9-point ``Anchor`` on the canvas or another layer.",
+        "parameters": [
+          {
+            "name": "layer_id",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "Identifier of the layer to position."
+          },
+          {
+            "name": "target",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "canvas",
+            "description": "``\"canvas\"`` to align within canvas bounds, or a reference ``layer_id``."
+          },
+          {
+            "name": "anchor",
+            "annotation": "Anchor | str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "center",
+            "description": "9-point cardinal/ordinal alignment anchor."
+          },
+          {
+            "name": "offset_x",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 0.0,
+            "description": "Additional horizontal nudge in pixels applied after anchoring."
+          },
+          {
+            "name": "offset_y",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 0.0,
+            "description": "Additional vertical nudge in pixels applied after anchoring."
+          },
+          {
+            "name": "margin",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 0.0,
+            "description": "Uniform inset margin applied to the ``target`` bounding box before anchoring."
+          }
+        ],
+        "return_type": "Rect",
+        "returns": [
+          {
+            "name": "Rect",
+            "type": "",
+            "description": "Updated bounding ``Rect`` of the positioned layer."
+          }
+        ],
+        "raises": [
+          {
+            "name": "LayerNotFoundError",
+            "type": "",
+            "description": "Raised when ``layer_id`` or ``target`` layer ID is unknown."
+          }
+        ],
+        "examples": []
+      },
+      {
+        "name": "assert_contrast",
+        "summary": "Verify that a ``TextLayer`` satisfies WCAG relative luminance contrast.",
+        "parameters": [
+          {
+            "name": "layer_id",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "Identifier of the ``TextLayer`` to audit against underlying composited pixels."
+          },
+          {
+            "name": "min_ratio",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 4.5,
+            "description": "Minimum acceptable WCAG contrast ratio (``4.5`` for AA normal text)."
+          }
+        ],
+        "return_type": "float",
+        "returns": [
+          {
+            "name": "float",
+            "type": "",
+            "description": "Measured WCAG contrast ratio in ``[1.0, 21.0]``."
+          }
+        ],
+        "raises": [
+          {
+            "name": "LayerNotFoundError",
+            "type": "",
+            "description": "Raised when ``layer_id`` does not exist."
+          },
+          {
+            "name": "TypeError",
+            "type": "",
+            "description": "Raised when ``layer_id`` is not a ``TextLayer``."
+          },
+          {
+            "name": "ContrastError",
+            "type": "",
+            "description": "Raised when measured contrast falls below ``min_ratio``."
+          }
+        ],
+        "examples": []
+      },
+      {
+        "name": "assert_no_overlaps",
+        "summary": "Verify that candidate layers have zero pairwise bounding-box intersections.",
+        "parameters": [
+          {
+            "name": "layer_ids",
+            "annotation": "list[str] | None",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": null,
+            "description": "Explicit subset of layer IDs to test; defaults to all visible layers."
+          },
+          {
+            "name": "only_text",
+            "annotation": "bool",
+            "kind": "keyword_only",
+            "required": false,
+            "default": false,
+            "description": "Restrict overlap checking solely to ``TextLayer`` instances when ``True``."
+          }
+        ],
+        "return_type": "None",
+        "returns": [],
+        "raises": [
+          {
+            "name": "LayerOverlapError",
+            "type": "",
+            "description": "Raised naming colliding layer IDs, overlap ``Rect``, and remediation calls."
+          }
+        ],
+        "examples": []
+      },
+      {
+        "name": "assert_within_bounds",
+        "summary": "Verify that every visible layer fits inside the canvas inset by ``padding``.",
+        "parameters": [
+          {
+            "name": "padding",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 0.0,
+            "description": "Minimum required inward clearance from all four canvas edges in pixels."
+          }
+        ],
+        "return_type": "None",
+        "returns": [],
+        "raises": [
+          {
+            "name": "SpatialBoundsError",
+            "type": "",
+            "description": "Raised with per-edge pixel overflow deltas if any visible layer overflows."
+          }
+        ],
+        "examples": []
+      },
+      {
+        "name": "export_png",
+        "summary": "Render and save the canvas as a lossless PNG file on disk.",
+        "parameters": [
+          {
+            "name": "path",
+            "annotation": "str | Path",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "Destination filesystem path for the PNG output."
+          }
+        ],
+        "return_type": "Path",
+        "returns": [
+          {
+            "name": "Path",
+            "type": "",
+            "description": "Resolved ``Path`` to the written PNG file."
+          }
+        ],
+        "raises": [],
+        "examples": []
+      },
+      {
+        "name": "get_layer",
+        "summary": "Retrieve a layer from the scene graph by its ``layer_id``.",
+        "parameters": [
+          {
+            "name": "layer_id",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "Identifier of the target layer."
+          }
+        ],
+        "return_type": "Layer",
+        "returns": [
+          {
+            "name": "Layer",
+            "type": "",
+            "description": "Matching scene-graph ``Layer`` instance."
+          }
+        ],
+        "raises": [
+          {
+            "name": "LayerNotFoundError",
+            "type": "",
+            "description": "Raised when ``layer_id`` does not exist in the canvas."
+          }
+        ],
+        "examples": []
+      },
+      {
+        "name": "inspect_state",
+        "summary": "Return a complete JSON-serializable snapshot of canvas dimensions and layers.",
+        "parameters": [],
+        "return_type": "dict[str, Any]",
+        "returns": [
+          {
+            "name": "dict[str, Any]",
+            "type": "",
+            "description": "Structured scene-graph dictionary suitable for LLM inspection and IPC sync."
+          }
+        ],
+        "raises": [],
+        "examples": []
+      },
+      {
+        "name": "place_above",
+        "summary": "Position ``layer_id`` directly above ``reference_id`` separated by ``gap``.",
+        "parameters": [
+          {
+            "name": "layer_id",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "Identifier of the layer to move."
+          },
+          {
+            "name": "reference_id",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "Identifier of the anchor reference layer below."
+          },
+          {
+            "name": "gap",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 16.0,
+            "description": "Vertical spacing in pixels between ``layer_id.bottom`` and ``reference_id.top``."
+          },
+          {
+            "name": "align",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "left",
+            "description": "Cross-axis horizontal alignment (``\"left\"``, ``\"center\"``, or ``\"right\"``)."
+          }
+        ],
+        "return_type": "Rect",
+        "returns": [
+          {
+            "name": "Rect",
+            "type": "",
+            "description": "Updated bounding ``Rect`` of ``layer_id``."
+          }
+        ],
+        "raises": [
+          {
+            "name": "LayerNotFoundError",
+            "type": "",
+            "description": "Raised when ``layer_id`` or ``reference_id`` does not exist."
+          }
+        ],
+        "examples": []
+      },
+      {
+        "name": "place_below",
+        "summary": "Position ``layer_id`` directly below ``reference_id`` separated by ``gap``.",
+        "parameters": [
+          {
+            "name": "layer_id",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "Identifier of the layer to move."
+          },
+          {
+            "name": "reference_id",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "Identifier of the anchor reference layer above."
+          },
+          {
+            "name": "gap",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 16.0,
+            "description": "Vertical spacing in pixels between ``reference_id.bottom`` and ``layer_id.top``."
+          },
+          {
+            "name": "align",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "left",
+            "description": "Cross-axis horizontal alignment (``\"left\"``, ``\"center\"``, or ``\"right\"``)."
+          }
+        ],
+        "return_type": "Rect",
+        "returns": [
+          {
+            "name": "Rect",
+            "type": "",
+            "description": "Updated bounding ``Rect`` of ``layer_id``."
+          }
+        ],
+        "raises": [
+          {
+            "name": "LayerNotFoundError",
+            "type": "",
+            "description": "Raised when ``layer_id`` or ``reference_id`` does not exist."
+          }
+        ],
+        "examples": []
+      },
+      {
+        "name": "place_left_of",
+        "summary": "Position ``layer_id`` directly to the left of ``reference_id`` separated by ``gap``.",
+        "parameters": [
+          {
+            "name": "layer_id",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "Identifier of the layer to move."
+          },
+          {
+            "name": "reference_id",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "Identifier of the anchor reference layer on the right."
+          },
+          {
+            "name": "gap",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 16.0,
+            "description": "Horizontal spacing in pixels between ``layer_id.right`` and ``reference_id.left``."
+          },
+          {
+            "name": "align",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "top",
+            "description": "Cross-axis vertical alignment (``\"top\"``, ``\"center\"``, or ``\"bottom\"``)."
+          }
+        ],
+        "return_type": "Rect",
+        "returns": [
+          {
+            "name": "Rect",
+            "type": "",
+            "description": "Updated bounding ``Rect`` of ``layer_id``."
+          }
+        ],
+        "raises": [
+          {
+            "name": "LayerNotFoundError",
+            "type": "",
+            "description": "Raised when ``layer_id`` or ``reference_id`` does not exist."
+          }
+        ],
+        "examples": []
+      },
+      {
+        "name": "place_right_of",
+        "summary": "Position ``layer_id`` directly to the right of ``reference_id`` separated by ``gap``.",
+        "parameters": [
+          {
+            "name": "layer_id",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "Identifier of the layer to move."
+          },
+          {
+            "name": "reference_id",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "Identifier of the anchor reference layer on the left."
+          },
+          {
+            "name": "gap",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 16.0,
+            "description": "Horizontal spacing in pixels between ``reference_id.right`` and ``layer_id.left``."
+          },
+          {
+            "name": "align",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "top",
+            "description": "Cross-axis vertical alignment (``\"top\"``, ``\"center\"``, or ``\"bottom\"``)."
+          }
+        ],
+        "return_type": "Rect",
+        "returns": [
+          {
+            "name": "Rect",
+            "type": "",
+            "description": "Updated bounding ``Rect`` of ``layer_id``."
+          }
+        ],
+        "raises": [
+          {
+            "name": "LayerNotFoundError",
+            "type": "",
+            "description": "Raised when ``layer_id`` or ``reference_id`` does not exist."
+          }
+        ],
+        "examples": []
+      },
+      {
+        "name": "remove_layer",
+        "summary": "Remove a layer from the canvas scene graph.",
+        "parameters": [
+          {
+            "name": "layer_id",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "Identifier of the layer to delete."
+          }
+        ],
+        "return_type": "None",
+        "returns": [],
+        "raises": [
+          {
+            "name": "LayerNotFoundError",
+            "type": "",
+            "description": "Raised when ``layer_id`` does not exist in the canvas."
+          }
+        ],
+        "examples": []
+      },
+      {
+        "name": "render_array",
+        "summary": "Render the current canvas scene graph into an ``(H, W, 4)`` RGBA NumPy array.",
+        "parameters": [],
+        "return_type": "NDArray[np.uint8]",
+        "returns": [
+          {
+            "name": "NDArray[np.uint8]",
+            "type": "",
+            "description": "Composited ``uint8`` RGBA pixel array."
+          }
+        ],
+        "raises": [],
+        "examples": []
+      },
+      {
+        "name": "render_image",
+        "summary": "Render the current canvas scene graph into an RGBA ``PIL.Image.Image``.",
+        "parameters": [],
+        "return_type": "Image.Image",
+        "returns": [
+          {
+            "name": "Image.Image",
+            "type": "",
+            "description": "Composited in-memory RGBA Pillow image."
+          }
+        ],
+        "raises": [],
+        "examples": []
+      },
+      {
+        "name": "reorder_layer",
+        "summary": "Assign a new ``z_index`` stacking value to an existing layer.",
+        "parameters": [
+          {
+            "name": "layer_id",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "Identifier of the layer to reorder."
+          },
+          {
+            "name": "z_index",
+            "annotation": "int",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "New integer stacking index."
+          }
+        ],
+        "return_type": "Layer",
+        "returns": [
+          {
+            "name": "Layer",
+            "type": "",
+            "description": "Updated ``Layer`` instance."
+          }
+        ],
+        "raises": [
+          {
+            "name": "LayerNotFoundError",
+            "type": "",
+            "description": "Raised when ``layer_id`` does not exist in the canvas."
+          }
+        ],
+        "examples": []
+      },
+      {
+        "name": "transaction",
+        "summary": "Open an atomic copy-on-write mutation transaction on the canvas.",
+        "parameters": [
+          {
+            "name": "label",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "canvas_edit",
+            "description": "Human- or agent-readable description of the edit batch."
+          },
+          {
+            "name": "validate_bounds",
+            "annotation": "bool | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Override ``strict_bounds`` invariant validation at commit time."
+          },
+          {
+            "name": "forbid_text_overlap",
+            "annotation": "bool",
+            "kind": "keyword_only",
+            "required": false,
+            "default": false,
+            "description": "Assert zero text-layer bounding-box collisions before committing."
+          }
+        ],
+        "return_type": "Iterator[Canvas]",
+        "returns": [
+          {
+            "name": "Canvas",
+            "type": "",
+            "description": "This ``Canvas`` instance ready for transactional layer mutations."
+          }
+        ],
+        "raises": [
+          {
+            "name": "SpatialBoundsError",
+            "type": "",
+            "description": "Raised on commit if any layer overflows canvas boundaries."
+          },
+          {
+            "name": "LayerOverlapError",
+            "type": "",
+            "description": "Raised on commit when ``forbid_text_overlap=True`` and text layers collide."
+          },
+          {
+            "name": "InvalidTransactionError",
+            "type": "",
+            "description": "Raised if transactions are nested on the same canvas."
+          }
+        ],
+        "examples": []
+      },
+      {
+        "name": "update_layer",
+        "summary": "Mutate attributes on an existing layer and recompute any dependent metrics.",
+        "parameters": [
+          {
+            "name": "layer_id",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "Identifier of the layer to update."
+          },
+          {
+            "name": "changes",
+            "annotation": "Any",
+            "kind": "var_keyword",
+            "required": false,
+            "default": null,
+            "description": ""
+          }
+        ],
+        "return_type": "Layer",
+        "returns": [
+          {
+            "name": "Layer",
+            "type": "",
+            "description": "Updated ``Layer`` instance."
+          }
+        ],
+        "raises": [
+          {
+            "name": "LayerNotFoundError",
+            "type": "",
+            "description": "Raised when ``layer_id`` does not exist in the canvas."
+          }
+        ],
+        "examples": []
+      }
+    ],
+    "examples": [
+      ">>> canvas = Canvas(1200, 630, background=\"#0F172A\")",
+      ">>> with canvas.transaction(\"hero_banner\"):",
+      "...     title = canvas.add_text(\"OpenStudio\", font_size=64, color=\"#FFFFFF\")",
+      "...     canvas.align_to(title.id, anchor=Anchor.CENTER)"
+    ]
+  },
+  "supporting_types": [
+    {
+      "class_name": "Session",
+      "module": "openstudio.core.session",
+      "summary": "Coordinate registered ``Canvas`` and ``Document`` artifacts in a workspace session.",
+      "constructor": {
+        "name": "__init__",
+        "summary": "Initialize self.  See help(type(self)) for accurate signature.",
+        "parameters": [
+          {
+            "name": "host",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "127.0.0.1",
+            "description": ""
+          },
+          {
+            "name": "port",
+            "annotation": "int",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 8765,
+            "description": ""
+          },
+          {
+            "name": "enable_ipc",
+            "annotation": "bool",
+            "kind": "keyword_only",
+            "required": false,
+            "default": true,
+            "description": ""
+          }
+        ],
+        "return_type": "None",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      "properties": [],
+      "methods": [
+        {
+          "name": "broadcast",
+          "summary": "Broadcast a ``ViewportEvent`` through the session's non-blocking IPC channel.",
+          "parameters": [
+            {
+              "name": "event",
+              "annotation": "ViewportEvent",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": "Event payload describing a committed transaction or state snapshot."
+            }
+          ],
+          "return_type": "bool",
+          "returns": [
+            {
+              "name": "bool",
+              "type": "",
+              "description": "``True`` when accepted for broadcast, ``False`` when IPC is disabled."
+            }
+          ],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "close",
+          "summary": "Close the session and release background IPC resources.",
+          "parameters": [],
+          "return_type": "None",
+          "returns": [],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "flush_ipc",
+          "summary": "Wait for queued IPC events to be processed.",
+          "parameters": [
+            {
+              "name": "timeout",
+              "annotation": "float",
+              "kind": "positional_or_keyword",
+              "required": false,
+              "default": 0.5,
+              "description": "Maximum seconds to wait."
+            }
+          ],
+          "return_type": "bool",
+          "returns": [
+            {
+              "name": "bool",
+              "type": "",
+              "description": "``True`` when the IPC queue drained within ``timeout``."
+            }
+          ],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "get_artifact",
+          "summary": "Return a registered artifact by identifier.",
+          "parameters": [
+            {
+              "name": "artifact_id",
+              "annotation": "str",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": "Identifier of the artifact."
+            }
+          ],
+          "return_type": "StatefulArtifact",
+          "returns": [
+            {
+              "name": "StatefulArtifact",
+              "type": "",
+              "description": "The registered artifact."
+            }
+          ],
+          "raises": [
+            {
+              "name": "KeyError",
+              "type": "",
+              "description": "If no artifact with that identifier is registered."
+            }
+          ],
+          "examples": []
+        },
+        {
+          "name": "inspect_state",
+          "summary": "Return a JSON-serializable state snapshot of all registered session artifacts.",
+          "parameters": [],
+          "return_type": "dict[str, Any]",
+          "returns": [
+            {
+              "name": "dict[str, Any]",
+              "type": "",
+              "description": "Aggregated workspace metadata and per-artifact state trees."
+            }
+          ],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "register",
+          "summary": "Register a ``Canvas`` or ``Document`` artifact with this session.",
+          "parameters": [
+            {
+              "name": "obj",
+              "annotation": "ArtifactT",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": "Artifact satisfying the ``StatefulArtifact`` protocol."
+            }
+          ],
+          "return_type": "ArtifactT",
+          "returns": [
+            {
+              "name": "ArtifactT",
+              "type": "",
+              "description": "The registered artifact instance for fluent chaining."
+            }
+          ],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "unregister",
+          "summary": "Remove an artifact from this session (no-op when unknown).",
+          "parameters": [
+            {
+              "name": "artifact_id",
+              "annotation": "str",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": "Identifier of the artifact to remove."
+            }
+          ],
+          "return_type": "None",
+          "returns": [],
+          "raises": [],
+          "examples": []
+        }
+      ],
+      "examples": []
+    },
+    {
+      "class_name": "Rect",
+      "module": "openstudio.core.geometry",
+      "summary": "Represent an axis-aligned 2D bounding rectangle.",
+      "constructor": {
+        "name": "__init__",
+        "summary": "Initialize self.  See help(type(self)) for accurate signature.",
+        "parameters": [
+          {
+            "name": "x",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "y",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "width",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "height",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          }
+        ],
+        "return_type": "None",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      "properties": [
+        {
+          "name": "area",
+          "type": "float",
+          "summary": "Return the area (``width * height``) of the rectangle."
+        },
+        {
+          "name": "bottom",
+          "type": "float",
+          "summary": "Return the bottom Y coordinate (``y + height``) of the rectangle."
+        },
+        {
+          "name": "center",
+          "type": "tuple[float, float]",
+          "summary": "Return the ``(center_x, center_y)`` midpoint of the rectangle."
+        },
+        {
+          "name": "center_x",
+          "type": "float",
+          "summary": "Return the horizontal midpoint X coordinate of the rectangle."
+        },
+        {
+          "name": "center_y",
+          "type": "float",
+          "summary": "Return the vertical midpoint Y coordinate of the rectangle."
+        },
+        {
+          "name": "left",
+          "type": "float",
+          "summary": "Return the left X coordinate of the rectangle."
+        },
+        {
+          "name": "right",
+          "type": "float",
+          "summary": "Return the right X coordinate (``x + width``) of the rectangle."
+        },
+        {
+          "name": "top",
+          "type": "float",
+          "summary": "Return the top Y coordinate of the rectangle."
+        }
+      ],
+      "methods": [
+        {
+          "name": "anchor_point",
+          "summary": "Resolve the ``(x, y)`` coordinate corresponding to a 9-point ``Anchor``.",
+          "parameters": [
+            {
+              "name": "anchor",
+              "annotation": "Anchor | str",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": "Target 9-point anchor position on this rectangle."
+            }
+          ],
+          "return_type": "tuple[float, float]",
+          "returns": [
+            {
+              "name": "tuple[float, float]",
+              "type": "",
+              "description": "Resolved ``(x, y)`` coordinate pair."
+            }
+          ],
+          "raises": [
+            {
+              "name": "ValueError",
+              "type": "",
+              "description": "If ``anchor`` is not a valid anchor identifier."
+            }
+          ],
+          "examples": []
+        },
+        {
+          "name": "contains",
+          "summary": "Determine whether ``other`` lies completely inside this rectangle.",
+          "parameters": [
+            {
+              "name": "other",
+              "annotation": "Rect",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": "Candidate inner bounding rectangle."
+            },
+            {
+              "name": "tolerance",
+              "annotation": "float",
+              "kind": "keyword_only",
+              "required": false,
+              "default": 1e-06,
+              "description": "Slack permitted on each edge."
+            }
+          ],
+          "return_type": "bool",
+          "returns": [
+            {
+              "name": "bool",
+              "type": "",
+              "description": "``True`` if every edge of ``other`` lies within or on this rectangle's edges."
+            }
+          ],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "inset",
+          "summary": "Return a new rectangle shrunk inward by ``padding``.",
+          "parameters": [
+            {
+              "name": "padding",
+              "annotation": "Padding | float",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": "Uniform scalar inset or four-edge ``Padding``."
+            }
+          ],
+          "return_type": "Rect",
+          "returns": [
+            {
+              "name": "Rect",
+              "type": "",
+              "description": "Inset bounding rectangle with dimensions clamped to be non-negative."
+            }
+          ],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "intersection",
+          "summary": "Compute the overlapping rectangle shared with ``other``.",
+          "parameters": [
+            {
+              "name": "other",
+              "annotation": "Rect",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": "Other axis-aligned rectangle."
+            }
+          ],
+          "return_type": "Rect | None",
+          "returns": [
+            {
+              "name": "Rect or None",
+              "type": "",
+              "description": "Overlapping ``Rect`` when areas intersect, otherwise ``None``."
+            }
+          ],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "intersects",
+          "summary": "Determine whether ``other`` shares positive area with this rectangle.",
+          "parameters": [
+            {
+              "name": "other",
+              "annotation": "Rect",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": "Candidate colliding rectangle."
+            },
+            {
+              "name": "tolerance",
+              "annotation": "float",
+              "kind": "keyword_only",
+              "required": false,
+              "default": 1e-06,
+              "description": "Minimum overlap extent on each axis; edge-touching rectangles do not intersect."
+            }
+          ],
+          "return_type": "bool",
+          "returns": [
+            {
+              "name": "bool",
+              "type": "",
+              "description": "``True`` if the intersection of both rectangles has strictly positive area."
+            }
+          ],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "outset",
+          "summary": "Return a new rectangle grown outward by ``padding``.",
+          "parameters": [
+            {
+              "name": "padding",
+              "annotation": "Padding | float",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": "Uniform scalar outset or four-edge ``Padding``."
+            }
+          ],
+          "return_type": "Rect",
+          "returns": [
+            {
+              "name": "Rect",
+              "type": "",
+              "description": "Expanded bounding rectangle."
+            }
+          ],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "overflow_deltas",
+          "summary": "Compute how far this rectangle extends beyond ``bounds`` on each edge.",
+          "parameters": [
+            {
+              "name": "bounds",
+              "annotation": "Rect",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": "Container rectangle."
+            }
+          ],
+          "return_type": "dict[str, float]",
+          "returns": [
+            {
+              "name": "dict[str, float]",
+              "type": "",
+              "description": "Non-negative ``left``, ``top``, ``right``, ``bottom`` overflow amounts."
+            }
+          ],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "to_dict",
+          "summary": "Serialize the rectangle into a JSON-friendly dictionary.",
+          "parameters": [],
+          "return_type": "dict[str, float]",
+          "returns": [
+            {
+              "name": "dict[str, float]",
+              "type": "",
+              "description": "Mapping with ``x``, ``y``, ``width``, and ``height`` keys."
+            }
+          ],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "translate",
+          "summary": "Return a copy shifted by ``(dx, dy)``.",
+          "parameters": [
+            {
+              "name": "dx",
+              "annotation": "float",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": "Horizontal displacement."
+            },
+            {
+              "name": "dy",
+              "annotation": "float",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": "Vertical displacement."
+            }
+          ],
+          "return_type": "Rect",
+          "returns": [
+            {
+              "name": "Rect",
+              "type": "",
+              "description": "Translated rectangle."
+            }
+          ],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "with_position",
+          "summary": "Return a copy with the top-left corner moved to ``(x, y)``.",
+          "parameters": [
+            {
+              "name": "x",
+              "annotation": "float",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": "New left coordinate."
+            },
+            {
+              "name": "y",
+              "annotation": "float",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": "New top coordinate."
+            }
+          ],
+          "return_type": "Rect",
+          "returns": [
+            {
+              "name": "Rect",
+              "type": "",
+              "description": "Repositioned rectangle."
+            }
+          ],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "with_size",
+          "summary": "Return a copy with new dimensions and the same top-left corner.",
+          "parameters": [
+            {
+              "name": "width",
+              "annotation": "float",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": "New non-negative width."
+            },
+            {
+              "name": "height",
+              "annotation": "float",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": "New non-negative height."
+            }
+          ],
+          "return_type": "Rect",
+          "returns": [
+            {
+              "name": "Rect",
+              "type": "",
+              "description": "Resized rectangle."
+            }
+          ],
+          "raises": [],
+          "examples": []
+        }
+      ],
+      "examples": []
+    },
+    {
+      "class_name": "Anchor",
+      "module": "openstudio.core.geometry",
+      "summary": "Enumerate 9-point cardinal and ordinal spatial alignment anchors.",
+      "constructor": {
+        "name": "__init__",
+        "summary": "Initialize self.  See help(type(self)) for accurate signature.",
+        "parameters": [
+          {
+            "name": "args",
+            "annotation": "Any",
+            "kind": "var_positional",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "kwds",
+            "annotation": "Any",
+            "kind": "var_keyword",
+            "required": false,
+            "default": null,
+            "description": ""
+          }
+        ],
+        "return_type": "Any",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      "properties": [],
+      "methods": [],
+      "examples": []
+    },
+    {
+      "class_name": "Padding",
+      "module": "openstudio.core.geometry",
+      "summary": "Represent four-edge box padding or page margin dimensions.",
+      "constructor": {
+        "name": "__init__",
+        "summary": "Initialize self.  See help(type(self)) for accurate signature.",
+        "parameters": [
+          {
+            "name": "top",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "right",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "bottom",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "left",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          }
+        ],
+        "return_type": "None",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      "properties": [
+        {
+          "name": "horizontal",
+          "type": "float",
+          "summary": "Return the combined left and right padding."
+        },
+        {
+          "name": "vertical",
+          "type": "float",
+          "summary": "Return the combined top and bottom padding."
+        }
+      ],
+      "methods": [
+        {
+          "name": "from_value",
+          "summary": "Normalize a scalar float or existing ``Padding`` into a ``Padding`` object.",
+          "parameters": [
+            {
+              "name": "value",
+              "annotation": "Padding | float",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": "Scalar uniform inset or pre-constructed ``Padding``."
+            }
+          ],
+          "return_type": "Padding",
+          "returns": [
+            {
+              "name": "Padding",
+              "type": "",
+              "description": "Normalized ``Padding`` instance."
+            }
+          ],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "symmetric",
+          "summary": "Create padding symmetric on the vertical and horizontal axes.",
+          "parameters": [
+            {
+              "name": "vertical",
+              "annotation": "float",
+              "kind": "positional_or_keyword",
+              "required": false,
+              "default": 0.0,
+              "description": "Inset applied to top and bottom."
+            },
+            {
+              "name": "horizontal",
+              "annotation": "float",
+              "kind": "positional_or_keyword",
+              "required": false,
+              "default": 0.0,
+              "description": "Inset applied to left and right."
+            }
+          ],
+          "return_type": "Padding",
+          "returns": [
+            {
+              "name": "Padding",
+              "type": "",
+              "description": "Axis-symmetric ``Padding`` instance."
+            }
+          ],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "to_dict",
+          "summary": "Serialize the padding into a JSON-friendly dictionary.",
+          "parameters": [],
+          "return_type": "dict[str, float]",
+          "returns": [
+            {
+              "name": "dict[str, float]",
+              "type": "",
+              "description": "Mapping with ``top``, ``right``, ``bottom``, and ``left`` keys."
+            }
+          ],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "uniform",
+          "summary": "Create uniform padding across all four edges.",
+          "parameters": [
+            {
+              "name": "value",
+              "annotation": "float",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": "Inset distance applied identically to top, right, bottom, and left."
+            }
+          ],
+          "return_type": "Padding",
+          "returns": [
+            {
+              "name": "Padding",
+              "type": "",
+              "description": "Uniform four-edge ``Padding`` instance."
+            }
+          ],
+          "raises": [],
+          "examples": []
+        }
+      ],
+      "examples": []
+    },
+    {
+      "class_name": "FontStyle",
+      "module": "openstudio.core.fonts",
+      "summary": "Enumerate logical font weight and posture variants.",
+      "constructor": {
+        "name": "__init__",
+        "summary": "Initialize self.  See help(type(self)) for accurate signature.",
+        "parameters": [
+          {
+            "name": "args",
+            "annotation": "Any",
+            "kind": "var_positional",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "kwds",
+            "annotation": "Any",
+            "kind": "var_keyword",
+            "required": false,
+            "default": null,
+            "description": ""
+          }
+        ],
+        "return_type": "Any",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      "properties": [],
+      "methods": [],
+      "examples": []
+    },
+    {
+      "class_name": "BlendMode",
+      "module": "openstudio.canvas.effects",
+      "summary": "Enumerate supported 2D porter-duff and separable RGB blend modes.",
+      "constructor": {
+        "name": "__init__",
+        "summary": "Initialize self.  See help(type(self)) for accurate signature.",
+        "parameters": [
+          {
+            "name": "args",
+            "annotation": "Any",
+            "kind": "var_positional",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "kwds",
+            "annotation": "Any",
+            "kind": "var_keyword",
+            "required": false,
+            "default": null,
+            "description": ""
+          }
+        ],
+        "return_type": "Any",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      "properties": [],
+      "methods": [],
+      "examples": []
+    },
+    {
+      "class_name": "DropShadow",
+      "module": "openstudio.canvas.effects",
+      "summary": "Specify a Gaussian drop-shadow effect rendered beneath a canvas layer.",
+      "constructor": {
+        "name": "__init__",
+        "summary": "Initialize self.  See help(type(self)) for accurate signature.",
+        "parameters": [
+          {
+            "name": "offset_x",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 0.0,
+            "description": ""
+          },
+          {
+            "name": "offset_y",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 8.0,
+            "description": ""
+          },
+          {
+            "name": "blur_radius",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 16.0,
+            "description": ""
+          },
+          {
+            "name": "color",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "#000000",
+            "description": ""
+          },
+          {
+            "name": "opacity",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 0.25,
+            "description": ""
+          }
+        ],
+        "return_type": "None",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      "properties": [],
+      "methods": [],
+      "examples": []
+    },
+    {
+      "class_name": "ColorAdjustment",
+      "module": "openstudio.canvas.effects",
+      "summary": "Specify non-destructive tonal and color enhancements for a canvas layer.",
+      "constructor": {
+        "name": "__init__",
+        "summary": "Initialize self.  See help(type(self)) for accurate signature.",
+        "parameters": [
+          {
+            "name": "brightness",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 1.0,
+            "description": ""
+          },
+          {
+            "name": "contrast",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 1.0,
+            "description": ""
+          },
+          {
+            "name": "saturation",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 1.0,
+            "description": ""
+          },
+          {
+            "name": "sharpness",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 1.0,
+            "description": ""
+          }
+        ],
+        "return_type": "None",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      "properties": [
+        {
+          "name": "is_identity",
+          "type": "bool",
+          "summary": "Return ``True`` when all enhancement factors are neutral ``1.0``."
+        }
+      ],
+      "methods": [],
+      "examples": []
+    },
+    {
+      "class_name": "ShapeLayer",
+      "module": "openstudio.canvas.layers",
+      "summary": "Represent a vector geometric primitive layer (rectangle, ellipse, polygon, line).",
+      "constructor": {
+        "name": "__init__",
+        "summary": "Initialize self.  See help(type(self)) for accurate signature.",
+        "parameters": [
+          {
+            "name": "id",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "x",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 0.0,
+            "description": ""
+          },
+          {
+            "name": "y",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 0.0,
+            "description": ""
+          },
+          {
+            "name": "width",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 100.0,
+            "description": ""
+          },
+          {
+            "name": "height",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 100.0,
+            "description": ""
+          },
+          {
+            "name": "opacity",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 1.0,
+            "description": ""
+          },
+          {
+            "name": "blend_mode",
+            "annotation": "BlendMode",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "normal",
+            "description": ""
+          },
+          {
+            "name": "shadow",
+            "annotation": "DropShadow | None",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "adjustment",
+            "annotation": "ColorAdjustment | None",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "z_index",
+            "annotation": "int",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 0,
+            "description": ""
+          },
+          {
+            "name": "visible",
+            "annotation": "bool",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": true,
+            "description": ""
+          },
+          {
+            "name": "shape_kind",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "rect",
+            "description": ""
+          },
+          {
+            "name": "fill",
+            "annotation": "str | None",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "#3B82F6",
+            "description": ""
+          },
+          {
+            "name": "stroke",
+            "annotation": "str | None",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "stroke_width",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 0.0,
+            "description": ""
+          },
+          {
+            "name": "corner_radius",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 0.0,
+            "description": ""
+          },
+          {
+            "name": "points",
+            "annotation": "tuple[tuple[float, float], ...] | None",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": null,
+            "description": ""
+          }
+        ],
+        "return_type": "None",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      "properties": [],
+      "methods": [
+        {
+          "name": "to_dict",
+          "summary": "Serialize shape layer geometry and styling into a JSON-compatible dictionary.",
+          "parameters": [],
+          "return_type": "dict[str, Any]",
+          "returns": [
+            {
+              "name": "dict[str, Any]",
+              "type": "",
+              "description": "Structured dictionary describing the shape layer."
+            }
+          ],
+          "raises": [],
+          "examples": []
+        }
+      ],
+      "examples": []
+    },
+    {
+      "class_name": "TextLayer",
+      "module": "openstudio.canvas.layers",
+      "summary": "Represent a single- or multi-line typographic layer backed by ``FontRegistry``.",
+      "constructor": {
+        "name": "__init__",
+        "summary": "Initialize self.  See help(type(self)) for accurate signature.",
+        "parameters": [
+          {
+            "name": "id",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "x",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 0.0,
+            "description": ""
+          },
+          {
+            "name": "y",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 0.0,
+            "description": ""
+          },
+          {
+            "name": "width",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 100.0,
+            "description": ""
+          },
+          {
+            "name": "height",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 100.0,
+            "description": ""
+          },
+          {
+            "name": "opacity",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 1.0,
+            "description": ""
+          },
+          {
+            "name": "blend_mode",
+            "annotation": "BlendMode",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "normal",
+            "description": ""
+          },
+          {
+            "name": "shadow",
+            "annotation": "DropShadow | None",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "adjustment",
+            "annotation": "ColorAdjustment | None",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "z_index",
+            "annotation": "int",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 0,
+            "description": ""
+          },
+          {
+            "name": "visible",
+            "annotation": "bool",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": true,
+            "description": ""
+          },
+          {
+            "name": "text",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "",
+            "description": ""
+          },
+          {
+            "name": "font_family",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "sans",
+            "description": ""
+          },
+          {
+            "name": "font_style",
+            "annotation": "FontStyle",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "regular",
+            "description": ""
+          },
+          {
+            "name": "font_size",
+            "annotation": "int",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 32,
+            "description": ""
+          },
+          {
+            "name": "color",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "#0F172A",
+            "description": ""
+          },
+          {
+            "name": "max_width",
+            "annotation": "float | None",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "line_height",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 1.25,
+            "description": ""
+          },
+          {
+            "name": "text_align",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "left",
+            "description": ""
+          }
+        ],
+        "return_type": "None",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      "properties": [],
+      "methods": [
+        {
+          "name": "to_dict",
+          "summary": "Serialize text layer geometry and typography into a JSON-compatible dictionary.",
+          "parameters": [],
+          "return_type": "dict[str, Any]",
+          "returns": [
+            {
+              "name": "dict[str, Any]",
+              "type": "",
+              "description": "Structured dictionary describing the text layer."
+            }
+          ],
+          "raises": [],
+          "examples": []
+        }
+      ],
+      "examples": []
+    },
+    {
+      "class_name": "ImageLayer",
+      "module": "openstudio.canvas.layers",
+      "summary": "Represent a raster image layer sourced from Pillow, NumPy, or disk path.",
+      "constructor": {
+        "name": "__init__",
+        "summary": "Initialize self.  See help(type(self)) for accurate signature.",
+        "parameters": [
+          {
+            "name": "id",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "x",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 0.0,
+            "description": ""
+          },
+          {
+            "name": "y",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 0.0,
+            "description": ""
+          },
+          {
+            "name": "width",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 100.0,
+            "description": ""
+          },
+          {
+            "name": "height",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 100.0,
+            "description": ""
+          },
+          {
+            "name": "opacity",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 1.0,
+            "description": ""
+          },
+          {
+            "name": "blend_mode",
+            "annotation": "BlendMode",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "normal",
+            "description": ""
+          },
+          {
+            "name": "shadow",
+            "annotation": "DropShadow | None",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "adjustment",
+            "annotation": "ColorAdjustment | None",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "z_index",
+            "annotation": "int",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 0,
+            "description": ""
+          },
+          {
+            "name": "visible",
+            "annotation": "bool",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": true,
+            "description": ""
+          },
+          {
+            "name": "source",
+            "annotation": "Image.Image | NDArray[np.uint8] | Path | str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "",
+            "description": ""
+          },
+          {
+            "name": "fit",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "contain",
+            "description": ""
+          },
+          {
+            "name": "corner_radius",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 0.0,
+            "description": ""
+          }
+        ],
+        "return_type": "None",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      "properties": [],
+      "methods": [
+        {
+          "name": "to_dict",
+          "summary": "Serialize image layer geometry and source metadata into a JSON-compatible dict.",
+          "parameters": [],
+          "return_type": "dict[str, Any]",
+          "returns": [
+            {
+              "name": "dict[str, Any]",
+              "type": "",
+              "description": "Structured dictionary describing the image layer without raw pixel bytes."
+            }
+          ],
+          "raises": [],
+          "examples": []
+        }
+      ],
+      "examples": []
+    }
+  ]
+}
