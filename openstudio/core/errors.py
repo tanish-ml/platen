@@ -323,6 +323,38 @@ class TimelineSyncError(OpenStudioError):
         )
 
 
+class SandboxSecurityError(OpenStudioError):
+    """Signal a blocked import, unsafe builtin, path traversal, or timeout in sandboxed code.
+
+    Parameters
+    ----------
+    message : str
+        Diagnostic message explaining the blocked AST node, path, or timeout.
+    remediation : str or None, default=None
+        Safe alternative guidance for the calling LLM agent.
+    suggestion : str or None, default=None
+        Optional alias for ``remediation``.
+    details : dict[str, Any] or None, default=None
+        Structured security payload (for example ``line``, ``symbol``, or ``path``).
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        remediation: str | None = None,
+        suggestion: str | None = None,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(
+            message,
+            code="OS-E601",
+            remediation=remediation,
+            suggestion=suggestion,
+            details=details,
+        )
+
+
 __all__ = [
     "ContrastError",
     "InvalidTransactionError",
@@ -330,6 +362,7 @@ __all__ = [
     "LayerOverlapError",
     "LayoutOverflowError",
     "OpenStudioError",
+    "SandboxSecurityError",
     "SpatialBoundsError",
     "TimelineOverlapError",
     "TimelineSyncError",

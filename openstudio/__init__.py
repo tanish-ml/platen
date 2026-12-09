@@ -34,6 +34,7 @@ from openstudio.core import (
     OpenStudioError,
     Padding,
     Rect,
+    SandboxSecurityError,
     Session,
     SpatialBoundsError,
     TimelineOverlapError,
@@ -60,6 +61,7 @@ from openstudio.document import (
     Table,
     TableOfContents,
 )
+from openstudio.sandbox import SafeScriptExecutor, SandboxPolicy
 from openstudio.timeline import (
     AnimatedChartClip,
     AnimatedCounterClip,
@@ -128,6 +130,9 @@ __all__ = [
     "RadialGradient",
     "Rect",
     "RichTextLayer",
+    "SafeScriptExecutor",
+    "SandboxPolicy",
+    "SandboxSecurityError",
     "Session",
     "ShapeLayer",
     "Spacer",

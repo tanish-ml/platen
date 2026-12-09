@@ -6,6 +6,7 @@ import ast
 import contextlib
 import io
 import json
+from collections import OrderedDict
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +19,7 @@ from openstudio.core.protocols import StatefulArtifact
 from openstudio.core.session import Session
 from openstudio.core.theme import BrandTheme
 from openstudio.document.doc import Document
+from openstudio.sandbox import SafeScriptExecutor, SandboxPolicy
 from openstudio.timeline.sequence import Timeline
 
 _REPO_ROOT: Path = Path(__file__).resolve().parents[1]
@@ -39,6 +41,7 @@ class WorkspaceRuntime:
         *,
         preview_dir: Path | None = None,
         enable_ipc: bool = True,
+        sandbox_policy: SandboxPolicy | None = None,
     ) -> None:
         self._preview_dir: Path = (
             preview_dir if preview_dir is not None else _REPO_ROOT / "workspace" / "mcp_previews"
@@ -46,6 +49,15 @@ class WorkspaceRuntime:
         self._enable_ipc: bool = enable_ipc
         self._session: Session = Session(enable_ipc=enable_ipc)
         self._namespace: dict[str, Any] = self._build_base_namespace()
+        policy = (
+            sandbox_policy
+            if sandbox_policy is not None
+            else SandboxPolicy(
+                allowed_root=_REPO_ROOT / "workspace",
+                extra_allowed_roots=(_REPO_ROOT / "agent_kit", self._preview_dir),
+            )
+        )
+        self._executor: SafeScriptExecutor = SafeScriptExecutor(policy)
 
     def _build_base_namespace(self) -> dict[str, Any]:
         ns: dict[str, Any] = {"openstudio": openstudio, "session": self._session}
@@ -84,7 +96,7 @@ class WorkspaceRuntime:
 
         try:
             with contextlib.redirect_stdout(stdout_buf):
-                exec(compile(code, "<openstudio_mcp>", "exec"), self._namespace)  # noqa: S102
+                self._executor.execute(code, self._namespace)
         except OpenStudioError as exc:
             ok = False
             error_payload = exc.to_dict()
@@ -203,6 +215,59 @@ class WorkspaceRuntime:
         self._session.close()
 
 
+class SessionManager:
+    """Manage bounded LRU stateful ``WorkspaceRuntime`` sessions keyed by ``session_id``.
+
+    Parameters
+    ----------
+    max_sessions : int, default=16
+        Maximum concurrent sessions retained before evicting the least-recently-used session.
+    default_runtime : WorkspaceRuntime or None, default=None
+        Optional pre-built runtime bound to ``"default"``.
+    enable_ipc : bool, default=True
+        IPC setting for newly created sessions.
+    """
+
+    def __init__(
+        self,
+        *,
+        max_sessions: int = 16,
+        default_runtime: WorkspaceRuntime | None = None,
+        enable_ipc: bool = True,
+    ) -> None:
+        if max_sessions <= 0:
+            raise ValueError(f"max_sessions must be >= 1, got {max_sessions}.")
+        self._max_sessions = int(max_sessions)
+        self._enable_ipc = enable_ipc
+        self._sessions: OrderedDict[str, WorkspaceRuntime] = OrderedDict()
+        if default_runtime is not None:
+            self._sessions["default"] = default_runtime
+
+    @property
+    def session_ids(self) -> tuple[str, ...]:
+        """Return active session IDs ordered from least-recently to most-recently used."""
+        return tuple(self._sessions.keys())
+
+    def get(self, session_id: str = "default") -> WorkspaceRuntime:
+        """Return or create the ``WorkspaceRuntime`` for ``session_id``, enforcing LRU bounds."""
+        sid = session_id.strip() or "default"
+        if sid in self._sessions:
+            self._sessions.move_to_end(sid)
+            return self._sessions[sid]
+        while len(self._sessions) >= self._max_sessions:
+            _, evicted = self._sessions.popitem(last=False)
+            evicted.close()
+        rt = WorkspaceRuntime(enable_ipc=self._enable_ipc)
+        self._sessions[sid] = rt
+        return rt
+
+    def close_all(self) -> None:
+        """Close and clear all active sessions."""
+        for rt in self._sessions.values():
+            rt.close()
+        self._sessions.clear()
+
+
 def read_agents_manual() -> str:
     """Load the repository root ``AGENTS.md`` control manual."""
     agents_path = _REPO_ROOT / "AGENTS.md"
@@ -265,18 +330,27 @@ def create_mcp_server(*, runtime: WorkspaceRuntime | None = None) -> MCPServer:
     MCPServer
         Configured MCP server exposing tools and resources.
     """
-    active_runtime = runtime if runtime is not None else WorkspaceRuntime()
+    manager = SessionManager(
+        max_sessions=16,
+        default_runtime=runtime if runtime is not None else WorkspaceRuntime(),
+    )
     mcp = MCPServer("openstudio")
 
     @mcp.tool()
-    def execute_script(code: str, reset_session: bool = False) -> str:
-        """Execute a Python OpenStudio script and return preview paths, state, or diagnostics."""
-        return json.dumps(active_runtime.execute_script(code, reset_session=reset_session))
+    def execute_script(
+        code: str,
+        reset_session: bool = False,
+        session_id: str = "default",
+    ) -> str:
+        """Execute a sandboxed OpenStudio Python script in ``session_id`` and return diagnostics."""
+        rt = manager.get(session_id)
+        return json.dumps(rt.execute_script(code, reset_session=reset_session))
 
     @mcp.tool()
-    def inspect_workspace() -> str:
-        """Inspect all active Canvas, Document, and Timeline artifacts in the current session."""
-        return json.dumps(active_runtime.inspect_workspace())
+    def inspect_workspace(session_id: str = "default") -> str:
+        """Inspect all active Canvas, Document, and Timeline artifacts in ``session_id``."""
+        rt = manager.get(session_id)
+        return json.dumps(rt.inspect_workspace())
 
     @mcp.tool()
     def get_api_schema(domain: str = "canvas") -> str:
@@ -289,9 +363,15 @@ def create_mcp_server(*, runtime: WorkspaceRuntime | None = None) -> MCPServer:
         return json.dumps(list_recipe_summaries())
 
     @mcp.tool()
-    def export_artifact(artifact_id: str, format: str, path: str) -> str:
+    def export_artifact(
+        artifact_id: str,
+        format: str,
+        path: str,
+        session_id: str = "default",
+    ) -> str:
         """Export an active artifact to PNG, SVG, PDF, DOCX, GIF, MP4, or SRT."""
-        return json.dumps(active_runtime.export_artifact(artifact_id, format, path))
+        rt = manager.get(session_id)
+        return json.dumps(rt.export_artifact(artifact_id, format, path))
 
     @mcp.tool()
     def list_brand_themes() -> str:
@@ -329,6 +409,7 @@ def run_stdio_server() -> None:
 
 
 __all__ = [
+    "SessionManager",
     "WorkspaceRuntime",
     "create_mcp_server",
     "list_recipe_summaries",

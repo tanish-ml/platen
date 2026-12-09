@@ -87,6 +87,46 @@ def _cmd_doctor() -> int:
     return 0 if report["status"] == "OK" else 1
 
 
+def build_mcp_client_config(client: str = "generic") -> dict[str, object]:
+    """Generate a ready-to-use MCP client JSON configuration for ``openstudio``.
+
+    Parameters
+    ----------
+    client : str, default="generic"
+        Target MCP client (``"claude"``, ``"gemini"``, ``"cursor"``, or ``"generic"``).
+
+    Returns
+    -------
+    dict[str, object]
+        JSON-serializable MCP configuration payload pointing to the active Python interpreter.
+    """
+    entry = {
+        "command": sys.executable,
+        "args": ["-m", "openstudio.cli", "mcp"],
+    }
+    key = client.strip().lower()
+    if key not in {"claude", "gemini", "cursor", "generic"}:
+        raise ValueError(
+            f"Unsupported MCP client {client!r}. "
+            "Expected 'claude', 'gemini', 'cursor', or 'generic'."
+        )
+    return {"mcpServers": {"openstudio": entry}}
+
+
+def _cmd_init_mcp(*, client: str, write: bool, output: str | None) -> int:
+    """Print or write a ready-to-use MCP client JSON config for OpenStudio."""
+    payload = build_mcp_client_config(client=client)
+    rendered = json.dumps(payload, indent=2) + "\n"
+    if write:
+        target = Path(output) if output is not None else Path(f"openstudio_mcp_{client}.json")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(rendered, encoding="utf-8")
+        print(f"Wrote {client} MCP config -> {target.resolve()}")
+    else:
+        print(rendered, end="")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Build the ``openstudio`` CLI argument parser.
 
@@ -119,6 +159,24 @@ def build_parser() -> argparse.ArgumentParser:
     vp_p.add_argument("--port", type=int, default=8765, help="WebSocket bind port.")
 
     sub.add_parser("doctor", help="Verify headless isolation, bundled fonts, and engines.")
+
+    init_p = sub.add_parser("init-mcp", help="Generate ready-to-use MCP client JSON config.")
+    init_p.add_argument(
+        "--client",
+        choices=["claude", "gemini", "cursor", "generic"],
+        default="generic",
+        help="Target MCP host client.",
+    )
+    init_p.add_argument(
+        "--write",
+        action="store_true",
+        help="Write the generated JSON config to disk instead of stdout.",
+    )
+    init_p.add_argument(
+        "--output",
+        default=None,
+        help="Optional output file path when --write is specified.",
+    )
     return parser
 
 
@@ -147,6 +205,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _cmd_viewport(host=str(args.host), port=int(args.port))
     if args.command == "doctor":
         return _cmd_doctor()
+    if args.command == "init-mcp":
+        return _cmd_init_mcp(
+            client=str(args.client),
+            write=bool(args.write),
+            output=str(args.output) if args.output is not None else None,
+        )
     return 1
 
 
