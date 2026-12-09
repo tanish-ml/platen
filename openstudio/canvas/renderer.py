@@ -25,8 +25,18 @@ from openstudio.canvas.effects import (
     parse_hex_color,
     render_gradient_image,
 )
-from openstudio.canvas.layers import GroupLayer, ImageLayer, Layer, ShapeLayer, TextLayer
-from openstudio.core.fonts import FontRegistry
+from openstudio.canvas.layers import (
+    ArrowHead,
+    GroupLayer,
+    ImageLayer,
+    Layer,
+    PathLayer,
+    RichTextLayer,
+    ShapeLayer,
+    TextLayer,
+    TextSpan,
+)
+from openstudio.core.fonts import FontRegistry, FontStyle
 
 
 def _srgb_relative_luminance(rgb: tuple[float, float, float]) -> float:
@@ -291,6 +301,247 @@ def _rasterize_image(layer: ImageLayer) -> tuple[Image.Image, int, int]:
     return fitted, round(layer.x), round(layer.y)
 
 
+def layout_rich_text(
+    spans: Sequence[TextSpan],
+    *,
+    font_family: str,
+    font_size: int,
+    default_color: str,
+    max_width: float | None,
+    line_height: float,
+) -> tuple[list[list[tuple[str, str, FontStyle, bool, str | None, float]]], float, float]:
+    """Word-wrap mixed-style ``TextSpan`` runs into measured lines.
+
+    Returns
+    -------
+    tuple[list[list[tuple[str, str, FontStyle, bool, str | None, float]]], float, float]
+        ``(lines, total_width, total_height)`` where each line is a list of
+        ``(token_text, hex_color, font_style, underline, highlight_bg, pixel_width)``.
+    """
+    lines: list[list[tuple[str, str, FontStyle, bool, str | None, float]]] = [[]]
+    line_widths: list[float] = [0.0]
+
+    for span in spans:
+        col = span.color if span.color is not None else default_color
+        style = span.resolved_style()
+        paragraphs = span.text.split("\n")
+        for p_idx, part in enumerate(paragraphs):
+            if p_idx > 0:
+                lines.append([])
+                line_widths.append(0.0)
+            if not part:
+                continue
+            # Split into word + trailing space tokens so spacing is preserved faithfully.
+            tokens: list[str] = []
+            buf = ""
+            for ch in part:
+                buf += ch
+                if ch == " ":
+                    tokens.append(buf)
+                    buf = ""
+            if buf:
+                tokens.append(buf)
+
+            for token in tokens:
+                tw = FontRegistry.measure_text(
+                    token, family=font_family, style=style, font_size=float(font_size)
+                )[0]
+                if max_width is not None and lines[-1] and line_widths[-1] + tw > max_width + 1e-3:
+                    lines.append([])
+                    line_widths.append(0.0)
+                lines[-1].append((token, col, style, span.underline, span.highlight_bg, tw))
+                line_widths[-1] += tw
+
+    total_w = max(line_widths, default=0.0)
+    step = float(font_size) * line_height
+    total_h = max(float(font_size), float(len(lines)) * step)
+    return lines, total_w, total_h
+
+
+def _rasterize_rich_text(layer: RichTextLayer) -> tuple[Image.Image, int, int]:
+    """Rasterize a ``RichTextLayer`` with mixed styles, underlines, and highlight pills."""
+    lines, measured_w, measured_h = layout_rich_text(
+        layer.spans,
+        font_family=layer.font_family,
+        font_size=layer.font_size,
+        default_color=layer.color,
+        max_width=layer.max_width,
+        line_height=layer.line_height,
+    )
+    box_w = max(1, int(np.ceil(max(layer.width, measured_w)))) + 8
+    box_h = max(1, int(np.ceil(max(layer.height, measured_h)))) + 8
+    patch = Image.new("RGBA", (box_w, box_h), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(patch)
+    step = float(layer.font_size) * layer.line_height
+
+    for line_idx, runs in enumerate(lines):
+        line_w = sum(r[5] for r in runs)
+        if layer.text_align == "center":
+            cursor_x = max(0.0, (layer.width - line_w) / 2.0)
+        elif layer.text_align == "right":
+            cursor_x = max(0.0, layer.width - line_w)
+        else:
+            cursor_x = 0.0
+        cursor_y = float(line_idx) * step
+
+        for token, col_hex, style, underline, hl_bg, tw in runs:
+            if hl_bg is not None and token.strip():
+                pad = max(2, round(layer.font_size * 0.12))
+                draw.rounded_rectangle(
+                    [
+                        round(cursor_x) - pad,
+                        round(cursor_y) - 1,
+                        round(cursor_x + tw) + pad,
+                        round(cursor_y + layer.font_size * 1.12),
+                    ],
+                    radius=max(3, round(layer.font_size * 0.18)),
+                    fill=parse_hex_color(hl_bg),
+                )
+            font = FontRegistry.get_pil_font(layer.font_family, style, layer.font_size)
+            rgba = parse_hex_color(col_hex)
+            draw.text((round(cursor_x), round(cursor_y)), token, font=font, fill=rgba)
+            if underline and token.strip():
+                uy = round(cursor_y + layer.font_size * 1.04)
+                draw.line(
+                    [(round(cursor_x), uy), (round(cursor_x + tw), uy)],
+                    fill=rgba,
+                    width=max(1, round(layer.font_size * 0.06)),
+                )
+            cursor_x += tw
+
+    return patch, round(layer.x), round(layer.y)
+
+
+def _sample_path_polyline(
+    layer: PathLayer, samples_per_curve: int = 24
+) -> list[tuple[float, float]]:
+    """Expand ``PathLayer`` points and quadratic Bezier segments into a dense polyline."""
+    pts: list[tuple[float, float]] = list(layer.points)
+    for p0, ctrl, p1 in layer.bezier_segments:
+        for i in range(samples_per_curve + 1):
+            t = i / float(samples_per_curve)
+            mt = 1.0 - t
+            px = mt * mt * p0[0] + 2.0 * mt * t * ctrl[0] + t * t * p1[0]
+            py = mt * mt * p0[1] + 2.0 * mt * t * ctrl[1] + t * t * p1[1]
+            if not pts or (abs(pts[-1][0] - px) > 1e-4 or abs(pts[-1][1] - py) > 1e-4):
+                pts.append((px, py))
+    if layer.closed and len(pts) >= 3:
+        pts.append(pts[0])
+    return pts
+
+
+def _draw_dashed_polyline(
+    draw: ImageDraw.ImageDraw,
+    pts: Sequence[tuple[float, float]],
+    color: tuple[int, int, int, int],
+    width: int,
+    dash_pattern: Sequence[float],
+) -> None:
+    """Stroke a polyline using alternating dash and gap lengths in pixels."""
+    pattern = [max(1.0, float(d)) for d in dash_pattern]
+    if not pattern or len(pts) < 2:
+        return
+    pat_idx = 0
+    draw_on = True
+    rem = pattern[0]
+
+    for seg_idx in range(len(pts) - 1):
+        x0, y0 = pts[seg_idx]
+        x1, y1 = pts[seg_idx + 1]
+        dx = x1 - x0
+        dy = y1 - y0
+        seg_len = math.hypot(dx, dy)
+        if seg_len < 1e-6:
+            continue
+        ux, uy = dx / seg_len, dy / seg_len
+        dist = 0.0
+        while dist < seg_len - 1e-6:
+            step = min(rem, seg_len - dist)
+            nx0, ny0 = x0 + ux * dist, y0 + uy * dist
+            nx1, ny1 = x0 + ux * (dist + step), y0 + uy * (dist + step)
+            if draw_on:
+                draw.line([(nx0, ny0), (nx1, ny1)], fill=color, width=width)
+            dist += step
+            rem -= step
+            if rem <= 1e-6:
+                pat_idx = (pat_idx + 1) % len(pattern)
+                draw_on = not draw_on
+                rem = pattern[pat_idx]
+
+
+def _arrow_triangle(
+    tip: tuple[float, float],
+    prev: tuple[float, float],
+    size: float,
+) -> list[tuple[float, float]]:
+    """Compute triangle vertices for an arrowhead pointing from ``prev`` to ``tip``."""
+    dx = tip[0] - prev[0]
+    dy = tip[1] - prev[1]
+    length = math.hypot(dx, dy)
+    if length < 1e-6:
+        return [tip, tip, tip]
+    ux, uy = dx / length, dy / length
+    px, py = -uy, ux
+    base_x = tip[0] - ux * size
+    base_y = tip[1] - uy * size
+    half_w = size * 0.45
+    return [
+        tip,
+        (base_x + px * half_w, base_y + py * half_w),
+        (base_x - px * half_w, base_y - py * half_w),
+    ]
+
+
+def _rasterize_path(layer: PathLayer) -> tuple[Image.Image, int, int]:
+    """Rasterize a ``PathLayer`` (polyline, Beziers, closed fill, dashes, arrowheads)."""
+    pts = _sample_path_polyline(layer)
+    arrow_pad = int(math.ceil(layer.arrow.size)) if layer.arrow is not None else 0
+    pad = int(math.ceil(max(2.0, layer.stroke_width))) + arrow_pad + 2
+    ox = round(layer.x) - pad
+    oy = round(layer.y) - pad
+    w = max(1, int(math.ceil(layer.width))) + 2 * pad
+    h = max(1, int(math.ceil(layer.height))) + 2 * pad
+
+    patch = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(patch)
+    local_pts = [(px - ox, py - oy) for px, py in pts]
+
+    if layer.closed and layer.fill is not None and len(local_pts) >= 3:
+        if isinstance(layer.fill, (LinearGradient, RadialGradient)):
+            mask = Image.new("L", (w, h), 0)
+            ImageDraw.Draw(mask).polygon(local_pts, fill=255)
+            grad = render_gradient_image(w, h, layer.fill)
+            grad.putalpha(mask)
+            patch.alpha_composite(grad)
+        else:
+            draw.polygon(local_pts, fill=parse_hex_color(layer.fill))
+
+    if layer.stroke is not None and layer.stroke_width > 0.0 and len(local_pts) >= 2:
+        stroke_rgba = parse_hex_color(layer.stroke)
+        sw = max(1, round(layer.stroke_width))
+        if layer.dash_pattern:
+            _draw_dashed_polyline(draw, local_pts, stroke_rgba, sw, layer.dash_pattern)
+        else:
+            draw.line(local_pts, fill=stroke_rgba, width=sw, joint="curve")
+
+        if layer.arrow is not None and len(local_pts) >= 2:
+            arr: ArrowHead = layer.arrow
+            if arr.at_end:
+                tri = _arrow_triangle(local_pts[-1], local_pts[-2], arr.size)
+                if arr.kind == "triangle":
+                    draw.polygon(tri, fill=stroke_rgba)
+                else:
+                    draw.line([tri[1], tri[0], tri[2]], fill=stroke_rgba, width=sw)
+            if arr.at_start:
+                tri = _arrow_triangle(local_pts[0], local_pts[1], arr.size)
+                if arr.kind == "triangle":
+                    draw.polygon(tri, fill=stroke_rgba)
+                else:
+                    draw.line([tri[1], tri[0], tri[2]], fill=stroke_rgba, width=sw)
+
+    return patch, ox, oy
+
+
 def _apply_transform(
     patch: Image.Image,
     ox: int,
@@ -420,6 +671,10 @@ class CanvasRenderer:
                 patch, ox, oy = _rasterize_shape(layer)
             elif isinstance(layer, TextLayer):
                 patch, ox, oy = _rasterize_text(layer)
+            elif isinstance(layer, RichTextLayer):
+                patch, ox, oy = _rasterize_rich_text(layer)
+            elif isinstance(layer, PathLayer):
+                patch, ox, oy = _rasterize_path(layer)
             elif isinstance(layer, ImageLayer):
                 patch, ox, oy = _rasterize_image(layer)
             else:
@@ -774,6 +1029,84 @@ class CanvasRenderer:
                     f'font-size="{layer.font_size}" font-weight="{weight}" font-style="{style}" '
                     f'fill="{xml_escape(layer.color)}"{op_attr}{xform_attr}>{tspans}</text>'
                 )
+            elif isinstance(layer, RichTextLayer):
+                rich_lines, _, _ = layout_rich_text(
+                    layer.spans,
+                    font_family=layer.font_family,
+                    font_size=layer.font_size,
+                    default_color=layer.color,
+                    max_width=layer.max_width,
+                    line_height=layer.line_height,
+                )
+                font_fam = {"sans": "sans-serif", "serif": "serif", "mono": "monospace"}.get(
+                    layer.font_family, "sans-serif"
+                )
+                step = float(layer.font_size) * layer.line_height
+                base_y = layer.y + layer.font_size * 0.85
+                tspan_parts: list[str] = []
+                for li, runs in enumerate(rich_lines):
+                    cx_run = layer.x
+                    for token, col_hex, st, underline, _, tw in runs:
+                        wt = "bold" if "bold" in str(st) else "normal"
+                        it = "italic" if "italic" in str(st) else "normal"
+                        deco = ' text-decoration="underline"' if underline else ""
+                        tspan_parts.append(
+                            f'<tspan x="{cx_run:.2f}" y="{base_y + li * step:.2f}" '
+                            f'fill="{xml_escape(col_hex)}" font-weight="{wt}" '
+                            f'font-style="{it}"{deco}>{xml_escape(token)}</tspan>'
+                        )
+                        cx_run += tw
+                body.append(
+                    f'  <text id="{xml_escape(layer.id)}" font-family="{font_fam}" '
+                    f'font-size="{layer.font_size}"{op_attr}{xform_attr}>'
+                    f"{''.join(tspan_parts)}</text>"
+                )
+            elif isinstance(layer, PathLayer):
+                d_cmds: list[str] = []
+                if layer.points:
+                    d_cmds.append(f"M {layer.points[0][0]:.2f} {layer.points[0][1]:.2f}")
+                    for px, py in layer.points[1:]:
+                        d_cmds.append(f"L {px:.2f} {py:.2f}")
+                for p0, ctrl, p1 in layer.bezier_segments:
+                    if not d_cmds:
+                        d_cmds.append(f"M {p0[0]:.2f} {p0[1]:.2f}")
+                    else:
+                        d_cmds.append(f"L {p0[0]:.2f} {p0[1]:.2f}")
+                    d_cmds.append(f"Q {ctrl[0]:.2f} {ctrl[1]:.2f} {p1[0]:.2f} {p1[1]:.2f}")
+                if layer.closed and d_cmds:
+                    d_cmds.append("Z")
+                fill_attr = _register_fill(layer.fill) if layer.closed else "none"
+                stroke_attr = (
+                    f' stroke="{xml_escape(layer.stroke)}" stroke-width="{layer.stroke_width:.2f}"'
+                    if layer.stroke and layer.stroke_width > 0.0
+                    else ""
+                )
+                dash_attr = (
+                    f' stroke-dasharray="{" ".join(f"{d:.1f}" for d in layer.dash_pattern)}"'
+                    if layer.dash_pattern
+                    else ""
+                )
+                body.append(
+                    f'  <path id="{xml_escape(layer.id)}" d="{" ".join(d_cmds)}" '
+                    f'fill="{fill_attr}"{stroke_attr}{dash_attr}{op_attr}{xform_attr}/>'
+                )
+                if layer.arrow is not None and layer.stroke is not None:
+                    sampled = _sample_path_polyline(layer)
+                    if len(sampled) >= 2:
+                        if layer.arrow.at_end:
+                            tri = _arrow_triangle(sampled[-1], sampled[-2], layer.arrow.size)
+                            pts_s = " ".join(f"{x:.2f},{y:.2f}" for x, y in tri)
+                            body.append(
+                                f'  <polygon points="{pts_s}" fill="{xml_escape(layer.stroke)}"'
+                                f"{op_attr}/>"
+                            )
+                        if layer.arrow.at_start:
+                            tri = _arrow_triangle(sampled[0], sampled[1], layer.arrow.size)
+                            pts_s = " ".join(f"{x:.2f},{y:.2f}" for x, y in tri)
+                            body.append(
+                                f'  <polygon points="{pts_s}" fill="{xml_escape(layer.stroke)}"'
+                                f"{op_attr}/>"
+                            )
             elif isinstance(layer, ImageLayer):
                 patch, ox, oy = _rasterize_image(layer)
                 buf = io.BytesIO()
@@ -796,4 +1129,4 @@ class CanvasRenderer:
         return "\n".join(svg_lines) + "\n"
 
 
-__all__ = ["CanvasRenderer"]
+__all__ = ["CanvasRenderer", "layout_rich_text"]

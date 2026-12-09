@@ -120,6 +120,118 @@
     ],
     "methods": [
       {
+        "name": "add_flex_container",
+        "summary": "Create an auto-layout ``FlexContainer`` that manages child layer coordinates.",
+        "parameters": [
+          {
+            "name": "direction",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "row",
+            "description": "Flex main axis (``\"row\"`` or ``\"column\"``)."
+          },
+          {
+            "name": "x",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 0.0,
+            "description": "Container top-left X coordinate in canvas pixels."
+          },
+          {
+            "name": "y",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 0.0,
+            "description": "Container top-left Y coordinate in canvas pixels."
+          },
+          {
+            "name": "width",
+            "annotation": "float | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Optional fixed container width in pixels."
+          },
+          {
+            "name": "height",
+            "annotation": "float | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Optional fixed container height in pixels."
+          },
+          {
+            "name": "gap",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 16.0,
+            "description": "Spacing between child layers in pixels."
+          },
+          {
+            "name": "padding",
+            "annotation": "Padding | float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 0.0,
+            "description": "Interior container padding in pixels."
+          },
+          {
+            "name": "justify",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "start",
+            "description": "Main-axis distribution (``\"start\"``, ``\"center\"``, ``\"end\"``, ``\"space_between\"``)."
+          },
+          {
+            "name": "align_items",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "start",
+            "description": "Cross-axis alignment (``\"start\"``, ``\"center\"``, ``\"end\"``)."
+          },
+          {
+            "name": "wrap",
+            "annotation": "bool",
+            "kind": "keyword_only",
+            "required": false,
+            "default": false,
+            "description": "Wrap overflowing children onto additional flex lines when bounded."
+          },
+          {
+            "name": "children",
+            "annotation": "Sequence[str]",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "()",
+            "description": "Optional initial child layer IDs to add and reflow immediately."
+          },
+          {
+            "name": "id",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Optional stable container identifier."
+          }
+        ],
+        "return_type": "FlexContainer",
+        "returns": [
+          {
+            "name": "FlexContainer",
+            "type": "",
+            "description": "Registered auto-layout flex container."
+          }
+        ],
+        "raises": [],
+        "examples": []
+      },
+      {
         "name": "add_image",
         "summary": "Add a raster ``ImageLayer`` from a Pillow image, NumPy array, or file path.",
         "parameters": [
@@ -282,6 +394,254 @@
             "name": "ImageLayer",
             "type": "",
             "description": "Newly created and registered ``ImageLayer``."
+          }
+        ],
+        "raises": [],
+        "examples": []
+      },
+      {
+        "name": "add_path",
+        "summary": "Create and register a vector ``PathLayer`` (polyline, Bezier, polygon, or arrow).",
+        "parameters": [
+          {
+            "name": "points",
+            "annotation": "Sequence[tuple[float, float]]",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "()",
+            "description": "Ordered ``(x, y)`` polyline/polygon vertices."
+          },
+          {
+            "name": "bezier_segments",
+            "annotation": "Sequence[tuple[tuple[float, float], tuple[float, float], tuple[float, float]]]",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "()",
+            "description": "Ordered quadratic Bezier triples ``(p0, control, p1)``."
+          },
+          {
+            "name": "closed",
+            "annotation": "bool",
+            "kind": "keyword_only",
+            "required": false,
+            "default": false,
+            "description": "Close the path back to the starting point."
+          },
+          {
+            "name": "fill",
+            "annotation": "FillSpec | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Optional fill for closed paths."
+          },
+          {
+            "name": "stroke",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "#38BDF8",
+            "description": "Optional stroke hex color."
+          },
+          {
+            "name": "stroke_width",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 3.0,
+            "description": "Stroke width in pixels."
+          },
+          {
+            "name": "dash_pattern",
+            "annotation": "Sequence[float] | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Optional alternating ``(dash, gap, ...)`` lengths in pixels."
+          },
+          {
+            "name": "arrow",
+            "annotation": "ArrowHead | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Optional endpoint arrowhead configuration."
+          },
+          {
+            "name": "opacity",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 1.0,
+            "description": "Layer opacity in ``[0.0, 1.0]``."
+          },
+          {
+            "name": "blend_mode",
+            "annotation": "BlendMode | str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "normal",
+            "description": "Compositing blend mode."
+          },
+          {
+            "name": "shadow",
+            "annotation": "DropShadow | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Optional drop shadow."
+          },
+          {
+            "name": "z_index",
+            "annotation": "int | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Optional explicit stacking order."
+          },
+          {
+            "name": "id",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Optional stable layer identifier."
+          }
+        ],
+        "return_type": "PathLayer",
+        "returns": [
+          {
+            "name": "PathLayer",
+            "type": "",
+            "description": "Created vector path layer with computed bounding box."
+          }
+        ],
+        "raises": [],
+        "examples": []
+      },
+      {
+        "name": "add_rich_text",
+        "summary": "Create and register a mixed-style ``RichTextLayer`` from inline ``TextSpan`` runs.",
+        "parameters": [
+          {
+            "name": "spans",
+            "annotation": "Sequence[TextSpan]",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "Ordered inline text spans with per-span styling."
+          },
+          {
+            "name": "x",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 0.0,
+            "description": "Left edge X coordinate in pixels."
+          },
+          {
+            "name": "y",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 0.0,
+            "description": "Top edge Y coordinate in pixels."
+          },
+          {
+            "name": "font_family",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "sans",
+            "description": "Logical font family resolved via ``FontRegistry``."
+          },
+          {
+            "name": "font_size",
+            "annotation": "int",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 32,
+            "description": "Base font size in pixels."
+          },
+          {
+            "name": "color",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "#0F172A",
+            "description": "Default hex color inherited by spans without an explicit color."
+          },
+          {
+            "name": "max_width",
+            "annotation": "float | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Optional word-wrap width limit in pixels."
+          },
+          {
+            "name": "line_height",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 1.3,
+            "description": "Line-spacing multiplier."
+          },
+          {
+            "name": "text_align",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "left",
+            "description": "Horizontal alignment (``\"left\"``, ``\"center\"``, ``\"right\"``)."
+          },
+          {
+            "name": "opacity",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 1.0,
+            "description": "Layer opacity in ``[0.0, 1.0]``."
+          },
+          {
+            "name": "blend_mode",
+            "annotation": "BlendMode | str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "normal",
+            "description": "Compositing blend mode."
+          },
+          {
+            "name": "shadow",
+            "annotation": "DropShadow | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Optional drop shadow."
+          },
+          {
+            "name": "z_index",
+            "annotation": "int | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Optional explicit stacking order."
+          },
+          {
+            "name": "id",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Optional stable layer identifier."
+          }
+        ],
+        "return_type": "RichTextLayer",
+        "returns": [
+          {
+            "name": "RichTextLayer",
+            "type": "",
+            "description": "Created and measured mixed-style text layer."
           }
         ],
         "raises": [],
@@ -958,6 +1318,38 @@
             "name": "Path",
             "type": "",
             "description": "Resolved path to the written SVG file."
+          }
+        ],
+        "raises": [],
+        "examples": []
+      },
+      {
+        "name": "extract_image_palette",
+        "summary": "Extract a deterministic WCAG-sorted hex color palette from an ``ImageLayer``.",
+        "parameters": [
+          {
+            "name": "layer_id",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "Identifier of an existing ``ImageLayer`` on this canvas."
+          },
+          {
+            "name": "num_colors",
+            "annotation": "int",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 5,
+            "description": "Number of representative hex colors to extract."
+          }
+        ],
+        "return_type": "list[str]",
+        "returns": [
+          {
+            "name": "list[str]",
+            "type": "",
+            "description": "List of ``#RRGGBB`` hex color strings sorted darkest-to-lightest by WCAG luminance."
           }
         ],
         "raises": [],
@@ -2868,6 +3260,201 @@
       "examples": []
     },
     {
+      "class_name": "FlexContainer",
+      "module": "openstudio.canvas.layout_containers",
+      "summary": "Manage automatic flexbox row/column layout and reflow of child ``Canvas`` layers.",
+      "constructor": {
+        "name": "__init__",
+        "summary": "Initialize self.  See help(type(self)) for accurate signature.",
+        "parameters": [
+          {
+            "name": "id",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "direction",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "row",
+            "description": ""
+          },
+          {
+            "name": "x",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 0.0,
+            "description": ""
+          },
+          {
+            "name": "y",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 0.0,
+            "description": ""
+          },
+          {
+            "name": "width",
+            "annotation": "float | None",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "height",
+            "annotation": "float | None",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "gap",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 16.0,
+            "description": ""
+          },
+          {
+            "name": "padding",
+            "annotation": "Padding",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "<factory>",
+            "description": ""
+          },
+          {
+            "name": "justify",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "start",
+            "description": ""
+          },
+          {
+            "name": "align_items",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "start",
+            "description": ""
+          },
+          {
+            "name": "wrap",
+            "annotation": "bool",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": false,
+            "description": ""
+          },
+          {
+            "name": "children",
+            "annotation": "list[str]",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "<factory>",
+            "description": ""
+          },
+          {
+            "name": "_canvas",
+            "annotation": "Canvas | None",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": null,
+            "description": ""
+          }
+        ],
+        "return_type": "None",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      "properties": [
+        {
+          "name": "bounds",
+          "type": "Rect",
+          "summary": "Return the current resolved bounding box of the flex container."
+        }
+      ],
+      "methods": [
+        {
+          "name": "add",
+          "summary": "Register ``layer_id`` in this container and immediately reflow all children.",
+          "parameters": [
+            {
+              "name": "layer_id",
+              "annotation": "str",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": "Identifier of an existing layer on the parent ``Canvas``."
+            }
+          ],
+          "return_type": "FlexContainer",
+          "returns": [
+            {
+              "name": "FlexContainer",
+              "type": "",
+              "description": "This container instance for fluent chaining."
+            }
+          ],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "reflow",
+          "summary": "Recompute and apply deterministic ``(x, y)`` positions for all child layers.",
+          "parameters": [],
+          "return_type": "Rect",
+          "returns": [
+            {
+              "name": "Rect",
+              "type": "",
+              "description": "Resolved outer bounding box of the flex container after layout."
+            }
+          ],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "remove",
+          "summary": "Remove ``layer_id`` from this container and reflow remaining children.",
+          "parameters": [
+            {
+              "name": "layer_id",
+              "annotation": "str",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": ""
+            }
+          ],
+          "return_type": "FlexContainer",
+          "returns": [],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "to_dict",
+          "summary": "Serialize flex container configuration and child IDs into a JSON-compatible dict.",
+          "parameters": [],
+          "return_type": "dict[str, Any]",
+          "returns": [],
+          "raises": [],
+          "examples": []
+        }
+      ],
+      "examples": []
+    },
+    {
       "class_name": "GroupLayer",
       "module": "openstudio.canvas.layers",
       "summary": "Represent a hierarchical container grouping multiple child layer IDs.",
@@ -3445,6 +4032,565 @@
               "description": "Structured dictionary describing the text layer."
             }
           ],
+          "raises": [],
+          "examples": []
+        }
+      ],
+      "examples": []
+    },
+    {
+      "class_name": "RichTextLayer",
+      "module": "openstudio.canvas.layers",
+      "summary": "Represent a mixed-style inline text layer composed of ordered ``TextSpan`` runs.",
+      "constructor": {
+        "name": "__init__",
+        "summary": "Initialize self.  See help(type(self)) for accurate signature.",
+        "parameters": [
+          {
+            "name": "id",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "x",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 0.0,
+            "description": ""
+          },
+          {
+            "name": "y",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 0.0,
+            "description": ""
+          },
+          {
+            "name": "width",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 100.0,
+            "description": ""
+          },
+          {
+            "name": "height",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 100.0,
+            "description": ""
+          },
+          {
+            "name": "opacity",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 1.0,
+            "description": ""
+          },
+          {
+            "name": "blend_mode",
+            "annotation": "BlendMode",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "normal",
+            "description": ""
+          },
+          {
+            "name": "shadow",
+            "annotation": "DropShadow | None",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "adjustment",
+            "annotation": "ColorAdjustment | None",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "layer_filter",
+            "annotation": "LayerFilter | None",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "rotation",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 0.0,
+            "description": ""
+          },
+          {
+            "name": "scale",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 1.0,
+            "description": ""
+          },
+          {
+            "name": "z_index",
+            "annotation": "int",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 0,
+            "description": ""
+          },
+          {
+            "name": "visible",
+            "annotation": "bool",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": true,
+            "description": ""
+          },
+          {
+            "name": "locked",
+            "annotation": "bool",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": false,
+            "description": ""
+          },
+          {
+            "name": "spans",
+            "annotation": "tuple[TextSpan, ...]",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "()",
+            "description": ""
+          },
+          {
+            "name": "font_family",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "sans",
+            "description": ""
+          },
+          {
+            "name": "font_size",
+            "annotation": "int",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 32,
+            "description": ""
+          },
+          {
+            "name": "color",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "#0F172A",
+            "description": ""
+          },
+          {
+            "name": "max_width",
+            "annotation": "float | None",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "line_height",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 1.3,
+            "description": ""
+          },
+          {
+            "name": "text_align",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "left",
+            "description": ""
+          }
+        ],
+        "return_type": "None",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      "properties": [
+        {
+          "name": "plain_text",
+          "type": "str",
+          "summary": "Return concatenated plain text across all spans."
+        }
+      ],
+      "methods": [
+        {
+          "name": "to_dict",
+          "summary": "Serialize rich text spans and typography metadata into a JSON-compatible dict.",
+          "parameters": [],
+          "return_type": "dict[str, Any]",
+          "returns": [],
+          "raises": [],
+          "examples": []
+        }
+      ],
+      "examples": []
+    },
+    {
+      "class_name": "TextSpan",
+      "module": "openstudio.canvas.layers",
+      "summary": "Represent an inline styled text run inside a ``RichTextLayer``.",
+      "constructor": {
+        "name": "__init__",
+        "summary": "Initialize self.  See help(type(self)) for accurate signature.",
+        "parameters": [
+          {
+            "name": "text",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "color",
+            "annotation": "str | None",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "font_style",
+            "annotation": "FontStyle | str | None",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "underline",
+            "annotation": "bool",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": false,
+            "description": ""
+          },
+          {
+            "name": "highlight_bg",
+            "annotation": "str | None",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": null,
+            "description": ""
+          }
+        ],
+        "return_type": "None",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      "properties": [],
+      "methods": [
+        {
+          "name": "resolved_style",
+          "summary": "Return the normalized ``FontStyle`` enum value for this span.",
+          "parameters": [],
+          "return_type": "FontStyle",
+          "returns": [],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "to_dict",
+          "summary": "Serialize span attributes into a JSON-compatible dictionary.",
+          "parameters": [],
+          "return_type": "dict[str, Any]",
+          "returns": [],
+          "raises": [],
+          "examples": []
+        }
+      ],
+      "examples": []
+    },
+    {
+      "class_name": "PathLayer",
+      "module": "openstudio.canvas.layers",
+      "summary": "Represent a vector polyline, quadratic Bezier curve, closed polygon, or arrow path.",
+      "constructor": {
+        "name": "__init__",
+        "summary": "Initialize self.  See help(type(self)) for accurate signature.",
+        "parameters": [
+          {
+            "name": "id",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "x",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 0.0,
+            "description": ""
+          },
+          {
+            "name": "y",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 0.0,
+            "description": ""
+          },
+          {
+            "name": "width",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 100.0,
+            "description": ""
+          },
+          {
+            "name": "height",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 100.0,
+            "description": ""
+          },
+          {
+            "name": "opacity",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 1.0,
+            "description": ""
+          },
+          {
+            "name": "blend_mode",
+            "annotation": "BlendMode",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "normal",
+            "description": ""
+          },
+          {
+            "name": "shadow",
+            "annotation": "DropShadow | None",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "adjustment",
+            "annotation": "ColorAdjustment | None",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "layer_filter",
+            "annotation": "LayerFilter | None",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "rotation",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 0.0,
+            "description": ""
+          },
+          {
+            "name": "scale",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 1.0,
+            "description": ""
+          },
+          {
+            "name": "z_index",
+            "annotation": "int",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 0,
+            "description": ""
+          },
+          {
+            "name": "visible",
+            "annotation": "bool",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": true,
+            "description": ""
+          },
+          {
+            "name": "locked",
+            "annotation": "bool",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": false,
+            "description": ""
+          },
+          {
+            "name": "points",
+            "annotation": "tuple[tuple[float, float], ...]",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "()",
+            "description": ""
+          },
+          {
+            "name": "bezier_segments",
+            "annotation": "tuple[tuple[tuple[float, float], tuple[float, float], tuple[float, float]], ...]",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "()",
+            "description": ""
+          },
+          {
+            "name": "closed",
+            "annotation": "bool",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": false,
+            "description": ""
+          },
+          {
+            "name": "fill",
+            "annotation": "FillSpec | None",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "stroke",
+            "annotation": "str | None",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "#38BDF8",
+            "description": ""
+          },
+          {
+            "name": "stroke_width",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 3.0,
+            "description": ""
+          },
+          {
+            "name": "dash_pattern",
+            "annotation": "tuple[float, ...] | None",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "arrow",
+            "annotation": "ArrowHead | None",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": null,
+            "description": ""
+          }
+        ],
+        "return_type": "None",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      "properties": [],
+      "methods": [
+        {
+          "name": "to_dict",
+          "summary": "Serialize path geometry, stroke, dashes, and arrowheads into a JSON dict.",
+          "parameters": [],
+          "return_type": "dict[str, Any]",
+          "returns": [],
+          "raises": [],
+          "examples": []
+        }
+      ],
+      "examples": []
+    },
+    {
+      "class_name": "ArrowHead",
+      "module": "openstudio.canvas.layers",
+      "summary": "Configure vector arrowheads rendered at the endpoints of a ``PathLayer``.",
+      "constructor": {
+        "name": "__init__",
+        "summary": "Initialize self.  See help(type(self)) for accurate signature.",
+        "parameters": [
+          {
+            "name": "kind",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "triangle",
+            "description": ""
+          },
+          {
+            "name": "size",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 12.0,
+            "description": ""
+          },
+          {
+            "name": "at_start",
+            "annotation": "bool",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": false,
+            "description": ""
+          },
+          {
+            "name": "at_end",
+            "annotation": "bool",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": true,
+            "description": ""
+          }
+        ],
+        "return_type": "None",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      "properties": [],
+      "methods": [
+        {
+          "name": "to_dict",
+          "summary": "Serialize arrowhead configuration into a JSON-compatible dictionary.",
+          "parameters": [],
+          "return_type": "dict[str, Any]",
+          "returns": [],
           "raises": [],
           "examples": []
         }

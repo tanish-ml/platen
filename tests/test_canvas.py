@@ -506,3 +506,90 @@ def test_phase11_brand_theme_groups_fit_text_focal_crop_locked_and_svg(tmp_path:
     retina_png = canvas.export_png(tmp_path / "design_2x.png", scale=2.0)
     with Image.open(retina_png) as img_2x:
         assert img_2x.size == (1600, 960)
+
+
+def test_phase15_flex_container_rich_text_path_and_palette(tmp_path: Path) -> None:
+    """Verify FlexContainer reflow/wrap, RichTextLayer, PathLayer SVG+PNG, and palette."""
+    from openstudio import ArrowHead, FlexContainer, PathLayer, RichTextLayer, TextSpan
+
+    canvas = Canvas(800, 600, background="#0F172A", id="phase15_canvas")
+    with canvas.transaction("build_p15", validate_bounds=True):
+        # 1. FlexContainer row with wrap=True and automatic reflow on resize.
+        b1 = canvas.add_shape("rect", width=120, height=50, fill="#38BDF8", id="chip_1")
+        b2 = canvas.add_shape("rect", width=120, height=50, fill="#22C55E", id="chip_2")
+        b3 = canvas.add_shape("rect", width=120, height=50, fill="#A855F7", id="chip_3")
+
+        flex = canvas.add_flex_container(
+            direction="row",
+            x=40.0,
+            y=40.0,
+            width=300.0,
+            gap=16.0,
+            padding=12.0,
+            wrap=True,
+            id="chips_flex",
+        )
+        assert isinstance(flex, FlexContainer)
+        flex.add(b1.id).add(b2.id).add(b3.id)
+
+        # b1 + b2 fit on row 1 (120 + 16 + 120 = 256 <= 276); b3 wraps to row 2.
+        assert b1.y == pytest.approx(52.0)
+        assert b2.y == pytest.approx(52.0)
+        assert b2.x == pytest.approx(52.0 + 120.0 + 16.0)
+        assert b3.y == pytest.approx(52.0 + 50.0 + 16.0)
+
+        # Resizing b1 automatically triggers FlexContainer reflow on b2.
+        canvas.update_layer(b1.id, width=100.0)
+        assert b2.x == pytest.approx(52.0 + 100.0 + 16.0)
+
+        # 2. RichTextLayer with mixed spans (bold accent, underline, highlight pill).
+        rich = canvas.add_rich_text(
+            [
+                TextSpan("Build "),
+                TextSpan("AI-Native ", color="#38BDF8", font_style=FontStyle.BOLD),
+                TextSpan("Graphics", color="#0F172A", highlight_bg="#FACC15", underline=True),
+                TextSpan(" with deterministic layout."),
+            ],
+            x=40.0,
+            y=220.0,
+            font_size=26,
+            color="#F8FAFC",
+            max_width=340.0,
+            id="hero_rich",
+        )
+        assert isinstance(rich, RichTextLayer)
+        assert rich.width > 100.0
+        assert rich.height > 30.0
+
+        # 3. PathLayer with quadratic Bezier curve, dashed stroke, and arrowhead.
+        arrow_path = canvas.add_path(
+            bezier_segments=[((420.0, 120.0), (560.0, 40.0), (700.0, 140.0))],
+            stroke="#38BDF8",
+            stroke_width=4.0,
+            dash_pattern=(10.0, 6.0),
+            arrow=ArrowHead(kind="triangle", size=14.0, at_end=True),
+            id="curve_arrow",
+        )
+        assert isinstance(arrow_path, PathLayer)
+
+        # 4. ImageLayer + deterministic WCAG-sorted palette extraction.
+        stripe_img = Image.new("RGBA", (120, 40), (15, 23, 42, 255))
+        stripe_img.paste(Image.new("RGBA", (40, 40), (56, 189, 248, 255)), (40, 0))
+        stripe_img.paste(Image.new("RGBA", (40, 40), (248, 250, 252, 255)), (80, 0))
+        pic = canvas.add_image(stripe_img, x=440.0, y=240.0, width=240.0, height=80.0, id="swatch")
+        palette = canvas.extract_image_palette(pic.id, num_colors=3)
+        assert len(palette) == 3
+        assert all(c.startswith("#") and len(c) == 7 for c in palette)
+        assert palette == canvas.extract_image_palette(pic.id, num_colors=3)
+
+    # Render PNG and SVG and verify vector elements exist cleanly.
+    png_out = canvas.export_png(tmp_path / "phase15.png")
+    assert png_out.exists()
+    assert png_out.stat().st_size > 1000
+
+    svg_out = canvas.export_svg(tmp_path / "phase15.svg")
+    svg_text = svg_out.read_text(encoding="utf-8")
+    assert "<tspan " in svg_text
+    assert "<path " in svg_text
+    assert "stroke-dasharray=" in svg_text
+    assert "<polygon " in svg_text

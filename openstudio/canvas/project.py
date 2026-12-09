@@ -7,7 +7,7 @@ import copy
 import io
 import json
 import time
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
@@ -26,11 +26,23 @@ from openstudio.canvas.effects import (
     LinearGradient,
     RadialGradient,
     deserialize_fill,
+    extract_palette_from_image,
     parse_hex_color,
     serialize_fill,
 )
-from openstudio.canvas.layers import GroupLayer, ImageLayer, Layer, ShapeLayer, TextLayer
-from openstudio.canvas.renderer import CanvasRenderer
+from openstudio.canvas.layers import (
+    ArrowHead,
+    GroupLayer,
+    ImageLayer,
+    Layer,
+    PathLayer,
+    RichTextLayer,
+    ShapeLayer,
+    TextLayer,
+    TextSpan,
+)
+from openstudio.canvas.layout_containers import FlexContainer
+from openstudio.canvas.renderer import CanvasRenderer, _load_source_image, layout_rich_text
 from openstudio.core.errors import (
     ContrastError,
     InvalidTransactionError,
@@ -42,6 +54,7 @@ from openstudio.core.errors import (
 from openstudio.core.fonts import FontRegistry, FontStyle
 from openstudio.core.geometry import (
     Anchor,
+    Padding,
     Rect,
     align_rect,
     place_rect_above,
@@ -286,8 +299,19 @@ class Canvas:
             {},
             clone_fn=_clone_layer_map,
         )
+        self._flex_containers: dict[str, FlexContainer] = {}
         if session is not None:
             session.register(self)
+
+    def _layers_dict(self) -> dict[str, Layer]:
+        """Return internal layer mapping for layout container reflow."""
+        return self._graph.state
+
+    def _reflow_flex_containers_for(self, layer_id: str) -> None:
+        """Reflow any ``FlexContainer`` that manages ``layer_id``."""
+        for container in self._flex_containers.values():
+            if layer_id in container.children:
+                container.reflow()
 
     @property
     def theme(self) -> BrandTheme | None:
@@ -954,7 +978,7 @@ class Canvas:
                 value = BlendMode(str(value))
             elif key == "font_style":
                 value = FontStyle(str(value))
-            elif key == "points" and value is not None:
+            elif key in {"points", "spans"} and value is not None:
                 value = tuple(value)
             setattr(layer, key, value)
 
@@ -991,6 +1015,34 @@ class Canvas:
             )
             layer.width = float(measured_w)
             layer.height = float(measured_h)
+        elif isinstance(layer, RichTextLayer) and any(
+            k in changes for k in ("spans", "font_family", "font_size", "max_width", "line_height")
+        ):
+            _, measured_w, measured_h = layout_rich_text(
+                layer.spans,
+                font_family=layer.font_family,
+                font_size=layer.font_size,
+                default_color=layer.color,
+                max_width=layer.max_width,
+                line_height=layer.line_height,
+            )
+            layer.width = max(1.0, float(measured_w))
+            layer.height = max(1.0, float(measured_h))
+
+        if any(
+            k in changes
+            for k in (
+                "width",
+                "height",
+                "scale",
+                "rotation",
+                "text",
+                "spans",
+                "font_size",
+                "max_width",
+            )
+        ):
+            self._reflow_flex_containers_for(layer_id)
         return layer
 
     def remove_layer(self, layer_id: str) -> None:
@@ -1411,6 +1463,287 @@ class Canvas:
         image.save(out_path, format="PNG")
         return out_path.resolve()
 
+    def add_flex_container(
+        self,
+        *,
+        direction: str = "row",
+        x: float = 0.0,
+        y: float = 0.0,
+        width: float | None = None,
+        height: float | None = None,
+        gap: float = 16.0,
+        padding: Padding | float = 0.0,
+        justify: str = "start",
+        align_items: str = "start",
+        wrap: bool = False,
+        children: Sequence[str] = (),
+        id: str | None = None,
+    ) -> FlexContainer:
+        """Create an auto-layout ``FlexContainer`` that manages child layer coordinates.
+
+        Parameters
+        ----------
+        direction : str, default="row"
+            Flex main axis (``"row"`` or ``"column"``).
+        x : float, default=0.0
+            Container top-left X coordinate in canvas pixels.
+        y : float, default=0.0
+            Container top-left Y coordinate in canvas pixels.
+        width : float or None, default=None
+            Optional fixed container width in pixels.
+        height : float or None, default=None
+            Optional fixed container height in pixels.
+        gap : float, default=16.0
+            Spacing between child layers in pixels.
+        padding : Padding or float, default=0.0
+            Interior container padding in pixels.
+        justify : str, default="start"
+            Main-axis distribution (``"start"``, ``"center"``, ``"end"``, ``"space_between"``).
+        align_items : str, default="start"
+            Cross-axis alignment (``"start"``, ``"center"``, ``"end"``).
+        wrap : bool, default=False
+            Wrap overflowing children onto additional flex lines when bounded.
+        children : Sequence[str], optional
+            Optional initial child layer IDs to add and reflow immediately.
+        id : str or None, default=None
+            Optional stable container identifier.
+
+        Returns
+        -------
+        FlexContainer
+            Registered auto-layout flex container.
+        """
+        cid = id if id is not None else f"flex_{uuid4().hex[:8]}"
+        container = FlexContainer(
+            id=cid,
+            direction=direction,
+            x=x,
+            y=y,
+            width=width,
+            height=height,
+            gap=gap,
+            padding=Padding.from_value(padding),
+            justify=justify,
+            align_items=align_items,
+            wrap=wrap,
+            children=list(children),
+            _canvas=self,
+        )
+        self._flex_containers[cid] = container
+        if container.children:
+            container.reflow()
+        return container
+
+    def add_rich_text(
+        self,
+        spans: Sequence[TextSpan],
+        *,
+        x: float = 0.0,
+        y: float = 0.0,
+        font_family: str = "sans",
+        font_size: int = 32,
+        color: str = "#0F172A",
+        max_width: float | None = None,
+        line_height: float = 1.3,
+        text_align: str = "left",
+        opacity: float = 1.0,
+        blend_mode: BlendMode | str = BlendMode.NORMAL,
+        shadow: DropShadow | None = None,
+        z_index: int | None = None,
+        id: str | None = None,
+    ) -> RichTextLayer:
+        """Create and register a mixed-style ``RichTextLayer`` from inline ``TextSpan`` runs.
+
+        Parameters
+        ----------
+        spans : Sequence[TextSpan]
+            Ordered inline text spans with per-span styling.
+        x : float, default=0.0
+            Left edge X coordinate in pixels.
+        y : float, default=0.0
+            Top edge Y coordinate in pixels.
+        font_family : str, default="sans"
+            Logical font family resolved via ``FontRegistry``.
+        font_size : int, default=32
+            Base font size in pixels.
+        color : str, default="#0F172A"
+            Default hex color inherited by spans without an explicit color.
+        max_width : float or None, default=None
+            Optional word-wrap width limit in pixels.
+        line_height : float, default=1.3
+            Line-spacing multiplier.
+        text_align : str, default="left"
+            Horizontal alignment (``"left"``, ``"center"``, ``"right"``).
+        opacity : float, default=1.0
+            Layer opacity in ``[0.0, 1.0]``.
+        blend_mode : BlendMode or str, default=BlendMode.NORMAL
+            Compositing blend mode.
+        shadow : DropShadow or None, default=None
+            Optional drop shadow.
+        z_index : int or None, default=None
+            Optional explicit stacking order.
+        id : str or None, default=None
+            Optional stable layer identifier.
+
+        Returns
+        -------
+        RichTextLayer
+            Created and measured mixed-style text layer.
+        """
+        span_tuple = tuple(spans)
+        _, measured_w, measured_h = layout_rich_text(
+            span_tuple,
+            font_family=font_family,
+            font_size=font_size,
+            default_color=color,
+            max_width=max_width,
+            line_height=line_height,
+        )
+        box_w = max_width if (max_width is not None and text_align != "left") else measured_w
+        layer = RichTextLayer(
+            id=id if id is not None else f"richtext_{uuid4().hex[:8]}",
+            x=x,
+            y=y,
+            width=max(1.0, box_w),
+            height=max(1.0, measured_h),
+            spans=span_tuple,
+            font_family=font_family,
+            font_size=font_size,
+            color=color,
+            max_width=max_width,
+            line_height=line_height,
+            text_align=text_align,
+            opacity=opacity,
+            blend_mode=BlendMode(blend_mode),
+            shadow=shadow,
+            z_index=self._next_z_index() if z_index is None else z_index,
+        )
+        self._graph.state[layer.id] = layer
+        return layer
+
+    def add_path(
+        self,
+        *,
+        points: Sequence[tuple[float, float]] = (),
+        bezier_segments: Sequence[
+            tuple[tuple[float, float], tuple[float, float], tuple[float, float]]
+        ] = (),
+        closed: bool = False,
+        fill: FillSpec | None = None,
+        stroke: str | None = "#38BDF8",
+        stroke_width: float = 3.0,
+        dash_pattern: Sequence[float] | None = None,
+        arrow: ArrowHead | None = None,
+        opacity: float = 1.0,
+        blend_mode: BlendMode | str = BlendMode.NORMAL,
+        shadow: DropShadow | None = None,
+        z_index: int | None = None,
+        id: str | None = None,
+    ) -> PathLayer:
+        """Create and register a vector ``PathLayer`` (polyline, Bezier, polygon, or arrow).
+
+        Parameters
+        ----------
+        points : Sequence[tuple[float, float]], optional
+            Ordered ``(x, y)`` polyline/polygon vertices.
+        bezier_segments : Sequence[tuple[...]], optional
+            Ordered quadratic Bezier triples ``(p0, control, p1)``.
+        closed : bool, default=False
+            Close the path back to the starting point.
+        fill : FillSpec or None, default=None
+            Optional fill for closed paths.
+        stroke : str or None, default="#38BDF8"
+            Optional stroke hex color.
+        stroke_width : float, default=3.0
+            Stroke width in pixels.
+        dash_pattern : Sequence[float] or None, default=None
+            Optional alternating ``(dash, gap, ...)`` lengths in pixels.
+        arrow : ArrowHead or None, default=None
+            Optional endpoint arrowhead configuration.
+        opacity : float, default=1.0
+            Layer opacity in ``[0.0, 1.0]``.
+        blend_mode : BlendMode or str, default=BlendMode.NORMAL
+            Compositing blend mode.
+        shadow : DropShadow or None, default=None
+            Optional drop shadow.
+        z_index : int or None, default=None
+            Optional explicit stacking order.
+        id : str or None, default=None
+            Optional stable layer identifier.
+
+        Returns
+        -------
+        PathLayer
+            Created vector path layer with computed bounding box.
+        """
+        all_pts: list[tuple[float, float]] = list(points)
+        for p0, ctrl, p1 in bezier_segments:
+            all_pts.extend([p0, ctrl, p1])
+        if all_pts:
+            xs = [p[0] for p in all_pts]
+            ys = [p[1] for p in all_pts]
+            min_x, max_x = min(xs), max(xs)
+            min_y, max_y = min(ys), max(ys)
+            px, py = min_x, min_y
+            pw, ph = max(1.0, max_x - min_x), max(1.0, max_y - min_y)
+        else:
+            px, py, pw, ph = 0.0, 0.0, 1.0, 1.0
+
+        layer = PathLayer(
+            id=id if id is not None else f"path_{uuid4().hex[:8]}",
+            x=px,
+            y=py,
+            width=pw,
+            height=ph,
+            points=tuple((float(a), float(b)) for a, b in points),
+            bezier_segments=tuple(
+                (
+                    (float(s[0][0]), float(s[0][1])),
+                    (float(s[1][0]), float(s[1][1])),
+                    (float(s[2][0]), float(s[2][1])),
+                )
+                for s in bezier_segments
+            ),
+            closed=closed,
+            fill=fill,
+            stroke=stroke,
+            stroke_width=stroke_width,
+            dash_pattern=tuple(float(d) for d in dash_pattern)
+            if dash_pattern is not None
+            else None,
+            arrow=arrow,
+            opacity=opacity,
+            blend_mode=BlendMode(blend_mode),
+            shadow=shadow,
+            z_index=self._next_z_index() if z_index is None else z_index,
+        )
+        self._graph.state[layer.id] = layer
+        return layer
+
+    def extract_image_palette(self, layer_id: str, *, num_colors: int = 5) -> list[str]:
+        """Extract a deterministic WCAG-sorted hex color palette from an ``ImageLayer``.
+
+        Parameters
+        ----------
+        layer_id : str
+            Identifier of an existing ``ImageLayer`` on this canvas.
+        num_colors : int, default=5
+            Number of representative hex colors to extract.
+
+        Returns
+        -------
+        list[str]
+            List of ``#RRGGBB`` hex color strings sorted darkest-to-lightest by WCAG luminance.
+        """
+        layer = self.get_layer(layer_id)
+        if not isinstance(layer, ImageLayer):
+            raise TypeError(
+                f"extract_image_palette requires an ImageLayer, got {type(layer).__name__} "
+                f"for {layer_id!r}."
+            )
+        img = _load_source_image(layer.source)
+        return extract_palette_from_image(img, num_colors=num_colors)
+
     def export_svg(self, path: str | Path) -> Path:
         """Render and save the canvas as a standards-compliant vector SVG file.
 
@@ -1521,6 +1854,7 @@ class Canvas:
             "strict_bounds": self._strict_bounds,
             "layer_count": len(self._graph.state),
             "layers": [layer.to_dict() for layer in self.layers],
+            "flex_containers": [c.to_dict() for c in self._flex_containers.values()],
         }
 
 

@@ -8,6 +8,7 @@ from enum import StrEnum
 from typing import Any
 
 import numpy as np
+from numpy.typing import NDArray
 from PIL import Image, ImageEnhance, ImageFilter
 
 
@@ -446,6 +447,83 @@ def build_drop_shadow(layer_image: Image.Image, shadow: DropShadow) -> tuple[Ima
     return shadow_img, pad
 
 
+def _srgb_luminance(rgb: NDArray[np.float32]) -> float:
+    """Compute WCAG relative luminance for an RGB triplet in ``[0, 255]``."""
+    lin = []
+    for ch in rgb:
+        c = max(0.0, min(1.0, float(ch) / 255.0))
+        lin.append(c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4)
+    return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+
+
+def extract_palette_from_image(
+    image: Image.Image,
+    *,
+    num_colors: int = 5,
+    iterations: int = 10,
+) -> list[str]:
+    """Extract a deterministic WCAG-luminance-sorted hex color palette from ``image``.
+
+    Uses deterministic quantile-initialized NumPy k-means clustering over opaque pixels
+    downsampled to at most 64x64 for fast, reproducible color extraction.
+
+    Parameters
+    ----------
+    image : PIL.Image.Image
+        Source Pillow image.
+    num_colors : int, default=5
+        Number of representative hex colors to extract (``>= 1``).
+    iterations : int, default=10
+        Maximum k-means refinement iterations.
+
+    Returns
+    -------
+    list[str]
+        List of ``#RRGGBB`` hex color strings sorted from darkest to lightest by WCAG luminance.
+    """
+    if num_colors <= 0:
+        raise ValueError(f"num_colors must be >= 1, got {num_colors}.")
+
+    thumb = image.convert("RGBA").copy()
+    thumb.thumbnail((64, 64), Image.Resampling.BILINEAR)
+    arr = np.array(thumb, dtype=np.float32).reshape(-1, 4)
+    opaque = arr[arr[:, 3] >= 16.0][:, :3]
+    if opaque.shape[0] == 0:
+        return ["#000000"] * num_colors
+
+    # Sort pixels deterministically by perceived brightness for quantile seeding.
+    luma_order = np.argsort(0.2126 * opaque[:, 0] + 0.7152 * opaque[:, 1] + 0.0722 * opaque[:, 2])
+    sorted_px = opaque[luma_order]
+    n_px = sorted_px.shape[0]
+    k = min(num_colors, n_px)
+    seed_indices = np.linspace(0, n_px - 1, num=k, dtype=int)
+    centroids = sorted_px[seed_indices].copy()
+
+    for _ in range(max(1, iterations)):
+        dists = np.sum((opaque[:, None, :] - centroids[None, :, :]) ** 2, axis=2)
+        labels = np.argmin(dists, axis=1)
+        new_centroids = centroids.copy()
+        for ci in range(k):
+            members = opaque[labels == ci]
+            if members.shape[0] > 0:
+                new_centroids[ci] = np.mean(members, axis=0)
+        if np.allclose(new_centroids, centroids, atol=0.5):
+            centroids = new_centroids
+            break
+        centroids = new_centroids
+
+    ordered = sorted(centroids, key=_srgb_luminance)
+    hex_colors = [
+        f"#{int(np.clip(round(float(c[0])), 0, 255)):02X}"
+        f"{int(np.clip(round(float(c[1])), 0, 255)):02X}"
+        f"{int(np.clip(round(float(c[2])), 0, 255)):02X}"
+        for c in ordered
+    ]
+    while len(hex_colors) < num_colors:
+        hex_colors.append(hex_colors[-1])
+    return hex_colors
+
+
 __all__ = [
     "BlendMode",
     "ColorAdjustment",
@@ -459,6 +537,7 @@ __all__ = [
     "apply_opacity",
     "build_drop_shadow",
     "deserialize_fill",
+    "extract_palette_from_image",
     "parse_hex_color",
     "render_gradient_image",
     "serialize_fill",

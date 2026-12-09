@@ -332,4 +332,211 @@ class GroupLayer(Layer):
         return data
 
 
-__all__ = ["GroupLayer", "ImageLayer", "Layer", "ShapeLayer", "TextLayer"]
+@dataclass(frozen=True, slots=True)
+class TextSpan:
+    """Represent an inline styled text run inside a ``RichTextLayer``.
+
+    Parameters
+    ----------
+    text : str
+        UTF-8 text content of this span.
+    color : str or None, default=None
+        Optional hex foreground override; inherits parent layer color when ``None``.
+    font_style : FontStyle or str or None, default=None
+        Optional weight/posture override (e.g. ``FontStyle.BOLD``, ``"italic"``).
+    underline : bool, default=False
+        Whether to draw an underline beneath this span.
+    highlight_bg : str or None, default=None
+        Optional hex background highlight pill color behind this span.
+    """
+
+    text: str
+    color: str | None = None
+    font_style: FontStyle | str | None = None
+    underline: bool = False
+    highlight_bg: str | None = None
+
+    def resolved_style(self) -> FontStyle:
+        """Return the normalized ``FontStyle`` enum value for this span."""
+        if self.font_style is None:
+            return FontStyle.REGULAR
+        return (
+            self.font_style
+            if isinstance(self.font_style, FontStyle)
+            else FontStyle(self.font_style)
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize span attributes into a JSON-compatible dictionary."""
+        return {
+            "text": self.text,
+            "color": self.color,
+            "font_style": str(self.resolved_style()) if self.font_style is not None else None,
+            "underline": self.underline,
+            "highlight_bg": self.highlight_bg,
+        }
+
+
+@dataclass(slots=True)
+class RichTextLayer(Layer):
+    """Represent a mixed-style inline text layer composed of ordered ``TextSpan`` runs.
+
+    Parameters
+    ----------
+    spans : tuple[TextSpan, ...], optional
+        Ordered inline text spans with per-span colors, weights, underlines, and highlights.
+    font_family : str, default="sans"
+        Logical font family resolved via ``FontRegistry``.
+    font_size : int, default=32
+        Base font size in pixels.
+    color : str, default="#0F172A"
+        Default hex color inherited by spans that omit ``color``.
+    max_width : float or None, default=None
+        Optional word-wrap width limit in pixels.
+    line_height : float, default=1.3
+        Line-spacing multiplier relative to ``font_size``.
+    text_align : str, default="left"
+        Horizontal line alignment (``"left"``, ``"center"``, or ``"right"``).
+    """
+
+    spans: tuple[TextSpan, ...] = ()
+    font_family: str = "sans"
+    font_size: int = 32
+    color: str = "#0F172A"
+    max_width: float | None = None
+    line_height: float = 1.3
+    text_align: str = "left"
+
+    def __post_init__(self) -> None:
+        """Validate rich text layer alignment and base constraints."""
+        Layer.__post_init__(self)
+        if self.text_align not in {"left", "center", "right"}:
+            raise ValueError(
+                f"text_align must be 'left', 'center', or 'right', got {self.text_align!r}."
+            )
+
+    @property
+    def plain_text(self) -> str:
+        """Return concatenated plain text across all spans."""
+        return "".join(span.text for span in self.spans)
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize rich text spans and typography metadata into a JSON-compatible dict."""
+        data = Layer.to_dict(self)
+        data.update(
+            {
+                "spans": [span.to_dict() for span in self.spans],
+                "plain_text": self.plain_text,
+                "font_family": self.font_family,
+                "font_size": self.font_size,
+                "color": self.color,
+                "max_width": self.max_width,
+                "line_height": self.line_height,
+                "text_align": self.text_align,
+            }
+        )
+        return data
+
+
+@dataclass(frozen=True, slots=True)
+class ArrowHead:
+    """Configure vector arrowheads rendered at the endpoints of a ``PathLayer``.
+
+    Parameters
+    ----------
+    kind : str, default="triangle"
+        Arrowhead style (``"triangle"`` or ``"open"``).
+    size : float, default=12.0
+        Arrowhead length in pixels.
+    at_start : bool, default=False
+        Draw an arrowhead at the start of the path.
+    at_end : bool, default=True
+        Draw an arrowhead at the end of the path.
+    """
+
+    kind: str = "triangle"
+    size: float = 12.0
+    at_start: bool = False
+    at_end: bool = True
+
+    def __post_init__(self) -> None:
+        """Validate arrowhead kind and size."""
+        if self.kind not in {"triangle", "open"}:
+            raise ValueError(f"ArrowHead kind must be 'triangle' or 'open', got {self.kind!r}.")
+        if self.size <= 0.0:
+            raise ValueError(f"ArrowHead size must be > 0.0, got {self.size}.")
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize arrowhead configuration into a JSON-compatible dictionary."""
+        return {
+            "kind": self.kind,
+            "size": self.size,
+            "at_start": self.at_start,
+            "at_end": self.at_end,
+        }
+
+
+@dataclass(slots=True)
+class PathLayer(Layer):
+    """Represent a vector polyline, quadratic Bezier curve, closed polygon, or arrow path.
+
+    Parameters
+    ----------
+    points : tuple[tuple[float, float], ...], optional
+        Ordered ``(x, y)`` canvas-space vertices for polylines or closed polygons.
+    bezier_segments : tuple[tuple[tuple[float, float], ...], ...], optional
+        Ordered quadratic Bezier triples ``(p0, control, p1)`` in canvas coordinates.
+    closed : bool, default=False
+        Close the path by connecting the final point back to the start point.
+    fill : FillSpec or None, default=None
+        Optional interior fill for closed paths.
+    stroke : str or None, default="#38BDF8"
+        Optional hex stroke color string.
+    stroke_width : float, default=3.0
+        Stroke thickness in pixels.
+    dash_pattern : tuple[float, ...] or None, default=None
+        Optional alternating ``(dash_len, gap_len, ...)`` pattern in pixels.
+    arrow : ArrowHead or None, default=None
+        Optional arrowhead specification for path endpoints.
+    """
+
+    points: tuple[tuple[float, float], ...] = ()
+    bezier_segments: tuple[
+        tuple[tuple[float, float], tuple[float, float], tuple[float, float]], ...
+    ] = ()
+    closed: bool = False
+    fill: FillSpec | None = None
+    stroke: str | None = "#38BDF8"
+    stroke_width: float = 3.0
+    dash_pattern: tuple[float, ...] | None = None
+    arrow: ArrowHead | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize path geometry, stroke, dashes, and arrowheads into a JSON dict."""
+        data = Layer.to_dict(self)
+        data.update(
+            {
+                "points": [list(pt) for pt in self.points],
+                "bezier_segments": [[list(p) for p in seg] for seg in self.bezier_segments],
+                "closed": self.closed,
+                "fill": serialize_fill(self.fill),
+                "stroke": self.stroke,
+                "stroke_width": self.stroke_width,
+                "dash_pattern": list(self.dash_pattern) if self.dash_pattern is not None else None,
+                "arrow": self.arrow.to_dict() if self.arrow is not None else None,
+            }
+        )
+        return data
+
+
+__all__ = [
+    "ArrowHead",
+    "GroupLayer",
+    "ImageLayer",
+    "Layer",
+    "PathLayer",
+    "RichTextLayer",
+    "ShapeLayer",
+    "TextLayer",
+    "TextSpan",
+]

@@ -3,18 +3,23 @@
 from __future__ import annotations
 
 from openstudio.canvas import (
+    ArrowHead,
     BlendMode,
     Canvas,
     ColorAdjustment,
     DropShadow,
+    FlexContainer,
     GroupLayer,
     ImageLayer,
     Layer,
     LayerFilter,
     LinearGradient,
+    PathLayer,
     RadialGradient,
+    RichTextLayer,
     ShapeLayer,
     TextLayer,
+    TextSpan,
 )
 from openstudio.core import (
     Anchor,
@@ -67,6 +72,7 @@ from openstudio.timeline import (
 
 __all__ = [
     "Anchor",
+    "ArrowHead",
     "AudioCue",
     "BlendMode",
     "Block",
@@ -85,6 +91,7 @@ __all__ = [
     "Document",
     "DropShadow",
     "Easing",
+    "FlexContainer",
     "FontRegistry",
     "FontStyle",
     "Grid",
@@ -105,8 +112,10 @@ __all__ = [
     "PageBreak",
     "PageSize",
     "Paragraph",
+    "PathLayer",
     "RadialGradient",
     "Rect",
+    "RichTextLayer",
     "Session",
     "ShapeLayer",
     "Spacer",
@@ -114,6 +123,7 @@ __all__ = [
     "Table",
     "TableOfContents",
     "TextLayer",
+    "TextSpan",
     "Timeline",
     "TimelineOverlapError",
     "TimelineSyncError",
