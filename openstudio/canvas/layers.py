@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
@@ -57,6 +57,16 @@ class Layer:
     z_index: int = 0
     visible: bool = True
 
+    def __post_init__(self) -> None:
+        """Validate layer geometry and opacity constraints."""
+        if self.width < 0.0 or self.height < 0.0:
+            raise ValueError(
+                f"Layer {self.id!r} dimensions must be non-negative, "
+                f"got width={self.width}, height={self.height}."
+            )
+        if not 0.0 <= self.opacity <= 1.0:
+            raise ValueError(f"Layer {self.id!r} opacity must be in [0.0, 1.0], got {self.opacity}")
+
     @property
     def bounds(self) -> Rect:
         """Return the axis-aligned ``Rect`` bounding box of the layer."""
@@ -70,7 +80,17 @@ class Layer:
         dict[str, Any]
             Structured dictionary describing the layer state.
         """
-        raise NotImplementedError("Phase 0 stub: Layer.to_dict is implemented in Phase 2.")
+        return {
+            "id": self.id,
+            "type": type(self).__name__,
+            "bounds": self.bounds.to_dict(),
+            "opacity": self.opacity,
+            "blend_mode": str(self.blend_mode),
+            "shadow": asdict(self.shadow) if self.shadow is not None else None,
+            "adjustment": asdict(self.adjustment) if self.adjustment is not None else None,
+            "z_index": self.z_index,
+            "visible": self.visible,
+        }
 
 
 @dataclass(slots=True)
@@ -80,7 +100,8 @@ class ShapeLayer(Layer):
     Parameters
     ----------
     shape_kind : str, default="rect"
-        Geometric shape primitive (``"rect"``, ``"ellipse"``, ``"polygon"``, or ``"line"``).
+        Geometric shape primitive (``"rect"``, ``"ellipse"``, ``"circle"``, ``"polygon"``,
+        or ``"line"``).
     fill : str or None, default="#3B82F6"
         Hex color fill string, or ``None`` for transparent fill.
     stroke : str or None, default=None
@@ -99,6 +120,27 @@ class ShapeLayer(Layer):
     stroke_width: float = 0.0
     corner_radius: float = 0.0
     points: tuple[tuple[float, float], ...] | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize shape layer geometry and styling into a JSON-compatible dictionary.
+
+        Returns
+        -------
+        dict[str, Any]
+            Structured dictionary describing the shape layer.
+        """
+        data = Layer.to_dict(self)
+        data.update(
+            {
+                "shape_kind": self.shape_kind,
+                "fill": self.fill,
+                "stroke": self.stroke,
+                "stroke_width": self.stroke_width,
+                "corner_radius": self.corner_radius,
+                "points": [list(pt) for pt in self.points] if self.points is not None else None,
+            }
+        )
+        return data
 
 
 @dataclass(slots=True)
@@ -134,6 +176,37 @@ class TextLayer(Layer):
     line_height: float = 1.25
     text_align: str = "left"
 
+    def __post_init__(self) -> None:
+        """Validate text layer base constraints and alignment option."""
+        Layer.__post_init__(self)
+        if self.text_align not in {"left", "center", "right"}:
+            raise ValueError(
+                f"text_align must be 'left', 'center', or 'right', got {self.text_align!r}."
+            )
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize text layer geometry and typography into a JSON-compatible dictionary.
+
+        Returns
+        -------
+        dict[str, Any]
+            Structured dictionary describing the text layer.
+        """
+        data = Layer.to_dict(self)
+        data.update(
+            {
+                "text": self.text,
+                "font_family": self.font_family,
+                "font_style": str(self.font_style),
+                "font_size": self.font_size,
+                "color": self.color,
+                "max_width": self.max_width,
+                "line_height": self.line_height,
+                "text_align": self.text_align,
+            }
+        )
+        return data
+
 
 @dataclass(slots=True)
 class ImageLayer(Layer):
@@ -152,6 +225,36 @@ class ImageLayer(Layer):
     source: Image.Image | NDArray[np.uint8] | Path | str = ""
     fit: str = "contain"
     corner_radius: float = 0.0
+
+    def __post_init__(self) -> None:
+        """Validate image layer base constraints and scaling fit mode."""
+        Layer.__post_init__(self)
+        if self.fit not in {"contain", "cover", "fill"}:
+            raise ValueError(f"fit must be 'contain', 'cover', or 'fill', got {self.fit!r}.")
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize image layer geometry and source metadata into a JSON-compatible dict.
+
+        Returns
+        -------
+        dict[str, Any]
+            Structured dictionary describing the image layer without raw pixel bytes.
+        """
+        data = Layer.to_dict(self)
+        if isinstance(self.source, Image.Image):
+            source_meta: str = f"PIL.Image({self.source.width}x{self.source.height})"
+        elif isinstance(self.source, np.ndarray):
+            source_meta = f"ndarray{tuple(self.source.shape)}"
+        else:
+            source_meta = str(self.source)
+        data.update(
+            {
+                "source": source_meta,
+                "fit": self.fit,
+                "corner_radius": self.corner_radius,
+            }
+        )
+        return data
 
 
 __all__ = ["ImageLayer", "Layer", "ShapeLayer", "TextLayer"]

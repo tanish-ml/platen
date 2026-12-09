@@ -1,30 +1,344 @@
-"""Unit tests for 2D ``Canvas`` layers, effects, anchoring, and spatial assertions."""
+"""Unit, visual rendering, spatial assertion, and performance tests for ``openstudio.Canvas``."""
 
 from __future__ import annotations
 
+import json
+import time
+from pathlib import Path
+
+import numpy as np
+import pytest
+from PIL import Image
+
 from openstudio import (
+    Anchor,
     BlendMode,
     Canvas,
     ColorAdjustment,
+    ContrastError,
     DropShadow,
-    ImageLayer,
-    Layer,
-    ShapeLayer,
-    TextLayer,
+    FontStyle,
+    InvalidTransactionError,
+    LayerNotFoundError,
+    LayerOverlapError,
+    Session,
+    SpatialBoundsError,
 )
+from openstudio.canvas.renderer import CanvasRenderer
+from openstudio.core.ipc import LocalWebSocketHub
 
 
-def test_canvas_scaffold_instantiation() -> None:
-    """Verify Phase 0 ``Canvas`` and layer data models instantiate with typed defaults."""
-    canvas = Canvas(width=1280, height=720, background="#0F172A", id="hero")
-    shadow = DropShadow(blur_radius=12.0)
-    adjustment = ColorAdjustment(contrast=1.1)
-    shape = ShapeLayer(id="bg_card", shadow=shadow, adjustment=adjustment)
-    text = TextLayer(id="headline", text="Hello", blend_mode=BlendMode.NORMAL)
-    image = ImageLayer(id="photo", fit="cover")
+def test_canvas_init_and_state_inspection() -> None:
+    """Verify Canvas creation, dimensions, and JSON-serializable inspect_state."""
+    canvas = Canvas(800, 600, background="#0F172A", id="hero")
     assert canvas.id == "hero"
-    assert canvas.width == 1280
-    assert canvas.height == 720
-    assert isinstance(shape, Layer)
-    assert isinstance(text, Layer)
-    assert isinstance(image, Layer)
+    assert canvas.width == 800
+    assert canvas.height == 600
+    assert canvas.version == 0
+    state = canvas.inspect_state()
+    assert state["id"] == "hero"
+    assert state["kind"] == "canvas"
+    assert state["layer_count"] == 0
+    json.dumps(state)
+
+
+def test_canvas_invalid_dimensions_rejected() -> None:
+    """Verify non-positive Canvas dimensions raise ValueError."""
+    with pytest.raises(ValueError, match="positive"):
+        Canvas(0, 100)
+    with pytest.raises(ValueError, match="positive"):
+        Canvas(100, -10)
+
+
+def test_shape_text_and_image_layers_render(tmp_path: Path) -> None:
+    """Verify ShapeLayer, TextLayer, and ImageLayer render onto the RGBA buffer."""
+    src_img = Image.new("RGBA", (80, 40), (255, 0, 128, 255))
+    img_path = tmp_path / "swatch.png"
+    src_img.save(img_path)
+
+    canvas = Canvas(640, 360, background="#0F172A", id="composite")
+    with canvas.transaction("draw_all", validate_bounds=True):
+        card = canvas.add_shape(
+            "rect",
+            width=560,
+            height=280,
+            fill="#1E293B",
+            stroke="#38BDF8",
+            stroke_width=2.0,
+            corner_radius=20.0,
+            shadow=DropShadow(offset_x=0.0, offset_y=8.0, blur_radius=10.0, opacity=0.4),
+            id="card",
+        )
+        canvas.align_to(card.id, anchor=Anchor.CENTER)
+
+        dot = canvas.add_shape("ellipse", width=40, height=40, fill="#22C55E", id="dot")
+        canvas.align_to(dot.id, target=card.id, anchor=Anchor.TOP_LEFT, margin=24.0)
+
+        tri = canvas.add_shape(
+            "polygon",
+            points=[(500.0, 80.0), (540.0, 80.0), (520.0, 120.0)],
+            fill="#F59E0B",
+            id="tri",
+        )
+        assert tri.width == 40.0
+
+        line = canvas.add_shape(
+            "line",
+            points=[(100.0, 290.0), (500.0, 290.0)],
+            stroke="#94A3B8",
+            stroke_width=2.0,
+            id="rule",
+        )
+        assert line.width == 400.0
+
+        title = canvas.add_text(
+            "OpenStudio Headless Compositor",
+            font_style=FontStyle.BOLD,
+            font_size=26,
+            color="#F8FAFC",
+            max_width=360.0,
+            id="title",
+        )
+        canvas.place_right_of(title.id, dot.id, gap=16.0, align="top")
+
+        pic_disk = canvas.add_image(
+            img_path,
+            width=80,
+            height=40,
+            fit="cover",
+            corner_radius=8.0,
+            adjustment=ColorAdjustment(brightness=1.1, contrast=1.05, saturation=0.9),
+            id="pic_disk",
+        )
+        canvas.align_to(pic_disk.id, target=card.id, anchor=Anchor.BOTTOM_LEFT, margin=24.0)
+
+        arr_src = np.full((30, 30, 4), [0, 200, 255, 255], dtype=np.uint8)
+        pic_arr = canvas.add_image(arr_src, fit="fill", opacity=0.8, id="pic_arr")
+        canvas.place_right_of(pic_arr.id, pic_disk.id, gap=12.0, align="center")
+
+    out_png = canvas.export_png(tmp_path / "out.png")
+    assert out_png.exists()
+    arr = canvas.render_array()
+    assert arr.shape == (360, 640, 4)
+    assert arr.dtype == np.uint8
+    assert canvas.version == 1
+    assert json.dumps(canvas.inspect_state())
+
+
+def test_blend_modes_math() -> None:
+    """Verify NORMAL, MULTIPLY, SCREEN, and OVERLAY blend math on uniform patches."""
+    dst = np.full((4, 4, 4), [128, 64, 200, 255], dtype=np.uint8)
+    src = np.full((4, 4, 4), [200, 128, 50, 255], dtype=np.uint8)
+
+    normal = CanvasRenderer.blend_rgba(dst, src, BlendMode.NORMAL)
+    assert np.array_equal(normal, src)
+
+    mult = CanvasRenderer.blend_rgba(dst, src, BlendMode.MULTIPLY)
+    expected_r = round((128 / 255.0) * (200 / 255.0) * 255.0)
+    assert abs(int(mult[0, 0, 0]) - expected_r) <= 1
+
+    screen = CanvasRenderer.blend_rgba(dst, src, BlendMode.SCREEN)
+    expected_scr = round((1.0 - (1.0 - 128 / 255.0) * (1.0 - 200 / 255.0)) * 255.0)
+    assert abs(int(screen[0, 0, 0]) - expected_scr) <= 1
+
+    overlay = CanvasRenderer.blend_rgba(dst, src, BlendMode.OVERLAY)
+    assert overlay.shape == (4, 4, 4)
+    assert overlay[0, 0, 3] == 255
+
+
+def test_relative_placement_methods_and_update_layer() -> None:
+    """Verify align_to, place_below/above/right_of/left_of, and text re-measurement."""
+    canvas = Canvas(800, 600, background="#FFFFFF")
+    with canvas.transaction("layout", validate_bounds=True):
+        center = canvas.add_shape("rect", width=120, height=80, id="center")
+        canvas.align_to("center", anchor=Anchor.CENTER)
+        assert center.x == pytest.approx(340.0)
+        assert center.y == pytest.approx(260.0)
+
+        below = canvas.add_shape("rect", width=60, height=40, id="below")
+        canvas.place_below("below", "center", gap=20.0, align="center")
+        assert below.y == pytest.approx(360.0)
+        assert below.bounds.center_x == pytest.approx(center.bounds.center_x)
+
+        above = canvas.add_shape("rect", width=60, height=40, id="above")
+        canvas.place_above("above", "center", gap=20.0, align="right")
+        assert above.bounds.bottom == pytest.approx(240.0)
+        assert above.bounds.right == pytest.approx(center.bounds.right)
+
+        right = canvas.add_shape("rect", width=50, height=30, id="right")
+        canvas.place_right_of("right", "center", gap=10.0, align="bottom")
+        assert right.x == pytest.approx(470.0)
+        assert right.bounds.bottom == pytest.approx(center.bounds.bottom)
+
+        left = canvas.add_shape("rect", width=50, height=30, id="left")
+        canvas.place_left_of("left", "center", gap=10.0, align="center")
+        assert left.bounds.right == pytest.approx(330.0)
+        assert left.bounds.center_y == pytest.approx(center.bounds.center_y)
+
+        txt = canvas.add_text("Short", font_size=24, id="txt")
+        old_w = txt.width
+        canvas.update_layer("txt", text="Much Longer Heading Text")
+        assert txt.width > old_w
+        canvas.align_to("txt", anchor=Anchor.TOP_LEFT, margin=20.0)
+
+        canvas.reorder_layer("center", 99)
+        assert canvas.layers[-1].id == "center"
+        canvas.remove_layer("left")
+
+    with pytest.raises(LayerNotFoundError) as exc_info:
+        canvas.get_layer("left")
+    assert exc_info.value.code == "OS-E004"
+
+
+def test_spatial_bounds_error_rolls_back_atomically() -> None:
+    """Verify SpatialBoundsError rolls back failed transaction without partial leaks."""
+    canvas = Canvas(400, 300, background="#FFFFFF", strict_bounds=True)
+    with canvas.transaction("valid"):
+        box = canvas.add_shape("rect", width=100, height=100, id="safe")
+        canvas.align_to(box.id, anchor=Anchor.CENTER)
+
+    assert canvas.version == 1
+
+    with pytest.raises(SpatialBoundsError) as exc_info, canvas.transaction("overflow_attempt"):
+        canvas.add_shape("rect", x=350, y=50, width=100, height=50, id="clipped")
+
+    err = exc_info.value
+    assert err.code == "OS-E001"
+    assert err.details["layer_id"] == "clipped"
+    assert err.details["overflow_right"] == pytest.approx(50.0)
+    assert err.remediation is not None
+    assert canvas.version == 1
+    assert len(canvas.layers) == 1
+    with pytest.raises(LayerNotFoundError):
+        canvas.get_layer("clipped")
+
+
+def test_text_overlap_error_rolls_back_and_passes_after_separation() -> None:
+    """Verify forbid_text_overlap catches collisions and rolls back cleanly."""
+    canvas = Canvas(600, 400, background="#FFFFFF")
+    with (
+        pytest.raises(LayerOverlapError) as exc_info,
+        canvas.transaction("overlap", forbid_text_overlap=True),
+    ):
+        canvas.add_text("Line One", x=40, y=40, font_size=32, id="t1")
+        canvas.add_text("Line Two", x=50, y=45, font_size=32, id="t2")
+
+    assert exc_info.value.code == "OS-E002"
+    assert exc_info.value.details["overlap_area"] > 0.0
+    assert len(canvas.layers) == 0
+
+    with canvas.transaction("clean", forbid_text_overlap=True):
+        canvas.add_text("Line One", x=40, y=40, font_size=32, id="t1")
+        canvas.add_text("Line Two", font_size=32, id="t2")
+        canvas.place_below("t2", "t1", gap=16.0, align="left")
+
+    canvas.assert_no_overlaps(only_text=True)
+    assert canvas.version == 1
+
+
+def test_wcag_contrast_assertion_and_repair() -> None:
+    """Verify assert_contrast catches low-contrast text and suggests high-contrast color."""
+    canvas = Canvas(500, 200, background="#0F172A")
+    with canvas.transaction("low_contrast"):
+        txt = canvas.add_text("Unreadable", font_size=32, color="#1E293B", id="bad_txt")
+        canvas.align_to(txt.id, anchor=Anchor.CENTER)
+
+    with pytest.raises(ContrastError) as exc_info:
+        canvas.assert_contrast("bad_txt", min_ratio=4.5)
+
+    assert exc_info.value.code == "OS-E003"
+    recommended = exc_info.value.details["recommended_color"]
+    assert recommended == "#FFFFFF"
+
+    with canvas.transaction("fix_contrast"):
+        canvas.update_layer("bad_txt", color=recommended)
+
+    ratio = canvas.assert_contrast("bad_txt", min_ratio=4.5)
+    assert ratio > 15.0
+
+
+def test_nested_canvas_transaction_raises_invalid_transaction_error() -> None:
+    """Verify nested Canvas transactions raise InvalidTransactionError (OS-E201)."""
+    canvas = Canvas(400, 300)
+    with (
+        canvas.transaction("outer"),
+        pytest.raises(InvalidTransactionError) as exc_info,
+        canvas.transaction("inner"),
+    ):
+        pass
+    assert exc_info.value.code == "OS-E201"
+
+
+def test_canvas_render_determinism_and_1080p_latency_sla() -> None:
+    """Verify byte-identical renders across runs and <150ms 1080p compositing SLA."""
+
+    def build() -> Canvas:
+        c = Canvas(1920, 1080, background="#0B1120", id="perf_banner")
+        with c.transaction("hero", validate_bounds=True, forbid_text_overlap=True):
+            card = c.add_shape(
+                "rect",
+                width=1600,
+                height=840,
+                fill="#1E293B",
+                stroke="#334155",
+                stroke_width=2.0,
+                corner_radius=32.0,
+                shadow=DropShadow(offset_x=0.0, offset_y=16.0, blur_radius=20.0, opacity=0.4),
+                id="card",
+            )
+            c.align_to(card.id, anchor=Anchor.CENTER)
+            glow = c.add_shape(
+                "ellipse",
+                width=420,
+                height=420,
+                fill="#38BDF8",
+                opacity=0.2,
+                blend_mode=BlendMode.SCREEN,
+                id="glow",
+            )
+            c.align_to(glow.id, target=card.id, anchor=Anchor.TOP_RIGHT, margin=48.0)
+            title = c.add_text(
+                "OpenStudio Headless Engine",
+                font_style=FontStyle.BOLD,
+                font_size=64,
+                color="#F8FAFC",
+                max_width=1000.0,
+                id="title",
+            )
+            c.align_to(title.id, target=card.id, anchor=Anchor.TOP_LEFT, margin=96.0)
+            sub = c.add_text(
+                "Deterministic 2D compositing and zero-copy PDF embedding.",
+                font_size=28,
+                color="#CBD5E1",
+                max_width=920.0,
+                id="sub",
+            )
+            c.place_below(sub.id, title.id, gap=24.0, align="left")
+        return c
+
+    c1 = build()
+    c2 = build()
+    arr1 = c1.render_array()
+
+    start = time.perf_counter()
+    arr2 = c2.render_array()
+    elapsed_ms = (time.perf_counter() - start) * 1000.0
+
+    assert np.array_equal(arr1, arr2)
+    assert elapsed_ms < 150.0, f"1080p Canvas render took {elapsed_ms:.1f} ms (SLA < 150 ms)"
+
+
+def test_canvas_session_broadcasts_commit() -> None:
+    """Verify Canvas commits broadcast ViewportEvent payloads through Session IPC."""
+    with LocalWebSocketHub(port=0) as hub:
+        with Session(port=hub.bound_port, enable_ipc=True) as session:
+            canvas = Canvas(320, 180, background="#0F172A", id="ipc_c", session=session)
+            with canvas.transaction("add_box"):
+                box = canvas.add_shape("rect", width=80, height=40, fill="#38BDF8", id="b1")
+                canvas.align_to(box.id, anchor=Anchor.CENTER)
+            assert session.flush_ipc(timeout=2.0)
+        events = hub.recent_events()
+        commit_events = [e for e in events if e.event_type == "state_committed"]
+        assert commit_events
+        assert commit_events[-1].artifact_id == "ipc_c"
+        assert commit_events[-1].preview_png_b64 is not None

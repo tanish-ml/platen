@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import base64
+import copy
+import io
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -12,11 +16,90 @@ import numpy as np
 from numpy.typing import NDArray
 from PIL import Image
 
-from openstudio.canvas.effects import BlendMode, ColorAdjustment, DropShadow
+from openstudio.canvas.effects import BlendMode, ColorAdjustment, DropShadow, parse_hex_color
 from openstudio.canvas.layers import ImageLayer, Layer, ShapeLayer, TextLayer
-from openstudio.core.fonts import FontStyle
-from openstudio.core.geometry import Anchor, Rect
+from openstudio.canvas.renderer import CanvasRenderer
+from openstudio.core.errors import (
+    ContrastError,
+    LayerNotFoundError,
+    LayerOverlapError,
+    OpenStudioError,
+    SpatialBoundsError,
+)
+from openstudio.core.fonts import FontRegistry, FontStyle
+from openstudio.core.geometry import (
+    Anchor,
+    Rect,
+    align_rect,
+    place_rect_above,
+    place_rect_below,
+    place_rect_left_of,
+    place_rect_right_of,
+)
+from openstudio.core.graph import TransactionRecord, VersionedStateGraph
+from openstudio.core.ipc import ViewportEvent
 from openstudio.core.session import Session
+
+
+def _clone_layer_map(layers: dict[str, Layer]) -> dict[str, Layer]:
+    """Deep-copy a layer dictionary while preserving Pillow and NumPy image buffers."""
+    cloned: dict[str, Layer] = {}
+    for layer_id, layer in layers.items():
+        if isinstance(layer, ImageLayer):
+            src = layer.source
+            if isinstance(src, Image.Image):
+                src_copy: Image.Image | NDArray[np.uint8] | Path | str = src.copy()
+            elif isinstance(src, np.ndarray):
+                src_copy = src.copy()
+            else:
+                src_copy = src
+            cloned[layer_id] = ImageLayer(
+                id=layer.id,
+                x=layer.x,
+                y=layer.y,
+                width=layer.width,
+                height=layer.height,
+                opacity=layer.opacity,
+                blend_mode=layer.blend_mode,
+                shadow=layer.shadow,
+                adjustment=layer.adjustment,
+                z_index=layer.z_index,
+                visible=layer.visible,
+                source=src_copy,
+                fit=layer.fit,
+                corner_radius=layer.corner_radius,
+            )
+        else:
+            cloned[layer_id] = copy.deepcopy(layer)
+    return cloned
+
+
+def _infer_image_dimensions(
+    source: Image.Image | NDArray[np.uint8] | Path | str,
+) -> tuple[float, float]:
+    """Infer intrinsic ``(width, height)`` from a Pillow image, NumPy array, or file path."""
+    if isinstance(source, Image.Image):
+        return (float(source.width), float(source.height))
+    if isinstance(source, np.ndarray):
+        if source.ndim < 2:
+            raise ValueError(f"Expected 2D or 3D image array, got shape {source.shape}.")
+        return (float(source.shape[1]), float(source.shape[0]))
+    with Image.open(Path(source)) as img:
+        return (float(img.width), float(img.height))
+
+
+def _encode_preview_png_b64(image: Image.Image, max_dim: int = 960) -> str:
+    """Encode a Pillow image into a compact base64 PNG string for IPC viewport previews."""
+    preview = image
+    if max(image.width, image.height) > max_dim:
+        scale = max_dim / float(max(image.width, image.height))
+        preview = image.resize(
+            (max(1, round(image.width * scale)), max(1, round(image.height * scale))),
+            Image.Resampling.BILINEAR,
+        )
+    buf = io.BytesIO()
+    preview.save(buf, format="PNG", compress_level=1)
+    return base64.b64encode(buf.getvalue()).decode("ascii")
 
 
 class Canvas:
@@ -55,12 +138,21 @@ class Canvas:
         session: Session | None = None,
         strict_bounds: bool = True,
     ) -> None:
+        if width <= 0 or height <= 0:
+            raise ValueError(f"Canvas dimensions must be positive, got {width}x{height}.")
+        parse_hex_color(background)
         self._id: str = id if id is not None else f"canvas_{uuid4().hex[:8]}"
-        self._width: int = width
-        self._height: int = height
+        self._width: int = int(width)
+        self._height: int = int(height)
         self._background: str = background
         self._session: Session | None = session
         self._strict_bounds: bool = strict_bounds
+        self._graph: VersionedStateGraph[dict[str, Layer]] = VersionedStateGraph(
+            {},
+            clone_fn=_clone_layer_map,
+        )
+        if session is not None:
+            session.register(self)
 
     @property
     def id(self) -> str:
@@ -86,6 +178,66 @@ class Canvas:
     def strict_bounds(self) -> bool:
         """Return ``True`` when automatic transaction bounds checking is enabled."""
         return self._strict_bounds
+
+    @property
+    def version(self) -> int:
+        """Return the current committed transaction version number."""
+        return self._graph.version
+
+    @property
+    def bounds(self) -> Rect:
+        """Return the canvas bounding ``Rect`` from ``(0, 0)`` to ``(width, height)``."""
+        return Rect(0.0, 0.0, float(self._width), float(self._height))
+
+    @property
+    def layers(self) -> tuple[Layer, ...]:
+        """Return all registered layers ordered by ascending ``z_index``."""
+        return tuple(sorted(self._graph.state.values(), key=lambda layer: layer.z_index))
+
+    def _next_z_index(self) -> int:
+        if not self._graph.state:
+            return 0
+        return max(layer.z_index for layer in self._graph.state.values()) + 1
+
+    def _register_layer(self, layer: Layer) -> None:
+        self._graph.state[layer.id] = layer
+
+    def _broadcast_commit(self, record: TransactionRecord, _state: dict[str, Layer]) -> None:
+        if self._session is None or not self._session.enable_ipc:
+            return
+        preview_b64 = _encode_preview_png_b64(self.render_image())
+        event = ViewportEvent(
+            event_type="state_committed",
+            artifact_id=self._id,
+            artifact_kind="canvas",
+            version=record.version,
+            timestamp=record.timestamp,
+            label=record.label,
+            state=self.inspect_state(),
+            diff=record.diff.to_dict(),
+            preview_png_b64=preview_b64,
+        )
+        self._session.broadcast(event)
+
+    def _broadcast_rollback(self, exc: BaseException, _state: dict[str, Layer]) -> None:
+        if self._session is None or not self._session.enable_ipc:
+            return
+        diagnostics = (
+            exc.to_dict()
+            if isinstance(exc, OpenStudioError)
+            else {"error_type": type(exc).__name__, "message": str(exc)}
+        )
+        event = ViewportEvent(
+            event_type="transaction_rolled_back",
+            artifact_id=self._id,
+            artifact_kind="canvas",
+            version=self._graph.version,
+            timestamp=time.time(),
+            label="rollback",
+            state=self.inspect_state(),
+            diagnostics=diagnostics,
+        )
+        self._session.broadcast(event)
 
     @contextmanager
     def transaction(
@@ -120,9 +272,21 @@ class Canvas:
         InvalidTransactionError
             Raised if transactions are nested on the same canvas.
         """
-        if self._width >= 0:
-            raise NotImplementedError("Phase 0 stub: Canvas.transaction is implemented in Phase 2.")
-        yield self
+        check_bounds = self._strict_bounds if validate_bounds is None else validate_bounds
+
+        def _validate(_state: dict[str, Layer]) -> None:
+            if check_bounds:
+                self.assert_within_bounds(padding=0.0)
+            if forbid_text_overlap:
+                self.assert_no_overlaps(only_text=True)
+
+        with self._graph.transaction(
+            label=label,
+            validator=_validate,
+            on_commit=self._broadcast_commit,
+            on_rollback=self._broadcast_rollback,
+        ):
+            yield self
 
     def add_shape(
         self,
@@ -149,7 +313,8 @@ class Canvas:
         Parameters
         ----------
         shape_kind : str, default="rect"
-            Primitive shape kind (``"rect"``, ``"ellipse"``, ``"polygon"``, or ``"line"``).
+            Primitive shape kind (``"rect"``, ``"ellipse"``, ``"circle"``, ``"polygon"``,
+            or ``"line"``).
         x : float, default=0.0
             Initial left X coordinate in pixels.
         y : float, default=0.0
@@ -186,7 +351,35 @@ class Canvas:
         ShapeLayer
             Newly created and registered ``ShapeLayer``.
         """
-        raise NotImplementedError("Phase 0 stub: Canvas.add_shape is implemented in Phase 2.")
+        layer_id = id if id is not None else f"shape_{uuid4().hex[:8]}"
+        pts_tuple = tuple(points) if points is not None else None
+        if pts_tuple and shape_kind.lower() in {"polygon", "line"}:
+            xs = [pt[0] for pt in pts_tuple]
+            ys = [pt[1] for pt in pts_tuple]
+            x = min(xs)
+            y = min(ys)
+            width = max(1.0, max(xs) - x)
+            height = max(1.0, max(ys) - y)
+        layer = ShapeLayer(
+            id=layer_id,
+            x=float(x),
+            y=float(y),
+            width=float(width),
+            height=float(height),
+            opacity=float(opacity),
+            blend_mode=BlendMode(str(blend_mode)),
+            shadow=shadow,
+            adjustment=adjustment,
+            z_index=self._next_z_index() if z_index is None else int(z_index),
+            shape_kind=shape_kind,
+            fill=fill,
+            stroke=stroke,
+            stroke_width=float(stroke_width),
+            corner_radius=float(corner_radius),
+            points=pts_tuple,
+        )
+        self._register_layer(layer)
+        return layer
 
     def add_text(
         self,
@@ -247,7 +440,38 @@ class Canvas:
         TextLayer
             Newly measured and registered ``TextLayer``.
         """
-        raise NotImplementedError("Phase 0 stub: Canvas.add_text is implemented in Phase 2.")
+        layer_id = id if id is not None else f"text_{uuid4().hex[:8]}"
+        resolved_style = FontStyle(str(font_style))
+        parse_hex_color(color)
+        _, measured_w, measured_h = FontRegistry.wrap_and_measure_text(
+            text,
+            family=font_family,
+            style=resolved_style,
+            font_size=float(font_size),
+            max_width=max_width,
+            line_height=line_height,
+        )
+        layer = TextLayer(
+            id=layer_id,
+            x=float(x),
+            y=float(y),
+            width=float(measured_w),
+            height=float(measured_h),
+            opacity=float(opacity),
+            blend_mode=BlendMode(str(blend_mode)),
+            shadow=shadow,
+            z_index=self._next_z_index() if z_index is None else int(z_index),
+            text=text,
+            font_family=font_family,
+            font_style=resolved_style,
+            font_size=int(font_size),
+            color=color,
+            max_width=max_width,
+            line_height=float(line_height),
+            text_align=text_align,
+        )
+        self._register_layer(layer)
+        return layer
 
     def add_image(
         self,
@@ -302,7 +526,37 @@ class Canvas:
         ImageLayer
             Newly created and registered ``ImageLayer``.
         """
-        raise NotImplementedError("Phase 0 stub: Canvas.add_image is implemented in Phase 2.")
+        layer_id = id if id is not None else f"image_{uuid4().hex[:8]}"
+        src_w, src_h = _infer_image_dimensions(source)
+        if width is None and height is None:
+            resolved_w, resolved_h = src_w, src_h
+        elif width is not None and height is None:
+            resolved_w = float(width)
+            resolved_h = resolved_w * (src_h / src_w) if src_w > 0 else src_h
+        elif width is None and height is not None:
+            resolved_h = float(height)
+            resolved_w = resolved_h * (src_w / src_h) if src_h > 0 else src_w
+        else:
+            assert width is not None and height is not None
+            resolved_w, resolved_h = float(width), float(height)
+
+        layer = ImageLayer(
+            id=layer_id,
+            x=float(x),
+            y=float(y),
+            width=resolved_w,
+            height=resolved_h,
+            opacity=float(opacity),
+            blend_mode=BlendMode(str(blend_mode)),
+            shadow=shadow,
+            adjustment=adjustment,
+            z_index=self._next_z_index() if z_index is None else int(z_index),
+            source=source,
+            fit=fit,
+            corner_radius=float(corner_radius),
+        )
+        self._register_layer(layer)
+        return layer
 
     def get_layer(self, layer_id: str) -> Layer:
         """Retrieve a layer from the scene graph by its ``layer_id``.
@@ -322,7 +576,16 @@ class Canvas:
         LayerNotFoundError
             Raised when ``layer_id`` does not exist in the canvas.
         """
-        raise NotImplementedError("Phase 0 stub: Canvas.get_layer is implemented in Phase 2.")
+        layer = self._graph.state.get(layer_id)
+        if layer is None:
+            available = sorted(self._graph.state.keys())
+            raise LayerNotFoundError(
+                f"Layer {layer_id!r} not found in canvas {self._id!r}. "
+                f"Available layers: {available}.",
+                remediation="Call canvas.inspect_state() to list valid layer IDs.",
+                details={"layer_id": layer_id, "available_ids": available},
+            )
+        return layer
 
     def update_layer(self, layer_id: str, **changes: Any) -> Layer:
         """Mutate attributes on an existing layer and recompute any dependent metrics.
@@ -344,7 +607,33 @@ class Canvas:
         LayerNotFoundError
             Raised when ``layer_id`` does not exist in the canvas.
         """
-        raise NotImplementedError("Phase 0 stub: Canvas.update_layer is implemented in Phase 2.")
+        layer = self.get_layer(layer_id)
+        for key, value in changes.items():
+            if not hasattr(layer, key):
+                raise AttributeError(f"{type(layer).__name__} has no attribute {key!r}.")
+            if key == "blend_mode":
+                value = BlendMode(str(value))
+            elif key == "font_style":
+                value = FontStyle(str(value))
+            elif key == "points" and value is not None:
+                value = tuple(value)
+            setattr(layer, key, value)
+
+        if isinstance(layer, TextLayer) and any(
+            k in changes
+            for k in ("text", "font_family", "font_style", "font_size", "max_width", "line_height")
+        ):
+            _, measured_w, measured_h = FontRegistry.wrap_and_measure_text(
+                layer.text,
+                family=layer.font_family,
+                style=layer.font_style,
+                font_size=float(layer.font_size),
+                max_width=layer.max_width,
+                line_height=layer.line_height,
+            )
+            layer.width = float(measured_w)
+            layer.height = float(measured_h)
+        return layer
 
     def remove_layer(self, layer_id: str) -> None:
         """Remove a layer from the canvas scene graph.
@@ -359,7 +648,8 @@ class Canvas:
         LayerNotFoundError
             Raised when ``layer_id`` does not exist in the canvas.
         """
-        raise NotImplementedError("Phase 0 stub: Canvas.remove_layer is implemented in Phase 2.")
+        self.get_layer(layer_id)
+        del self._graph.state[layer_id]
 
     def reorder_layer(self, layer_id: str, z_index: int) -> Layer:
         """Assign a new ``z_index`` stacking value to an existing layer.
@@ -381,7 +671,9 @@ class Canvas:
         LayerNotFoundError
             Raised when ``layer_id`` does not exist in the canvas.
         """
-        raise NotImplementedError("Phase 0 stub: Canvas.reorder_layer is implemented in Phase 2.")
+        layer = self.get_layer(layer_id)
+        layer.z_index = int(z_index)
+        return layer
 
     def align_to(
         self,
@@ -420,7 +712,19 @@ class Canvas:
         LayerNotFoundError
             Raised when ``layer_id`` or ``target`` layer ID is unknown.
         """
-        raise NotImplementedError("Phase 0 stub: Canvas.align_to is implemented in Phase 2.")
+        layer = self.get_layer(layer_id)
+        target_rect = self.bounds if target == "canvas" else self.get_layer(target).bounds
+        new_rect = align_rect(
+            layer.bounds,
+            target_rect,
+            anchor,
+            offset_x=offset_x,
+            offset_y=offset_y,
+            margin=margin,
+        )
+        layer.x = new_rect.x
+        layer.y = new_rect.y
+        return new_rect
 
     def place_below(
         self,
@@ -453,7 +757,12 @@ class Canvas:
         LayerNotFoundError
             Raised when ``layer_id`` or ``reference_id`` does not exist.
         """
-        raise NotImplementedError("Phase 0 stub: Canvas.place_below is implemented in Phase 2.")
+        layer = self.get_layer(layer_id)
+        ref = self.get_layer(reference_id)
+        new_rect = place_rect_below(layer.bounds, ref.bounds, gap=gap, align=align)
+        layer.x = new_rect.x
+        layer.y = new_rect.y
+        return new_rect
 
     def place_above(
         self,
@@ -486,7 +795,12 @@ class Canvas:
         LayerNotFoundError
             Raised when ``layer_id`` or ``reference_id`` does not exist.
         """
-        raise NotImplementedError("Phase 0 stub: Canvas.place_above is implemented in Phase 2.")
+        layer = self.get_layer(layer_id)
+        ref = self.get_layer(reference_id)
+        new_rect = place_rect_above(layer.bounds, ref.bounds, gap=gap, align=align)
+        layer.x = new_rect.x
+        layer.y = new_rect.y
+        return new_rect
 
     def place_right_of(
         self,
@@ -519,7 +833,12 @@ class Canvas:
         LayerNotFoundError
             Raised when ``layer_id`` or ``reference_id`` does not exist.
         """
-        raise NotImplementedError("Phase 0 stub: Canvas.place_right_of is implemented in Phase 2.")
+        layer = self.get_layer(layer_id)
+        ref = self.get_layer(reference_id)
+        new_rect = place_rect_right_of(layer.bounds, ref.bounds, gap=gap, align=align)
+        layer.x = new_rect.x
+        layer.y = new_rect.y
+        return new_rect
 
     def place_left_of(
         self,
@@ -552,7 +871,12 @@ class Canvas:
         LayerNotFoundError
             Raised when ``layer_id`` or ``reference_id`` does not exist.
         """
-        raise NotImplementedError("Phase 0 stub: Canvas.place_left_of is implemented in Phase 2.")
+        layer = self.get_layer(layer_id)
+        ref = self.get_layer(reference_id)
+        new_rect = place_rect_left_of(layer.bounds, ref.bounds, gap=gap, align=align)
+        layer.x = new_rect.x
+        layer.y = new_rect.y
+        return new_rect
 
     def assert_within_bounds(self, padding: float = 0.0) -> None:
         """Verify that every visible layer fits inside the canvas inset by ``padding``.
@@ -567,9 +891,33 @@ class Canvas:
         SpatialBoundsError
             Raised with per-edge pixel overflow deltas if any visible layer overflows.
         """
-        raise NotImplementedError(
-            "Phase 0 stub: Canvas.assert_within_bounds is implemented in Phase 2."
-        )
+        safe_bounds = self.bounds.inset(padding)
+        for layer in self.layers:
+            if not layer.visible:
+                continue
+            if not safe_bounds.contains(layer.bounds):
+                deltas = layer.bounds.overflow_deltas(safe_bounds)
+                overflow_parts = [
+                    f"{edge}={delta:.1f}px" for edge, delta in deltas.items() if delta > 0.0
+                ]
+                raise SpatialBoundsError(
+                    f"Layer {layer.id!r} overflows safe canvas bounds "
+                    f"({', '.join(overflow_parts)}). "
+                    f"Layer bounds={layer.bounds.to_dict()}, safe={safe_bounds.to_dict()}.",
+                    remediation=(
+                        f"Reposition with canvas.align_to({layer.id!r}, target='canvas', "
+                        f"anchor=Anchor.CENTER, margin={max(padding, 32.0):.1f}) or reduce size."
+                    ),
+                    details={
+                        "layer_id": layer.id,
+                        "layer_bounds": layer.bounds.to_dict(),
+                        "canvas_bounds": safe_bounds.to_dict(),
+                        "overflow_left": deltas["left"],
+                        "overflow_top": deltas["top"],
+                        "overflow_right": deltas["right"],
+                        "overflow_bottom": deltas["bottom"],
+                    },
+                )
 
     def assert_no_overlaps(
         self,
@@ -591,9 +939,32 @@ class Canvas:
         LayerOverlapError
             Raised naming colliding layer IDs, overlap ``Rect``, and remediation calls.
         """
-        raise NotImplementedError(
-            "Phase 0 stub: Canvas.assert_no_overlaps is implemented in Phase 2."
-        )
+        if layer_ids is not None:
+            candidates = [self.get_layer(lid) for lid in layer_ids]
+        else:
+            candidates = [layer for layer in self.layers if layer.visible]
+        if only_text:
+            candidates = [layer for layer in candidates if isinstance(layer, TextLayer)]
+
+        for idx, layer_a in enumerate(candidates):
+            for layer_b in candidates[idx + 1 :]:
+                overlap = layer_a.bounds.intersection(layer_b.bounds)
+                if overlap is not None and overlap.area > 0.0:
+                    raise LayerOverlapError(
+                        f"Layers {layer_a.id!r} and {layer_b.id!r} overlap by "
+                        f"{overlap.width:.1f}x{overlap.height:.1f}px "
+                        f"(area={overlap.area:.1f}px^2).",
+                        remediation=(
+                            f"Separate them with canvas.place_below({layer_b.id!r}, "
+                            f"{layer_a.id!r}, gap=16.0) or canvas.place_right_of(...)."
+                        ),
+                        details={
+                            "layer_a_id": layer_a.id,
+                            "layer_b_id": layer_b.id,
+                            "intersection_rect": overlap.to_dict(),
+                            "overlap_area": overlap.area,
+                        },
+                    )
 
     def assert_contrast(self, layer_id: str, *, min_ratio: float = 4.5) -> float:
         """Verify that a ``TextLayer`` satisfies WCAG relative luminance contrast.
@@ -614,10 +985,44 @@ class Canvas:
         ------
         LayerNotFoundError
             Raised when ``layer_id`` does not exist.
+        TypeError
+            Raised when ``layer_id`` is not a ``TextLayer``.
         ContrastError
             Raised when measured contrast falls below ``min_ratio``.
         """
-        raise NotImplementedError("Phase 0 stub: Canvas.assert_contrast is implemented in Phase 2.")
+        layer = self.get_layer(layer_id)
+        if not isinstance(layer, TextLayer):
+            raise TypeError(
+                f"assert_contrast requires a TextLayer, got {type(layer).__name__} ({layer_id!r})."
+            )
+        ordered = self.layers
+        target_pos = ordered.index(layer)
+        underneath = ordered[:target_pos]
+        backdrop = CanvasRenderer.render_array(
+            self._width, self._height, self._background, underneath
+        )
+        bg_rgb = CanvasRenderer.sample_backdrop_rgb(layer, backdrop)
+        ratio = CanvasRenderer.measure_contrast_ratio(layer, backdrop)
+        if ratio < min_ratio:
+            recommended = CanvasRenderer.recommended_text_color(bg_rgb)
+            bg_hex = f"#{bg_rgb[0]:02X}{bg_rgb[1]:02X}{bg_rgb[2]:02X}"
+            raise ContrastError(
+                f"TextLayer {layer_id!r} contrast ratio {ratio:.2f}:1 is below "
+                f"minimum {min_ratio:.2f}:1 (fg={layer.color}, bg={bg_hex}).",
+                remediation=(
+                    f"Update color with canvas.update_layer({layer_id!r}, color={recommended!r}) "
+                    f"or adjust the backing shape contrast."
+                ),
+                details={
+                    "layer_id": layer_id,
+                    "measured_ratio": round(ratio, 3),
+                    "min_ratio": min_ratio,
+                    "foreground_color": layer.color,
+                    "background_color": bg_hex,
+                    "recommended_color": recommended,
+                },
+            )
+        return ratio
 
     def render_image(self) -> Image.Image:
         """Render the current canvas scene graph into an RGBA ``PIL.Image.Image``.
@@ -627,7 +1032,7 @@ class Canvas:
         Image.Image
             Composited in-memory RGBA Pillow image.
         """
-        raise NotImplementedError("Phase 0 stub: Canvas.render_image is implemented in Phase 2.")
+        return CanvasRenderer.render_image(self._width, self._height, self._background, self.layers)
 
     def render_array(self) -> NDArray[np.uint8]:
         """Render the current canvas scene graph into an ``(H, W, 4)`` RGBA NumPy array.
@@ -637,7 +1042,7 @@ class Canvas:
         NDArray[np.uint8]
             Composited ``uint8`` RGBA pixel array.
         """
-        raise NotImplementedError("Phase 0 stub: Canvas.render_array is implemented in Phase 2.")
+        return CanvasRenderer.render_array(self._width, self._height, self._background, self.layers)
 
     def export_png(self, path: str | Path) -> Path:
         """Render and save the canvas as a lossless PNG file on disk.
@@ -652,7 +1057,11 @@ class Canvas:
         Path
             Resolved ``Path`` to the written PNG file.
         """
-        raise NotImplementedError("Phase 0 stub: Canvas.export_png is implemented in Phase 2.")
+        out_path = Path(path)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        image = self.render_image()
+        image.save(out_path, format="PNG")
+        return out_path.resolve()
 
     def inspect_state(self) -> dict[str, Any]:
         """Return a complete JSON-serializable snapshot of canvas dimensions and layers.
@@ -662,7 +1071,17 @@ class Canvas:
         dict[str, Any]
             Structured scene-graph dictionary suitable for LLM inspection and IPC sync.
         """
-        raise NotImplementedError("Phase 0 stub: Canvas.inspect_state is implemented in Phase 2.")
+        return {
+            "id": self._id,
+            "kind": "canvas",
+            "version": self._graph.version,
+            "width": self._width,
+            "height": self._height,
+            "background": self._background,
+            "strict_bounds": self._strict_bounds,
+            "layer_count": len(self._graph.state),
+            "layers": [layer.to_dict() for layer in self.layers],
+        }
 
 
 __all__ = ["Canvas"]
