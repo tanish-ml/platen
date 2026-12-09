@@ -9,7 +9,7 @@ from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
-from PIL import Image, ImageEnhance, ImageFilter
+from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
 
 
 class BlendMode(StrEnum):
@@ -103,18 +103,116 @@ class RadialGradient:
         )
 
 
-FillSpec = str | LinearGradient | RadialGradient
+@dataclass(frozen=True, slots=True)
+class ConicGradient:
+    """Specify a sweeping angular (conic) gradient around ``center``.
+
+    Parameters
+    ----------
+    colors : tuple[str, ...], default=("#38BDF8", "#A855F7", "#22C55E", "#38BDF8")
+        Ordered hex color stops distributed evenly around 360 degrees.
+    center : tuple[float, float], default=(0.5, 0.5)
+        Normalized gradient center ``(cx, cy)`` in ``[0.0, 1.0]``.
+    start_angle : float, default=0.0
+        Starting angle in degrees (``0.0`` points right / +X).
+    """
+
+    colors: tuple[str, ...] = ("#38BDF8", "#A855F7", "#22C55E", "#38BDF8")
+    center: tuple[float, float] = (0.5, 0.5)
+    start_angle: float = 0.0
+
+    def __post_init__(self) -> None:
+        """Validate at least two color stops and valid hex values."""
+        if len(self.colors) < 2:
+            raise ValueError("ConicGradient requires at least 2 color stops.")
+        for col in self.colors:
+            parse_hex_color(col)
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize conic gradient parameters into a JSON-compatible dictionary."""
+        return {
+            "type": "conic_gradient",
+            "colors": list(self.colors),
+            "center": [self.center[0], self.center[1]],
+            "start_angle": self.start_angle,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> ConicGradient:
+        """Reconstruct a ``ConicGradient`` from a serialized dictionary."""
+        center_raw = data.get("center", [0.5, 0.5])
+        return cls(
+            colors=tuple(str(c) for c in data["colors"]),
+            center=(float(center_raw[0]), float(center_raw[1])),
+            start_angle=float(data.get("start_angle", 0.0)),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class PatternFill:
+    """Specify a procedural repeating geometric pattern fill.
+
+    Parameters
+    ----------
+    kind : str, default="dots"
+        Pattern generator (``"dots"``, ``"grid"``, ``"hatch"``, or ``"waves"``).
+    fg_color : str, default="#38BDF8"
+        Foreground pattern ink hex color.
+    bg_color : str, default="#0F172A"
+        Background base hex color.
+    scale : float, default=16.0
+        Tile pitch in pixels (must be ``>= 4.0``).
+    """
+
+    kind: str = "dots"
+    fg_color: str = "#38BDF8"
+    bg_color: str = "#0F172A"
+    scale: float = 16.0
+
+    def __post_init__(self) -> None:
+        """Validate pattern kind, colors, and scale."""
+        if self.kind not in {"dots", "grid", "hatch", "waves"}:
+            raise ValueError(
+                f"PatternFill kind must be 'dots', 'grid', 'hatch', or 'waves', got {self.kind!r}."
+            )
+        if self.scale < 4.0:
+            raise ValueError(f"PatternFill scale must be >= 4.0, got {self.scale}.")
+        parse_hex_color(self.fg_color)
+        parse_hex_color(self.bg_color)
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize pattern fill configuration into a JSON-compatible dictionary."""
+        return {
+            "type": "pattern_fill",
+            "kind": self.kind,
+            "fg_color": self.fg_color,
+            "bg_color": self.bg_color,
+            "scale": self.scale,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> PatternFill:
+        """Reconstruct a ``PatternFill`` from a serialized dictionary."""
+        return cls(
+            kind=str(data.get("kind", "dots")),
+            fg_color=str(data.get("fg_color", "#38BDF8")),
+            bg_color=str(data.get("bg_color", "#0F172A")),
+            scale=float(data.get("scale", 16.0)),
+        )
+
+
+FillSpec = str | LinearGradient | RadialGradient | ConicGradient | PatternFill
 
 
 def serialize_fill(fill: FillSpec | None) -> str | dict[str, Any] | None:
-    """Serialize a solid hex string or gradient fill into JSON-compatible data."""
-    if isinstance(fill, (LinearGradient, RadialGradient)):
+    """Serialize a solid hex string, gradient, or pattern fill into JSON-compatible data."""
+    if isinstance(fill, (LinearGradient, RadialGradient, ConicGradient, PatternFill)):
         return fill.to_dict()
     return fill
 
 
 def deserialize_fill(data: str | dict[str, Any] | None) -> FillSpec | None:
-    """Deserialize a hex string or gradient dictionary back into a ``FillSpec``."""
+    """Deserialize a hex string, gradient, or pattern dictionary back into a ``FillSpec``."""
     if data is None or isinstance(data, str):
         return data
     kind = data.get("type")
@@ -122,6 +220,10 @@ def deserialize_fill(data: str | dict[str, Any] | None) -> FillSpec | None:
         return LinearGradient.from_dict(data)
     if kind == "radial_gradient":
         return RadialGradient.from_dict(data)
+    if kind == "conic_gradient":
+        return ConicGradient.from_dict(data)
+    if kind == "pattern_fill":
+        return PatternFill.from_dict(data)
     raise ValueError(f"Unsupported serialized fill type {kind!r}.")
 
 
@@ -304,6 +406,70 @@ def render_gradient_image(
 
     rgba = c0[None, None, :] * (1.0 - t[:, :, None]) + c1[None, None, :] * t[:, :, None]
     return Image.fromarray(np.clip(np.round(rgba), 0, 255).astype(np.uint8), mode="RGBA")
+
+
+def render_conic_gradient(width: int, height: int, grad: ConicGradient) -> Image.Image:
+    """Render a ``ConicGradient`` into a ``(width, height)`` RGBA Pillow image."""
+    w = max(1, int(width))
+    h = max(1, int(height))
+    xs = np.linspace(0.0, 1.0, num=w, dtype=np.float32) - float(grad.center[0])
+    ys = np.linspace(0.0, 1.0, num=h, dtype=np.float32) - float(grad.center[1])
+    gx, gy = np.meshgrid(xs, ys)
+    angles = np.degrees(np.arctan2(gy, gx)) - float(grad.start_angle)
+    t = np.mod(angles, 360.0) / 360.0
+
+    stops = np.array([parse_hex_color(c) for c in grad.colors], dtype=np.float32)
+    n_seg = len(stops) - 1
+    scaled = t * float(n_seg)
+    idx0 = np.clip(np.floor(scaled).astype(np.int32), 0, n_seg - 1)
+    idx1 = idx0 + 1
+    frac = (scaled - idx0)[:, :, None]
+    rgba = stops[idx0] * (1.0 - frac) + stops[idx1] * frac
+    return Image.fromarray(np.clip(np.round(rgba), 0, 255).astype(np.uint8), mode="RGBA")
+
+
+def render_pattern_fill(width: int, height: int, pat: PatternFill) -> Image.Image:
+    """Render a repeating ``PatternFill`` into a ``(width, height)`` RGBA Pillow image."""
+    w = max(1, int(width))
+    h = max(1, int(height))
+    step = max(4, round(pat.scale))
+    fg = parse_hex_color(pat.fg_color)
+    bg = parse_hex_color(pat.bg_color)
+    img = Image.new("RGBA", (w, h), bg)
+    draw = ImageDraw.Draw(img)
+
+    if pat.kind == "dots":
+        r = max(1, round(step * 0.2))
+        for y in range(step // 2, h + step, step):
+            for x in range(step // 2, w + step, step):
+                draw.ellipse([x - r, y - r, x + r, y + r], fill=fg)
+    elif pat.kind == "grid":
+        for x in range(0, w, step):
+            draw.line([(x, 0), (x, h)], fill=fg, width=1)
+        for y in range(0, h, step):
+            draw.line([(0, y), (w, y)], fill=fg, width=1)
+    elif pat.kind == "hatch":
+        for offset in range(-h, w + h, step):
+            draw.line([(offset, 0), (offset + h, h)], fill=fg, width=2)
+    elif pat.kind == "waves":
+        amp = max(2.0, step * 0.28)
+        freq = (2.0 * math.pi) / max(8.0, float(step) * 2.0)
+        for y0 in range(step // 2, h + step, step):
+            pts = [(float(x), y0 + amp * math.sin(x * freq)) for x in range(0, w + 4, 4)]
+            if len(pts) >= 2:
+                draw.line(pts, fill=fg, width=2)
+    return img
+
+
+def render_fill_image(width: int, height: int, fill: FillSpec) -> Image.Image:
+    """Render any ``FillSpec`` (solid hex, linear/radial/conic gradient, or pattern) to RGBA."""
+    if isinstance(fill, (LinearGradient, RadialGradient)):
+        return render_gradient_image(width, height, fill)
+    if isinstance(fill, ConicGradient):
+        return render_conic_gradient(width, height, fill)
+    if isinstance(fill, PatternFill):
+        return render_pattern_fill(width, height, fill)
+    return Image.new("RGBA", (max(1, int(width)), max(1, int(height))), parse_hex_color(fill))
 
 
 def apply_color_adjustment(image: Image.Image, adjustment: ColorAdjustment) -> Image.Image:
@@ -527,10 +693,12 @@ def extract_palette_from_image(
 __all__ = [
     "BlendMode",
     "ColorAdjustment",
+    "ConicGradient",
     "DropShadow",
     "FillSpec",
     "LayerFilter",
     "LinearGradient",
+    "PatternFill",
     "RadialGradient",
     "apply_color_adjustment",
     "apply_layer_filter",
@@ -539,6 +707,9 @@ __all__ = [
     "deserialize_fill",
     "extract_palette_from_image",
     "parse_hex_color",
+    "render_conic_gradient",
+    "render_fill_image",
     "render_gradient_image",
+    "render_pattern_fill",
     "serialize_fill",
 ]

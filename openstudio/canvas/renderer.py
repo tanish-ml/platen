@@ -15,15 +15,17 @@ from PIL import Image, ImageDraw
 
 from openstudio.canvas.effects import (
     BlendMode,
+    ConicGradient,
     FillSpec,
     LinearGradient,
+    PatternFill,
     RadialGradient,
     apply_color_adjustment,
     apply_layer_filter,
     apply_opacity,
     build_drop_shadow,
     parse_hex_color,
-    render_gradient_image,
+    render_fill_image,
 )
 from openstudio.canvas.layers import (
     ArrowHead,
@@ -34,6 +36,7 @@ from openstudio.canvas.layers import (
     RichTextLayer,
     ShapeLayer,
     TextLayer,
+    TextOnPathLayer,
     TextSpan,
 )
 from openstudio.core.accel import blend_buffers as _accel_blend_buffers
@@ -154,7 +157,9 @@ def _rasterize_shape(layer: ShapeLayer) -> tuple[Image.Image, int, int]:
     patch = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     draw = ImageDraw.Draw(patch)
 
-    is_gradient = isinstance(layer.fill, (LinearGradient, RadialGradient))
+    is_gradient = isinstance(
+        layer.fill, (LinearGradient, RadialGradient, ConicGradient, PatternFill)
+    )
     solid_fill = parse_hex_color(layer.fill) if isinstance(layer.fill, str) else None
     mask_fill = (255, 255, 255, 255) if is_gradient else solid_fill
     stroke_rgba = parse_hex_color(layer.stroke) if layer.stroke is not None else None
@@ -214,8 +219,10 @@ def _rasterize_shape(layer: ShapeLayer) -> tuple[Image.Image, int, int]:
     else:
         raise ValueError(f"Unsupported shape_kind {layer.shape_kind!r}.")
 
-    if is_gradient and isinstance(layer.fill, (LinearGradient, RadialGradient)):
-        grad_img = render_gradient_image(w, h, layer.fill)
+    if is_gradient and isinstance(
+        layer.fill, (LinearGradient, RadialGradient, ConicGradient, PatternFill)
+    ):
+        grad_img = render_fill_image(w, h, layer.fill)
         grad_alpha = np.array(grad_img.getchannel("A"), dtype=np.float32) / 255.0
         shape_alpha = np.array(patch.getchannel("A"), dtype=np.float32)
         grad_img.putalpha(
@@ -417,8 +424,13 @@ def _rasterize_rich_text(layer: RichTextLayer) -> tuple[Image.Image, int, int]:
 def _sample_path_polyline(
     layer: PathLayer, samples_per_curve: int = 24
 ) -> list[tuple[float, float]]:
-    """Expand ``PathLayer`` points and quadratic Bezier segments into a dense polyline."""
-    pts: list[tuple[float, float]] = list(layer.points)
+    """Expand ``PathLayer`` vector path, points, and quadratic Beziers into a dense polyline."""
+    if layer.vector_path is not None:
+        pts = layer.vector_path.sample_points(segments_per_curve=samples_per_curve)
+        if layer.closed and len(pts) >= 3 and pts[-1] != pts[0]:
+            pts.append(pts[0])
+        return pts
+    pts = list(layer.points)
     for p0, ctrl, p1 in layer.bezier_segments:
         for i in range(samples_per_curve + 1):
             t = i / float(samples_per_curve)
@@ -509,10 +521,10 @@ def _rasterize_path(layer: PathLayer) -> tuple[Image.Image, int, int]:
     local_pts = [(px - ox, py - oy) for px, py in pts]
 
     if layer.closed and layer.fill is not None and len(local_pts) >= 3:
-        if isinstance(layer.fill, (LinearGradient, RadialGradient)):
+        if isinstance(layer.fill, (LinearGradient, RadialGradient, ConicGradient, PatternFill)):
             mask = Image.new("L", (w, h), 0)
             ImageDraw.Draw(mask).polygon(local_pts, fill=255)
-            grad = render_gradient_image(w, h, layer.fill)
+            grad = render_fill_image(w, h, layer.fill)
             grad.putalpha(mask)
             patch.alpha_composite(grad)
         else:
@@ -540,6 +552,72 @@ def _rasterize_path(layer: PathLayer) -> tuple[Image.Image, int, int]:
                     draw.polygon(tri, fill=stroke_rgba)
                 else:
                     draw.line([tri[1], tri[0], tri[2]], fill=stroke_rgba, width=sw)
+
+    return patch, ox, oy
+
+
+def _rasterize_text_on_path(layer: TextOnPathLayer) -> tuple[Image.Image, int, int]:
+    """Rasterize glyphs of ``layer.text`` rotated tangentially along ``layer.path``."""
+    pts = layer.path.sample_points(segments_per_curve=32)
+    pad = max(12, int(math.ceil(layer.font_size * 1.5)))
+    ox = round(layer.x) - pad
+    oy = round(layer.y) - pad
+    w = max(1, int(math.ceil(layer.width))) + 2 * pad
+    h = max(1, int(math.ceil(layer.height))) + 2 * pad
+    patch = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    if len(pts) < 2 or not layer.text:
+        return patch, ox, oy
+
+    # Precompute cumulative arc lengths along the sampled polyline.
+    cum_len: list[float] = [0.0]
+    for i in range(1, len(pts)):
+        dx = pts[i][0] - pts[i - 1][0]
+        dy = pts[i][1] - pts[i - 1][1]
+        cum_len.append(cum_len[-1] + math.hypot(dx, dy))
+    total_len = cum_len[-1]
+    if total_len < 1e-3:
+        return patch, ox, oy
+
+    font = FontRegistry.get_pil_font(layer.font_family, layer.font_style, layer.font_size)
+    color_rgba = parse_hex_color(layer.color)
+
+    def _point_and_angle(dist: float) -> tuple[float, float, float]:
+        d = max(0.0, min(total_len, dist))
+        idx = 0
+        while idx + 1 < len(cum_len) - 1 and cum_len[idx + 1] < d:
+            idx += 1
+        seg_start = cum_len[idx]
+        seg_end = cum_len[idx + 1]
+        seg_len = max(1e-6, seg_end - seg_start)
+        t = (d - seg_start) / seg_len
+        x0, y0 = pts[idx]
+        x1, y1 = pts[idx + 1]
+        px = x0 + (x1 - x0) * t
+        py = y0 + (y1 - y0) * t
+        angle_deg = math.degrees(math.atan2(y1 - y0, x1 - x0))
+        return px, py, angle_deg
+
+    cursor = max(0.0, float(layer.start_offset))
+    for ch in layer.text:
+        adv, ch_h = FontRegistry.measure_text(
+            ch, family=layer.font_family, style=layer.font_style, font_size=float(layer.font_size)
+        )
+        adv = max(4.0, adv)
+        mid_dist = cursor + adv * 0.5
+        if mid_dist > total_len:
+            break
+        px, py, angle_deg = _point_and_angle(mid_dist)
+        if ch.strip():
+            gw = max(8, int(math.ceil(adv)) + 8)
+            gh = max(8, int(math.ceil(max(ch_h, float(layer.font_size)))) + 8)
+            glyph_img = Image.new("RGBA", (gw, gh), (0, 0, 0, 0))
+            gdraw = ImageDraw.Draw(glyph_img)
+            gdraw.text((4, 2), ch, font=font, fill=color_rgba)
+            rotated = glyph_img.rotate(-angle_deg, resample=Image.Resampling.BICUBIC, expand=True)
+            dest_x = round(px - ox - rotated.width / 2.0)
+            dest_y = round(py - oy - rotated.height / 2.0)
+            _composite_patch_onto_image(patch, rotated, dest_x, dest_y, BlendMode.NORMAL)
+        cursor += adv + float(layer.letter_spacing)
 
     return patch, ox, oy
 
@@ -643,10 +721,7 @@ class CanvasRenderer:
         Image.Image
             Composited RGBA Pillow image.
         """
-        if isinstance(background, (LinearGradient, RadialGradient)):
-            canvas_img = render_gradient_image(width, height, background)
-        else:
-            canvas_img = Image.new("RGBA", (width, height), parse_hex_color(background))
+        canvas_img = render_fill_image(width, height, background)
 
         # Compute inherited visibility & opacity from any parent GroupLayer.
         hidden_ids: set[str] = set()
@@ -695,6 +770,8 @@ class CanvasRenderer:
                     patch, ox, oy = _rasterize_rich_text(layer)
                 elif isinstance(layer, PathLayer):
                     patch, ox, oy = _rasterize_path(layer)
+                elif isinstance(layer, TextOnPathLayer):
+                    patch, ox, oy = _rasterize_text_on_path(layer)
                 elif isinstance(layer, ImageLayer):
                     patch, ox, oy = _rasterize_image(layer)
                 else:
@@ -881,12 +958,36 @@ class CanvasRenderer:
                     f'<stop offset="100%" stop-color="{xml_escape(fill.end_color)}"/>'
                     "</linearGradient>"
                 )
-            else:
+            elif isinstance(fill, RadialGradient):
                 defs.append(
                     f'    <radialGradient id="{gid}" cx="50%" cy="50%" r="50%">'
                     f'<stop offset="0%" stop-color="{xml_escape(fill.inner_color)}"/>'
                     f'<stop offset="100%" stop-color="{xml_escape(fill.outer_color)}"/>'
                     "</radialGradient>"
+                )
+            elif isinstance(fill, ConicGradient):
+                # SVG 1.1 lacks native conicGradient; embed a rasterized pattern tile.
+                tile = render_fill_image(128, 128, fill)
+                buf = io.BytesIO()
+                tile.save(buf, format="PNG")
+                b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+                defs.append(
+                    f'    <pattern id="{gid}" width="1" height="1" '
+                    f'patternContentUnits="objectBoundingBox">'
+                    f'<image width="1" height="1" preserveAspectRatio="none" '
+                    f'href="data:image/png;base64,{b64}"/></pattern>'
+                )
+            else:
+                tile_s = max(8, round(fill.scale * 2))
+                tile = render_fill_image(tile_s, tile_s, fill)
+                buf = io.BytesIO()
+                tile.save(buf, format="PNG")
+                b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+                defs.append(
+                    f'    <pattern id="{gid}" width="{tile_s}" height="{tile_s}" '
+                    f'patternUnits="userSpaceOnUse">'
+                    f'<image width="{tile_s}" height="{tile_s}" '
+                    f'href="data:image/png;base64,{b64}"/></pattern>'
                 )
             return f"url(#{gid})"
 
@@ -1024,19 +1125,25 @@ class CanvasRenderer:
                     f"{''.join(tspan_parts)}</text>"
                 )
             elif isinstance(layer, PathLayer):
-                d_cmds: list[str] = []
-                if layer.points:
-                    d_cmds.append(f"M {layer.points[0][0]:.2f} {layer.points[0][1]:.2f}")
-                    for px, py in layer.points[1:]:
-                        d_cmds.append(f"L {px:.2f} {py:.2f}")
-                for p0, ctrl, p1 in layer.bezier_segments:
-                    if not d_cmds:
-                        d_cmds.append(f"M {p0[0]:.2f} {p0[1]:.2f}")
-                    else:
-                        d_cmds.append(f"L {p0[0]:.2f} {p0[1]:.2f}")
-                    d_cmds.append(f"Q {ctrl[0]:.2f} {ctrl[1]:.2f} {p1[0]:.2f} {p1[1]:.2f}")
-                if layer.closed and d_cmds:
-                    d_cmds.append("Z")
+                if layer.vector_path is not None:
+                    d_str = layer.vector_path.to_svg_d()
+                    if layer.closed and d_str and not d_str.endswith("Z"):
+                        d_str = f"{d_str} Z"
+                else:
+                    d_cmds: list[str] = []
+                    if layer.points:
+                        d_cmds.append(f"M {layer.points[0][0]:.2f} {layer.points[0][1]:.2f}")
+                        for px, py in layer.points[1:]:
+                            d_cmds.append(f"L {px:.2f} {py:.2f}")
+                    for p0, ctrl, p1 in layer.bezier_segments:
+                        if not d_cmds:
+                            d_cmds.append(f"M {p0[0]:.2f} {p0[1]:.2f}")
+                        else:
+                            d_cmds.append(f"L {p0[0]:.2f} {p0[1]:.2f}")
+                        d_cmds.append(f"Q {ctrl[0]:.2f} {ctrl[1]:.2f} {p1[0]:.2f} {p1[1]:.2f}")
+                    if layer.closed and d_cmds:
+                        d_cmds.append("Z")
+                    d_str = " ".join(d_cmds)
                 fill_attr = _register_fill(layer.fill) if layer.closed else "none"
                 stroke_attr = (
                     f' stroke="{xml_escape(layer.stroke)}" stroke-width="{layer.stroke_width:.2f}"'
@@ -1049,7 +1156,7 @@ class CanvasRenderer:
                     else ""
                 )
                 body.append(
-                    f'  <path id="{xml_escape(layer.id)}" d="{" ".join(d_cmds)}" '
+                    f'  <path id="{xml_escape(layer.id)}" d="{d_str}" '
                     f'fill="{fill_attr}"{stroke_attr}{dash_attr}{op_attr}{xform_attr}/>'
                 )
                 if layer.arrow is not None and layer.stroke is not None:
@@ -1069,6 +1176,26 @@ class CanvasRenderer:
                                 f'  <polygon points="{pts_s}" fill="{xml_escape(layer.stroke)}"'
                                 f"{op_attr}/>"
                             )
+            elif isinstance(layer, TextOnPathLayer):
+                grad_counter += 1
+                pid = f"tp_{grad_counter}"
+                defs.append(f'    <path id="{pid}" d="{layer.path.to_svg_d()}"/>')
+                font_fam = {"sans": "sans-serif", "serif": "serif", "mono": "monospace"}.get(
+                    layer.font_family, "sans-serif"
+                )
+                weight = "bold" if "bold" in str(layer.font_style) else "normal"
+                style_s = "italic" if "italic" in str(layer.font_style) else "normal"
+                offset_attr = (
+                    f' startOffset="{layer.start_offset:.1f}"' if layer.start_offset > 0.0 else ""
+                )
+                body.append(
+                    f'  <text id="{xml_escape(layer.id)}" font-family="{font_fam}" '
+                    f'font-size="{layer.font_size}" font-weight="{weight}" '
+                    f'font-style="{style_s}" fill="{xml_escape(layer.color)}"'
+                    f"{op_attr}{xform_attr}>"
+                    f'<textPath href="#{pid}"{offset_attr}>'
+                    f"{xml_escape(layer.text)}</textPath></text>"
+                )
             elif isinstance(layer, ImageLayer):
                 patch, ox, oy = _rasterize_image(layer)
                 buf = io.BytesIO()

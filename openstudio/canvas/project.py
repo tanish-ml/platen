@@ -6,6 +6,7 @@ import base64
 import copy
 import io
 import json
+import math
 import time
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
@@ -39,10 +40,19 @@ from openstudio.canvas.layers import (
     RichTextLayer,
     ShapeLayer,
     TextLayer,
+    TextOnPathLayer,
     TextSpan,
 )
 from openstudio.canvas.layout_containers import FlexContainer
+from openstudio.canvas.math_art import (
+    SafeMathExpr,
+    compute_voronoi_cells,
+    expand_lsystem,
+    extract_marching_squares_segments,
+    lsystem_to_polylines,
+)
 from openstudio.canvas.renderer import CanvasRenderer, _load_source_image, layout_rich_text
+from openstudio.canvas.vector import VectorPath
 from openstudio.core.errors import (
     ContrastError,
     InvalidTransactionError,
@@ -817,6 +827,585 @@ class Canvas:
         )
         self._register_layer(layer)
         return layer
+
+    def add_vector_path(
+        self,
+        path: VectorPath,
+        *,
+        closed: bool | None = None,
+        fill: FillSpec | None = None,
+        stroke: str | None = "#38BDF8",
+        stroke_width: float = 3.0,
+        dash_pattern: Sequence[float] | None = None,
+        arrow: ArrowHead | None = None,
+        opacity: float = 1.0,
+        blend_mode: BlendMode | str = BlendMode.NORMAL,
+        shadow: DropShadow | None = None,
+        z_index: int | None = None,
+        id: str | None = None,
+    ) -> PathLayer:
+        """Add a precision ``VectorPath`` (cubic/quadratic Beziers, arcs, booleans) to the canvas.
+
+        Parameters
+        ----------
+        path : VectorPath
+            Constructed ``VectorPath`` geometry.
+        closed : bool or None, default=None
+            Whether the path is closed; inferred from trailing ``Z`` command when ``None``.
+        fill : FillSpec or None, default=None
+            Optional solid color, gradient, or pattern fill for closed paths.
+        stroke : str or None, default="#38BDF8"
+            Optional hex stroke color.
+        stroke_width : float, default=3.0
+            Stroke thickness in pixels.
+        dash_pattern : Sequence[float] or None, default=None
+            Optional alternating dash/gap pattern in pixels.
+        arrow : ArrowHead or None, default=None
+            Optional endpoint arrowhead configuration.
+        opacity : float, default=1.0
+            Layer opacity multiplier in ``[0.0, 1.0]``.
+        blend_mode : BlendMode or str, default=BlendMode.NORMAL
+            Layer compositing blend mode.
+        shadow : DropShadow or None, default=None
+            Optional drop shadow.
+        z_index : int or None, default=None
+            Explicit stacking order; defaults to top of stack.
+        id : str or None, default=None
+            Optional deterministic layer ID.
+
+        Returns
+        -------
+        PathLayer
+            Newly created and registered ``PathLayer`` backed by ``path``.
+
+        Examples
+        --------
+        >>> vp = VectorPath.circle(200, 200, 80)
+        >>> layer = canvas.add_vector_path(vp, fill="#38BDF8", id="badge")
+        """
+        rect = path.bounds()
+        is_closed = (
+            closed
+            if closed is not None
+            else (any(cmd[0] == "Z" for cmd in path.commands) or fill is not None)
+        )
+        layer = PathLayer(
+            id=id if id is not None else f"vpath_{uuid4().hex[:8]}",
+            x=rect.x,
+            y=rect.y,
+            width=max(1.0, rect.width),
+            height=max(1.0, rect.height),
+            opacity=float(opacity),
+            blend_mode=BlendMode(str(blend_mode)),
+            shadow=shadow,
+            z_index=self._next_z_index() if z_index is None else int(z_index),
+            vector_path=path,
+            closed=is_closed,
+            fill=fill,
+            stroke=stroke,
+            stroke_width=float(stroke_width),
+            dash_pattern=tuple(float(d) for d in dash_pattern) if dash_pattern else None,
+            arrow=arrow,
+        )
+        self._register_layer(layer)
+        return layer
+
+    def add_text_on_path(
+        self,
+        text: str,
+        path: VectorPath,
+        *,
+        font_family: str = "sans",
+        font_style: FontStyle | str = FontStyle.REGULAR,
+        font_size: int = 24,
+        color: str = "#F8FAFC",
+        start_offset: float = 0.0,
+        letter_spacing: float = 0.0,
+        opacity: float = 1.0,
+        blend_mode: BlendMode | str = BlendMode.NORMAL,
+        shadow: DropShadow | None = None,
+        z_index: int | None = None,
+        id: str | None = None,
+    ) -> TextOnPathLayer:
+        """Render typographic glyphs rotated tangentially along a ``VectorPath``.
+
+        Parameters
+        ----------
+        text : str
+            UTF-8 string to place along the path.
+        path : VectorPath
+            Guide ``VectorPath`` curve.
+        font_family : str, default="sans"
+            Logical font family resolved via ``FontRegistry``.
+        font_style : FontStyle or str, default=FontStyle.REGULAR
+            Font weight and posture variant.
+        font_size : int, default=24
+            Font size in pixels.
+        color : str, default="#F8FAFC"
+            Hex foreground text color.
+        start_offset : float, default=0.0
+            Arc-length offset in pixels before the first glyph.
+        letter_spacing : float, default=0.0
+            Extra tracking in pixels between consecutive glyphs.
+        opacity : float, default=1.0
+            Layer opacity multiplier in ``[0.0, 1.0]``.
+        blend_mode : BlendMode or str, default=BlendMode.NORMAL
+            Layer compositing blend mode.
+        shadow : DropShadow or None, default=None
+            Optional drop shadow.
+        z_index : int or None, default=None
+            Explicit stacking order; defaults to top of stack.
+        id : str or None, default=None
+            Optional deterministic layer ID.
+
+        Returns
+        -------
+        TextOnPathLayer
+            Newly created and registered ``TextOnPathLayer``.
+
+        Examples
+        --------
+        >>> arc = VectorPath().move_to(100, 300).quad_to(300, 100, 500, 300)
+        >>> layer = canvas.add_text_on_path("OPENSTUDIO", arc, font_size=28)
+        """
+        rect = path.bounds()
+        resolved_style = (
+            font_style if isinstance(font_style, FontStyle) else FontStyle(str(font_style))
+        )
+        layer = TextOnPathLayer(
+            id=id if id is not None else f"text_path_{uuid4().hex[:8]}",
+            x=rect.x,
+            y=rect.y,
+            width=max(1.0, rect.width),
+            height=max(1.0, rect.height),
+            opacity=float(opacity),
+            blend_mode=BlendMode(str(blend_mode)),
+            shadow=shadow,
+            z_index=self._next_z_index() if z_index is None else int(z_index),
+            text=text,
+            path=path,
+            font_family=font_family,
+            font_style=resolved_style,
+            font_size=int(font_size),
+            color=color,
+            start_offset=float(start_offset),
+            letter_spacing=float(letter_spacing),
+        )
+        self._register_layer(layer)
+        return layer
+
+    def add_parametric_curve(
+        self,
+        x_expr: str,
+        y_expr: str,
+        *,
+        t_min: float = 0.0,
+        t_max: float = 6.283185307179586,
+        samples: int = 500,
+        scale: float = 200.0,
+        center: tuple[float, float] | None = None,
+        params: dict[str, float] | None = None,
+        stroke: str | None = "#38BDF8",
+        stroke_width: float = 2.5,
+        closed: bool = False,
+        fill: FillSpec | None = None,
+        opacity: float = 1.0,
+        id: str | None = None,
+    ) -> PathLayer:
+        """Plot a pure-math parametric curve ``(x(t), y(t))`` onto the canvas.
+
+        Uses ``SafeMathExpr`` (AST-whitelisted, zero ``eval``) to evaluate expressions
+        over ``t in [t_min, t_max]``.
+
+        Parameters
+        ----------
+        x_expr : str
+            Mathematical expression for horizontal coordinate ``x(t)`` (e.g. ``"sin(3*t)"``).
+        y_expr : str
+            Mathematical expression for vertical coordinate ``y(t)`` (e.g. ``"sin(4*t)"``).
+        t_min : float, default=0.0
+            Start parameter value.
+        t_max : float, default=2*pi
+            End parameter value.
+        samples : int, default=500
+            Number of curve samples (must be ``>= 2``).
+        scale : float, default=200.0
+            Pixel scale factor multiplying evaluated ``(x, y)``.
+        center : tuple[float, float] or None, default=None
+            Canvas center ``(cx, cy)``; defaults to canvas center.
+        params : dict[str, float] or None, default=None
+            Optional extra named constants accessible inside the expressions.
+        stroke : str or None, default="#38BDF8"
+            Hex stroke color.
+        stroke_width : float, default=2.5
+            Stroke width in pixels.
+        closed : bool, default=False
+            Close the curve into a polygon.
+        fill : FillSpec or None, default=None
+            Optional interior fill when ``closed=True``.
+        opacity : float, default=1.0
+            Layer opacity in ``[0.0, 1.0]``.
+        id : str or None, default=None
+            Optional deterministic layer ID.
+
+        Returns
+        -------
+        PathLayer
+            Registered ``PathLayer`` containing the sampled parametric curve.
+
+        Examples
+        --------
+        >>> layer = canvas.add_parametric_curve("sin(3*t)", "sin(4*t)", scale=180.0)
+        """
+        n = max(2, int(samples))
+        cx, cy = center if center is not None else (self._width / 2.0, self._height / 2.0)
+        ts = np.linspace(float(t_min), float(t_max), num=n, dtype=np.float64)
+        extra = dict(params or {})
+        xs = SafeMathExpr(x_expr).evaluate_array(t=ts, **extra)
+        ys = SafeMathExpr(y_expr).evaluate_array(t=ts, **extra)
+        pts = [(cx + float(x) * scale, cy - float(y) * scale) for x, y in zip(xs, ys, strict=True)]
+        vp = VectorPath.from_polygon(pts, closed=closed)
+        return self.add_vector_path(
+            vp,
+            closed=closed,
+            fill=fill,
+            stroke=stroke,
+            stroke_width=stroke_width,
+            opacity=opacity,
+            id=id if id is not None else f"param_{uuid4().hex[:8]}",
+        )
+
+    def add_polar_curve(
+        self,
+        r_expr: str,
+        *,
+        theta_min: float = 0.0,
+        theta_max: float = 6.283185307179586,
+        samples: int = 500,
+        scale: float = 200.0,
+        center: tuple[float, float] | None = None,
+        params: dict[str, float] | None = None,
+        stroke: str | None = "#A855F7",
+        stroke_width: float = 2.5,
+        closed: bool = False,
+        fill: FillSpec | None = None,
+        opacity: float = 1.0,
+        id: str | None = None,
+    ) -> PathLayer:
+        """Plot a pure-math polar curve ``r(theta)`` onto the canvas.
+
+        Parameters
+        ----------
+        r_expr : str
+            Mathematical expression in ``theta`` (or ``t``), e.g. ``"cos(5*theta)"``.
+        theta_min : float, default=0.0
+            Start angle in radians.
+        theta_max : float, default=2*pi
+            End angle in radians.
+        samples : int, default=500
+            Number of angular samples.
+        scale : float, default=200.0
+            Pixel radius scale factor.
+        center : tuple[float, float] or None, default=None
+            Canvas center ``(cx, cy)``; defaults to canvas center.
+        params : dict[str, float] or None, default=None
+            Optional extra named constants accessible inside ``r_expr``.
+        stroke : str or None, default="#A855F7"
+            Hex stroke color.
+        stroke_width : float, default=2.5
+            Stroke width in pixels.
+        closed : bool, default=False
+            Close the curve into a polygon.
+        fill : FillSpec or None, default=None
+            Optional interior fill when ``closed=True``.
+        opacity : float, default=1.0
+            Layer opacity in ``[0.0, 1.0]``.
+        id : str or None, default=None
+            Optional deterministic layer ID.
+
+        Returns
+        -------
+        PathLayer
+            Registered ``PathLayer`` containing the polar curve.
+
+        Examples
+        --------
+        >>> layer = canvas.add_polar_curve("cos(5*theta)", scale=180.0)
+        """
+        n = max(2, int(samples))
+        cx, cy = center if center is not None else (self._width / 2.0, self._height / 2.0)
+        thetas = np.linspace(float(theta_min), float(theta_max), num=n, dtype=np.float64)
+        extra = dict(params or {})
+        rs = SafeMathExpr(r_expr).evaluate_array(theta=thetas, t=thetas, **extra)
+        pts = [
+            (cx + float(r * math.cos(th)) * scale, cy - float(r * math.sin(th)) * scale)
+            for r, th in zip(rs, thetas, strict=True)
+        ]
+        vp = VectorPath.from_polygon(pts, closed=closed)
+        return self.add_vector_path(
+            vp,
+            closed=closed,
+            fill=fill,
+            stroke=stroke,
+            stroke_width=stroke_width,
+            opacity=opacity,
+            id=id if id is not None else f"polar_{uuid4().hex[:8]}",
+        )
+
+    def add_implicit_contour(
+        self,
+        fn_expr: str,
+        *,
+        x_bounds: tuple[float, float] = (-2.0, 2.0),
+        y_bounds: tuple[float, float] = (-2.0, 2.0),
+        resolution: int = 120,
+        levels: Sequence[float] = (0.0,),
+        bounds: Rect | None = None,
+        params: dict[str, float] | None = None,
+        stroke: str = "#22C55E",
+        stroke_width: float = 2.0,
+        opacity: float = 1.0,
+        id: str | None = None,
+    ) -> list[PathLayer]:
+        """Extract and draw Marching Squares level-set contours of ``f(x, y) = level``.
+
+        Parameters
+        ----------
+        fn_expr : str
+            Implicit equation expression in ``x`` and ``y`` (e.g. ``"x**2 + y**2 - 1"``).
+        x_bounds : tuple[float, float], default=(-2.0, 2.0)
+            Mathematical domain along the X axis.
+        y_bounds : tuple[float, float], default=(-2.0, 2.0)
+            Mathematical domain along the Y axis.
+        resolution : int, default=120
+            Grid sampling resolution per axis.
+        levels : Sequence[float], default=(0.0,)
+            Iso-contour threshold values to extract.
+        bounds : Rect or None, default=None
+            Target canvas rectangle; defaults to a centered 80% region of the canvas.
+        params : dict[str, float] or None, default=None
+            Optional extra named constants accessible inside ``fn_expr``.
+        stroke : str, default="#22C55E"
+            Hex stroke color.
+        stroke_width : float, default=2.0
+            Stroke width in pixels.
+        opacity : float, default=1.0
+            Layer opacity in ``[0.0, 1.0]``.
+        id : str or None, default=None
+            Base ID prefix for generated contour layers.
+
+        Returns
+        -------
+        list[PathLayer]
+            List of registered ``PathLayer`` objects (one per iso-level with segments).
+
+        Examples
+        --------
+        >>> layers = canvas.add_implicit_contour("x**2 + y**2 - 1", levels=[0.0])
+        """
+        target = (
+            bounds
+            if bounds is not None
+            else Rect(
+                x=self._width * 0.1,
+                y=self._height * 0.1,
+                width=self._width * 0.8,
+                height=self._height * 0.8,
+            )
+        )
+        res = max(8, int(resolution))
+        xs = np.linspace(float(x_bounds[0]), float(x_bounds[1]), num=res, dtype=np.float64)
+        ys = np.linspace(float(y_bounds[0]), float(y_bounds[1]), num=res, dtype=np.float64)
+        gx, gy = np.meshgrid(xs, ys)
+        extra = dict(params or {})
+        field_vals = SafeMathExpr(fn_expr).evaluate_array(x=gx, y=gy, **extra)
+
+        x_span = max(1e-9, float(x_bounds[1]) - float(x_bounds[0]))
+        y_span = max(1e-9, float(y_bounds[1]) - float(y_bounds[0]))
+
+        def _map_pt(mx: float, my: float) -> tuple[float, float]:
+            px = target.x + ((mx - x_bounds[0]) / x_span) * target.width
+            py = target.bottom - ((my - y_bounds[0]) / y_span) * target.height
+            return (px, py)
+
+        base_id = id if id is not None else f"contour_{uuid4().hex[:8]}"
+        created: list[PathLayer] = []
+        for idx, level in enumerate(levels):
+            segs = extract_marching_squares_segments(field_vals, xs, ys, level=float(level))
+            if not segs:
+                continue
+            vp = VectorPath()
+            for p0, p1 in segs:
+                c0 = _map_pt(p0[0], p0[1])
+                c1 = _map_pt(p1[0], p1[1])
+                vp.move_to(c0[0], c0[1]).line_to(c1[0], c1[1])
+            created.append(
+                self.add_vector_path(
+                    vp,
+                    closed=False,
+                    fill=None,
+                    stroke=stroke,
+                    stroke_width=stroke_width,
+                    opacity=opacity,
+                    id=f"{base_id}_{idx}",
+                )
+            )
+        return created
+
+    def add_lsystem(
+        self,
+        axiom: str,
+        rules: dict[str, str],
+        *,
+        iterations: int = 4,
+        angle_deg: float = 25.0,
+        step: float = 12.0,
+        start: tuple[float, float] | None = None,
+        initial_angle_deg: float = -90.0,
+        stroke: str = "#22C55E",
+        stroke_width: float = 2.0,
+        opacity: float = 1.0,
+        id: str | None = None,
+    ) -> list[PathLayer]:
+        """Generate and draw an L-system fractal or botanical structure on the canvas.
+
+        Parameters
+        ----------
+        axiom : str
+            Initial grammar string (e.g. ``"F"`` or ``"X"``).
+        rules : dict[str, str]
+            Production rewrite rules mapping symbols to replacement strings.
+        iterations : int, default=4
+            Number of parallel grammar rewrites.
+        angle_deg : float, default=25.0
+            Turn angle in degrees for ``+`` and ``-`` commands.
+        step : float, default=12.0
+            Forward draw step length in pixels.
+        start : tuple[float, float] or None, default=None
+            Starting ``(x, y)`` turtle coordinate; defaults to bottom-center of canvas.
+        initial_angle_deg : float, default=-90.0
+            Initial turtle heading in degrees (``-90.0`` points straight up).
+        stroke : str, default="#22C55E"
+            Hex stroke color.
+        stroke_width : float, default=2.0
+            Stroke width in pixels.
+        opacity : float, default=1.0
+            Layer opacity in ``[0.0, 1.0]``.
+        id : str or None, default=None
+            Base ID prefix for generated branch path layers.
+
+        Returns
+        -------
+        list[PathLayer]
+            Registered ``PathLayer`` polylines produced by the L-system turtle.
+
+        Examples
+        --------
+        >>> layers = canvas.add_lsystem("F", {"F": "F[+F]F[-F]F"}, iterations=3)
+        """
+        origin = start if start is not None else (self._width / 2.0, self._height * 0.85)
+        instructions = expand_lsystem(axiom, rules, iterations=iterations)
+        polylines = lsystem_to_polylines(
+            instructions,
+            start=origin,
+            angle_deg=angle_deg,
+            step=step,
+            initial_angle_deg=initial_angle_deg,
+        )
+        base_id = id if id is not None else f"lsys_{uuid4().hex[:8]}"
+        created: list[PathLayer] = []
+        for idx, poly in enumerate(polylines):
+            vp = VectorPath.from_polygon(poly, closed=False)
+            created.append(
+                self.add_vector_path(
+                    vp,
+                    closed=False,
+                    fill=None,
+                    stroke=stroke,
+                    stroke_width=stroke_width,
+                    opacity=opacity,
+                    id=f"{base_id}_{idx}",
+                )
+            )
+        return created
+
+    def add_voronoi(
+        self,
+        points: Sequence[tuple[float, float]] | int,
+        *,
+        palette: Sequence[str] = ("#0EA5E9", "#6366F1", "#A855F7", "#EC4899", "#14B8A6"),
+        bounds: Rect | None = None,
+        seed: int = 42,
+        stroke: str | None = "#0F172A",
+        stroke_width: float = 2.0,
+        opacity: float = 1.0,
+        id: str | None = None,
+    ) -> list[PathLayer]:
+        """Generate a deterministic Voronoi stained-glass / low-poly tessellation.
+
+        Parameters
+        ----------
+        points : Sequence[tuple[float, float]] or int
+            Explicit seed coordinates or integer count of deterministic pseudo-random sites.
+        palette : Sequence[str], optional
+            Ordered hex colors cycled across Voronoi cells.
+        bounds : Rect or None, default=None
+            Clipping rectangle for the tessellation; defaults to full canvas bounds.
+        seed : int, default=42
+            Deterministic PRNG seed used when ``points`` is an integer.
+        stroke : str or None, default="#0F172A"
+            Optional cell border hex stroke color.
+        stroke_width : float, default=2.0
+            Cell border stroke width in pixels.
+        opacity : float, default=1.0
+            Layer opacity in ``[0.0, 1.0]``.
+        id : str or None, default=None
+            Base ID prefix for generated cell layers.
+
+        Returns
+        -------
+        list[PathLayer]
+            Registered closed ``PathLayer`` polygons for each Voronoi cell.
+
+        Examples
+        --------
+        >>> cells = canvas.add_voronoi(18, palette=["#38BDF8", "#6366F1", "#1E293B"], seed=7)
+        """
+        target = (
+            bounds
+            if bounds is not None
+            else Rect(x=0.0, y=0.0, width=float(self._width), height=float(self._height))
+        )
+        if not palette:
+            raise ValueError("add_voronoi requires a non-empty palette.")
+        if isinstance(points, int):
+            count = max(1, int(points))
+            rng = np.random.default_rng(int(seed))
+            xs = rng.uniform(target.left, target.right, size=count)
+            ys = rng.uniform(target.top, target.bottom, size=count)
+            seeds: list[tuple[float, float]] = [
+                (float(x), float(y)) for x, y in zip(xs, ys, strict=True)
+            ]
+        else:
+            seeds = [(float(px), float(py)) for px, py in points]
+        cells = compute_voronoi_cells(seeds, target)
+        base_id = id if id is not None else f"voronoi_{uuid4().hex[:8]}"
+        created: list[PathLayer] = []
+        for idx, poly in enumerate(cells):
+            vp = VectorPath.from_polygon(poly, closed=True)
+            fill_col = palette[idx % len(palette)]
+            created.append(
+                self.add_vector_path(
+                    vp,
+                    closed=True,
+                    fill=fill_col,
+                    stroke=stroke,
+                    stroke_width=stroke_width,
+                    opacity=opacity,
+                    id=f"{base_id}_{idx}",
+                )
+            )
+        return created
 
     def get_layer(self, layer_id: str) -> Layer:
         """Retrieve a layer from the scene graph by its ``layer_id``.

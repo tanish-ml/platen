@@ -400,6 +400,348 @@
         "examples": []
       },
       {
+        "name": "add_implicit_contour",
+        "summary": "Extract and draw Marching Squares level-set contours of ``f(x, y) = level``.",
+        "parameters": [
+          {
+            "name": "fn_expr",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "Implicit equation expression in ``x`` and ``y`` (e.g. ``\"x**2 + y**2 - 1\"``)."
+          },
+          {
+            "name": "x_bounds",
+            "annotation": "tuple[float, float]",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "(-2.0, 2.0)",
+            "description": "Mathematical domain along the X axis."
+          },
+          {
+            "name": "y_bounds",
+            "annotation": "tuple[float, float]",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "(-2.0, 2.0)",
+            "description": "Mathematical domain along the Y axis."
+          },
+          {
+            "name": "resolution",
+            "annotation": "int",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 120,
+            "description": "Grid sampling resolution per axis."
+          },
+          {
+            "name": "levels",
+            "annotation": "Sequence[float]",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "(0.0,)",
+            "description": "Iso-contour threshold values to extract."
+          },
+          {
+            "name": "bounds",
+            "annotation": "Rect | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Target canvas rectangle; defaults to a centered 80% region of the canvas."
+          },
+          {
+            "name": "params",
+            "annotation": "dict[str, float] | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Optional extra named constants accessible inside ``fn_expr``."
+          },
+          {
+            "name": "stroke",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "#22C55E",
+            "description": "Hex stroke color."
+          },
+          {
+            "name": "stroke_width",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 2.0,
+            "description": "Stroke width in pixels."
+          },
+          {
+            "name": "opacity",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 1.0,
+            "description": "Layer opacity in ``[0.0, 1.0]``."
+          },
+          {
+            "name": "id",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Base ID prefix for generated contour layers."
+          }
+        ],
+        "return_type": "list[PathLayer]",
+        "returns": [
+          {
+            "name": "list[PathLayer]",
+            "type": "",
+            "description": "List of registered ``PathLayer`` objects (one per iso-level with segments)."
+          }
+        ],
+        "raises": [],
+        "examples": [
+          ">>> layers = canvas.add_implicit_contour(\"x**2 + y**2 - 1\", levels=[0.0])"
+        ]
+      },
+      {
+        "name": "add_lsystem",
+        "summary": "Generate and draw an L-system fractal or botanical structure on the canvas.",
+        "parameters": [
+          {
+            "name": "axiom",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "Initial grammar string (e.g. ``\"F\"`` or ``\"X\"``)."
+          },
+          {
+            "name": "rules",
+            "annotation": "dict[str, str]",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "Production rewrite rules mapping symbols to replacement strings."
+          },
+          {
+            "name": "iterations",
+            "annotation": "int",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 4,
+            "description": "Number of parallel grammar rewrites."
+          },
+          {
+            "name": "angle_deg",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 25.0,
+            "description": "Turn angle in degrees for ``+`` and ``-`` commands."
+          },
+          {
+            "name": "step",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 12.0,
+            "description": "Forward draw step length in pixels."
+          },
+          {
+            "name": "start",
+            "annotation": "tuple[float, float] | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Starting ``(x, y)`` turtle coordinate; defaults to bottom-center of canvas."
+          },
+          {
+            "name": "initial_angle_deg",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": -90.0,
+            "description": "Initial turtle heading in degrees (``-90.0`` points straight up)."
+          },
+          {
+            "name": "stroke",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "#22C55E",
+            "description": "Hex stroke color."
+          },
+          {
+            "name": "stroke_width",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 2.0,
+            "description": "Stroke width in pixels."
+          },
+          {
+            "name": "opacity",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 1.0,
+            "description": "Layer opacity in ``[0.0, 1.0]``."
+          },
+          {
+            "name": "id",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Base ID prefix for generated branch path layers."
+          }
+        ],
+        "return_type": "list[PathLayer]",
+        "returns": [
+          {
+            "name": "list[PathLayer]",
+            "type": "",
+            "description": "Registered ``PathLayer`` polylines produced by the L-system turtle."
+          }
+        ],
+        "raises": [],
+        "examples": [
+          ">>> layers = canvas.add_lsystem(\"F\", {\"F\": \"F[+F]F[-F]F\"}, iterations=3)"
+        ]
+      },
+      {
+        "name": "add_parametric_curve",
+        "summary": "Plot a pure-math parametric curve ``(x(t), y(t))`` onto the canvas. Uses ``SafeMathExpr`` (AST-whitelisted, zero ``eval``) to evaluate expressions over ``t in [t_min, t_max]``.",
+        "parameters": [
+          {
+            "name": "x_expr",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "Mathematical expression for horizontal coordinate ``x(t)`` (e.g. ``\"sin(3*t)\"``)."
+          },
+          {
+            "name": "y_expr",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "Mathematical expression for vertical coordinate ``y(t)`` (e.g. ``\"sin(4*t)\"``)."
+          },
+          {
+            "name": "t_min",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 0.0,
+            "description": "Start parameter value."
+          },
+          {
+            "name": "t_max",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 6.283185307179586,
+            "description": "End parameter value."
+          },
+          {
+            "name": "samples",
+            "annotation": "int",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 500,
+            "description": "Number of curve samples (must be ``>= 2``)."
+          },
+          {
+            "name": "scale",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 200.0,
+            "description": "Pixel scale factor multiplying evaluated ``(x, y)``."
+          },
+          {
+            "name": "center",
+            "annotation": "tuple[float, float] | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Canvas center ``(cx, cy)``; defaults to canvas center."
+          },
+          {
+            "name": "params",
+            "annotation": "dict[str, float] | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Optional extra named constants accessible inside the expressions."
+          },
+          {
+            "name": "stroke",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "#38BDF8",
+            "description": "Hex stroke color."
+          },
+          {
+            "name": "stroke_width",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 2.5,
+            "description": "Stroke width in pixels."
+          },
+          {
+            "name": "closed",
+            "annotation": "bool",
+            "kind": "keyword_only",
+            "required": false,
+            "default": false,
+            "description": "Close the curve into a polygon."
+          },
+          {
+            "name": "fill",
+            "annotation": "FillSpec | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Optional interior fill when ``closed=True``."
+          },
+          {
+            "name": "opacity",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 1.0,
+            "description": "Layer opacity in ``[0.0, 1.0]``."
+          },
+          {
+            "name": "id",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Optional deterministic layer ID."
+          }
+        ],
+        "return_type": "PathLayer",
+        "returns": [
+          {
+            "name": "PathLayer",
+            "type": "",
+            "description": "Registered ``PathLayer`` containing the sampled parametric curve."
+          }
+        ],
+        "raises": [],
+        "examples": [
+          ">>> layer = canvas.add_parametric_curve(\"sin(3*t)\", \"sin(4*t)\", scale=180.0)"
+        ]
+      },
+      {
         "name": "add_path",
         "summary": "Create and register a vector ``PathLayer`` (polyline, Bezier, polygon, or arrow).",
         "parameters": [
@@ -518,6 +860,128 @@
         ],
         "raises": [],
         "examples": []
+      },
+      {
+        "name": "add_polar_curve",
+        "summary": "Plot a pure-math polar curve ``r(theta)`` onto the canvas.",
+        "parameters": [
+          {
+            "name": "r_expr",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "Mathematical expression in ``theta`` (or ``t``), e.g. ``\"cos(5*theta)\"``."
+          },
+          {
+            "name": "theta_min",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 0.0,
+            "description": "Start angle in radians."
+          },
+          {
+            "name": "theta_max",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 6.283185307179586,
+            "description": "End angle in radians."
+          },
+          {
+            "name": "samples",
+            "annotation": "int",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 500,
+            "description": "Number of angular samples."
+          },
+          {
+            "name": "scale",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 200.0,
+            "description": "Pixel radius scale factor."
+          },
+          {
+            "name": "center",
+            "annotation": "tuple[float, float] | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Canvas center ``(cx, cy)``; defaults to canvas center."
+          },
+          {
+            "name": "params",
+            "annotation": "dict[str, float] | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Optional extra named constants accessible inside ``r_expr``."
+          },
+          {
+            "name": "stroke",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "#A855F7",
+            "description": "Hex stroke color."
+          },
+          {
+            "name": "stroke_width",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 2.5,
+            "description": "Stroke width in pixels."
+          },
+          {
+            "name": "closed",
+            "annotation": "bool",
+            "kind": "keyword_only",
+            "required": false,
+            "default": false,
+            "description": "Close the curve into a polygon."
+          },
+          {
+            "name": "fill",
+            "annotation": "FillSpec | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Optional interior fill when ``closed=True``."
+          },
+          {
+            "name": "opacity",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 1.0,
+            "description": "Layer opacity in ``[0.0, 1.0]``."
+          },
+          {
+            "name": "id",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Optional deterministic layer ID."
+          }
+        ],
+        "return_type": "PathLayer",
+        "returns": [
+          {
+            "name": "PathLayer",
+            "type": "",
+            "description": "Registered ``PathLayer`` containing the polar curve."
+          }
+        ],
+        "raises": [],
+        "examples": [
+          ">>> layer = canvas.add_polar_curve(\"cos(5*theta)\", scale=180.0)"
+        ]
       },
       {
         "name": "add_rich_text",
@@ -982,6 +1446,326 @@
         ],
         "raises": [],
         "examples": []
+      },
+      {
+        "name": "add_text_on_path",
+        "summary": "Render typographic glyphs rotated tangentially along a ``VectorPath``.",
+        "parameters": [
+          {
+            "name": "text",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "UTF-8 string to place along the path."
+          },
+          {
+            "name": "path",
+            "annotation": "VectorPath",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "Guide ``VectorPath`` curve."
+          },
+          {
+            "name": "font_family",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "sans",
+            "description": "Logical font family resolved via ``FontRegistry``."
+          },
+          {
+            "name": "font_style",
+            "annotation": "FontStyle | str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "regular",
+            "description": "Font weight and posture variant."
+          },
+          {
+            "name": "font_size",
+            "annotation": "int",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 24,
+            "description": "Font size in pixels."
+          },
+          {
+            "name": "color",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "#F8FAFC",
+            "description": "Hex foreground text color."
+          },
+          {
+            "name": "start_offset",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 0.0,
+            "description": "Arc-length offset in pixels before the first glyph."
+          },
+          {
+            "name": "letter_spacing",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 0.0,
+            "description": "Extra tracking in pixels between consecutive glyphs."
+          },
+          {
+            "name": "opacity",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 1.0,
+            "description": "Layer opacity multiplier in ``[0.0, 1.0]``."
+          },
+          {
+            "name": "blend_mode",
+            "annotation": "BlendMode | str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "normal",
+            "description": "Layer compositing blend mode."
+          },
+          {
+            "name": "shadow",
+            "annotation": "DropShadow | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Optional drop shadow."
+          },
+          {
+            "name": "z_index",
+            "annotation": "int | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Explicit stacking order; defaults to top of stack."
+          },
+          {
+            "name": "id",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Optional deterministic layer ID."
+          }
+        ],
+        "return_type": "TextOnPathLayer",
+        "returns": [
+          {
+            "name": "TextOnPathLayer",
+            "type": "",
+            "description": "Newly created and registered ``TextOnPathLayer``."
+          }
+        ],
+        "raises": [],
+        "examples": [
+          ">>> arc = VectorPath().move_to(100, 300).quad_to(300, 100, 500, 300)",
+          ">>> layer = canvas.add_text_on_path(\"OPENSTUDIO\", arc, font_size=28)"
+        ]
+      },
+      {
+        "name": "add_vector_path",
+        "summary": "Add a precision ``VectorPath`` (cubic/quadratic Beziers, arcs, booleans) to the canvas.",
+        "parameters": [
+          {
+            "name": "path",
+            "annotation": "VectorPath",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "Constructed ``VectorPath`` geometry."
+          },
+          {
+            "name": "closed",
+            "annotation": "bool | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Whether the path is closed; inferred from trailing ``Z`` command when ``None``."
+          },
+          {
+            "name": "fill",
+            "annotation": "FillSpec | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Optional solid color, gradient, or pattern fill for closed paths."
+          },
+          {
+            "name": "stroke",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "#38BDF8",
+            "description": "Optional hex stroke color."
+          },
+          {
+            "name": "stroke_width",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 3.0,
+            "description": "Stroke thickness in pixels."
+          },
+          {
+            "name": "dash_pattern",
+            "annotation": "Sequence[float] | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Optional alternating dash/gap pattern in pixels."
+          },
+          {
+            "name": "arrow",
+            "annotation": "ArrowHead | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Optional endpoint arrowhead configuration."
+          },
+          {
+            "name": "opacity",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 1.0,
+            "description": "Layer opacity multiplier in ``[0.0, 1.0]``."
+          },
+          {
+            "name": "blend_mode",
+            "annotation": "BlendMode | str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "normal",
+            "description": "Layer compositing blend mode."
+          },
+          {
+            "name": "shadow",
+            "annotation": "DropShadow | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Optional drop shadow."
+          },
+          {
+            "name": "z_index",
+            "annotation": "int | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Explicit stacking order; defaults to top of stack."
+          },
+          {
+            "name": "id",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Optional deterministic layer ID."
+          }
+        ],
+        "return_type": "PathLayer",
+        "returns": [
+          {
+            "name": "PathLayer",
+            "type": "",
+            "description": "Newly created and registered ``PathLayer`` backed by ``path``."
+          }
+        ],
+        "raises": [],
+        "examples": [
+          ">>> vp = VectorPath.circle(200, 200, 80)",
+          ">>> layer = canvas.add_vector_path(vp, fill=\"#38BDF8\", id=\"badge\")"
+        ]
+      },
+      {
+        "name": "add_voronoi",
+        "summary": "Generate a deterministic Voronoi stained-glass / low-poly tessellation.",
+        "parameters": [
+          {
+            "name": "points",
+            "annotation": "Sequence[tuple[float, float]] | int",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "Explicit seed coordinates or integer count of deterministic pseudo-random sites."
+          },
+          {
+            "name": "palette",
+            "annotation": "Sequence[str]",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "('#0EA5E9', '#6366F1', '#A855F7', '#EC4899', '#14B8A6')",
+            "description": "Ordered hex colors cycled across Voronoi cells."
+          },
+          {
+            "name": "bounds",
+            "annotation": "Rect | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Clipping rectangle for the tessellation; defaults to full canvas bounds."
+          },
+          {
+            "name": "seed",
+            "annotation": "int",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 42,
+            "description": "Deterministic PRNG seed used when ``points`` is an integer."
+          },
+          {
+            "name": "stroke",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "#0F172A",
+            "description": "Optional cell border hex stroke color."
+          },
+          {
+            "name": "stroke_width",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 2.0,
+            "description": "Cell border stroke width in pixels."
+          },
+          {
+            "name": "opacity",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 1.0,
+            "description": "Layer opacity in ``[0.0, 1.0]``."
+          },
+          {
+            "name": "id",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Base ID prefix for generated cell layers."
+          }
+        ],
+        "return_type": "list[PathLayer]",
+        "returns": [
+          {
+            "name": "list[PathLayer]",
+            "type": "",
+            "description": "Registered closed ``PathLayer`` polygons for each Voronoi cell."
+          }
+        ],
+        "raises": [],
+        "examples": [
+          ">>> cells = canvas.add_voronoi(18, palette=[\"#38BDF8\", \"#6366F1\", \"#1E293B\"], seed=7)"
+        ]
       },
       {
         "name": "align_group",
@@ -4482,6 +5266,14 @@
             "kind": "positional_or_keyword",
             "required": false,
             "default": "()",
+            "description": ""
+          },
+          {
+            "name": "vector_path",
+            "annotation": "VectorPath | None",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": null,
             "description": ""
           },
           {

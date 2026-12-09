@@ -24,6 +24,7 @@ from openstudio.canvas.effects import (
     RadialGradient,
     apply_opacity,
     parse_hex_color,
+    render_fill_image,
     render_gradient_image,
     serialize_fill,
 )
@@ -679,7 +680,7 @@ class Timeline:
             rendered = render_gradient_image(self._width, self._height, source)
             GLOBAL_RENDER_CACHE.put(cache_key, rendered)
             return rendered
-        return Image.new("RGBA", (self._width, self._height), parse_hex_color(source))
+        return render_fill_image(self._width, self._height, source)
 
     def render_frame(self, t: float) -> Image.Image:
         """Render a single composited RGBA frame at timestamp ``t`` seconds.
@@ -694,12 +695,7 @@ class Timeline:
         Image.Image
             Composited RGBA Pillow frame of size ``(width, height)``.
         """
-        if isinstance(self._background, (LinearGradient, RadialGradient)):
-            frame = render_gradient_image(self._width, self._height, self._background)
-        else:
-            frame = Image.new(
-                "RGBA", (self._width, self._height), parse_hex_color(self._background)
-            )
+        frame = render_fill_image(self._width, self._height, self._background)
 
         for track in self.tracks:
             for clip in track.clips:

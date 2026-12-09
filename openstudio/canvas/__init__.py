@@ -5,10 +5,12 @@ from __future__ import annotations
 from openstudio.canvas.effects import (
     BlendMode,
     ColorAdjustment,
+    ConicGradient,
     DropShadow,
     FillSpec,
     LayerFilter,
     LinearGradient,
+    PatternFill,
     RadialGradient,
 )
 from openstudio.canvas.layers import (
@@ -20,11 +22,14 @@ from openstudio.canvas.layers import (
     RichTextLayer,
     ShapeLayer,
     TextLayer,
+    TextOnPathLayer,
     TextSpan,
 )
 from openstudio.canvas.layout_containers import FlexContainer
+from openstudio.canvas.math_art import SafeMathExpr
 from openstudio.canvas.project import Canvas
 from openstudio.canvas.renderer import CanvasRenderer
+from openstudio.canvas.vector import VectorPath
 
 __all__ = [
     "ArrowHead",
@@ -32,6 +37,7 @@ __all__ = [
     "Canvas",
     "CanvasRenderer",
     "ColorAdjustment",
+    "ConicGradient",
     "DropShadow",
     "FillSpec",
     "FlexContainer",
@@ -41,9 +47,13 @@ __all__ = [
     "LayerFilter",
     "LinearGradient",
     "PathLayer",
+    "PatternFill",
     "RadialGradient",
     "RichTextLayer",
+    "SafeMathExpr",
     "ShapeLayer",
     "TextLayer",
+    "TextOnPathLayer",
     "TextSpan",
+    "VectorPath",
 ]

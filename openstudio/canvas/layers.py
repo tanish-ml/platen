@@ -19,6 +19,7 @@ from openstudio.canvas.effects import (
     LayerFilter,
     serialize_fill,
 )
+from openstudio.canvas.vector import VectorPath
 from openstudio.core.fonts import FontStyle
 from openstudio.core.geometry import Rect
 
@@ -504,6 +505,7 @@ class PathLayer(Layer):
     bezier_segments: tuple[
         tuple[tuple[float, float], tuple[float, float], tuple[float, float]], ...
     ] = ()
+    vector_path: VectorPath | None = None
     closed: bool = False
     fill: FillSpec | None = None
     stroke: str | None = "#38BDF8"
@@ -518,12 +520,66 @@ class PathLayer(Layer):
             {
                 "points": [list(pt) for pt in self.points],
                 "bezier_segments": [[list(p) for p in seg] for seg in self.bezier_segments],
+                "vector_path_d": self.vector_path.to_svg_d()
+                if self.vector_path is not None
+                else None,
                 "closed": self.closed,
                 "fill": serialize_fill(self.fill),
                 "stroke": self.stroke,
                 "stroke_width": self.stroke_width,
                 "dash_pattern": list(self.dash_pattern) if self.dash_pattern is not None else None,
                 "arrow": self.arrow.to_dict() if self.arrow is not None else None,
+            }
+        )
+        return data
+
+
+@dataclass(slots=True)
+class TextOnPathLayer(Layer):
+    """Represent typographic glyphs placed tangentially along a ``VectorPath``.
+
+    Parameters
+    ----------
+    text : str, default=""
+        UTF-8 text string rendered along the curve.
+    path : VectorPath, optional
+        Guide ``VectorPath`` defining glyph positions and tangent rotations.
+    font_family : str, default="sans"
+        Logical font family resolved via ``FontRegistry``.
+    font_style : FontStyle, default=FontStyle.REGULAR
+        Font weight and posture variant.
+    font_size : int, default=24
+        Font size in pixels.
+    color : str, default="#F8FAFC"
+        Hex foreground text color string.
+    start_offset : float, default=0.0
+        Arc-length offset in pixels along the guide path before placing the first glyph.
+    letter_spacing : float, default=0.0
+        Extra horizontal tracking in pixels between consecutive glyphs.
+    """
+
+    text: str = ""
+    path: VectorPath = field(default_factory=VectorPath)
+    font_family: str = "sans"
+    font_style: FontStyle = FontStyle.REGULAR
+    font_size: int = 24
+    color: str = "#F8FAFC"
+    start_offset: float = 0.0
+    letter_spacing: float = 0.0
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize text-on-path attributes and SVG path string into a JSON dict."""
+        data = Layer.to_dict(self)
+        data.update(
+            {
+                "text": self.text,
+                "path_d": self.path.to_svg_d(),
+                "font_family": self.font_family,
+                "font_style": str(self.font_style),
+                "font_size": self.font_size,
+                "color": self.color,
+                "start_offset": self.start_offset,
+                "letter_spacing": self.letter_spacing,
             }
         )
         return data
@@ -538,5 +594,6 @@ __all__ = [
     "RichTextLayer",
     "ShapeLayer",
     "TextLayer",
+    "TextOnPathLayer",
     "TextSpan",
 ]
