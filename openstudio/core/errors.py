@@ -1,0 +1,247 @@
+"""Compiler-style exception hierarchy for OpenStudio spatial, layout, and state validation."""
+
+from __future__ import annotations
+
+from typing import Any
+
+
+class OpenStudioError(Exception):
+    """Represent a structured, actionable OpenStudio SDK exception.
+
+    Parameters
+    ----------
+    message : str
+        Human- and LLM-readable explanation of the failure including concrete metrics.
+    code : str, default="OS-E000"
+        Stable compiler-style diagnostic code (for example ``"OS-E001"``).
+    remediation : str or None, default=None
+        Concrete programmatic SDK call or parameter adjustment to fix the issue.
+    suggestion : str or None, default=None
+        Optional alias for ``remediation`` when constructing diagnostic errors.
+    details : dict[str, Any] or None, default=None
+        Machine-readable diagnostic payload containing exact coordinates or deltas.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        code: str = "OS-E000",
+        remediation: str | None = None,
+        suggestion: str | None = None,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message)
+        resolved_remediation = remediation if remediation is not None else suggestion
+        self.message: str = message
+        self.code: str = code
+        self.remediation: str | None = resolved_remediation
+        self.details: dict[str, Any] = details if details is not None else {}
+
+    @property
+    def suggestion(self) -> str | None:
+        """Return the programmatic remediation suggestion alias for ``remediation``."""
+        return self.remediation
+
+
+class SpatialBoundsError(OpenStudioError):
+    """Signal that one or more canvas layers extend beyond permitted canvas boundaries.
+
+    Parameters
+    ----------
+    message : str
+        Diagnostic message detailing pixel overflow deltas per edge.
+    remediation : str or None, default=None
+        Suggested ``align_to`` or ``update_layer`` remediation snippet.
+    suggestion : str or None, default=None
+        Optional alias for ``remediation`` when constructing diagnostic errors.
+    details : dict[str, Any] or None, default=None
+        Structured overflow payload with layer IDs, bounding boxes, and deltas.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        remediation: str | None = None,
+        suggestion: str | None = None,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(
+            message,
+            code="OS-E001",
+            remediation=remediation,
+            suggestion=suggestion,
+            details=details,
+        )
+
+
+class LayerOverlapError(OpenStudioError):
+    """Signal an unintended bounding-box intersection between canvas layers.
+
+    Parameters
+    ----------
+    message : str
+        Diagnostic message naming colliding layers and intersection area.
+    remediation : str or None, default=None
+        Suggested ``place_below`` or ``place_right_of`` call to resolve collision.
+    suggestion : str or None, default=None
+        Optional alias for ``remediation`` when constructing diagnostic errors.
+    details : dict[str, Any] or None, default=None
+        Structured collision payload with colliding layer IDs and intersection rect.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        remediation: str | None = None,
+        suggestion: str | None = None,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(
+            message,
+            code="OS-E002",
+            remediation=remediation,
+            suggestion=suggestion,
+            details=details,
+        )
+
+
+class ContrastError(OpenStudioError):
+    """Signal that a text layer violates WCAG relative luminance contrast thresholds.
+
+    Parameters
+    ----------
+    message : str
+        Diagnostic message reporting measured contrast ratio versus required minimum.
+    remediation : str or None, default=None
+        Suggested foreground or background color adjustment to meet WCAG contrast.
+    suggestion : str or None, default=None
+        Optional alias for ``remediation`` when constructing diagnostic errors.
+    details : dict[str, Any] or None, default=None
+        Structured contrast payload containing ``layer_id``, ``ratio``, and ``min_ratio``.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        remediation: str | None = None,
+        suggestion: str | None = None,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(
+            message,
+            code="OS-E003",
+            remediation=remediation,
+            suggestion=suggestion,
+            details=details,
+        )
+
+
+class LayerNotFoundError(OpenStudioError):
+    """Signal that a requested layer identifier does not exist in the canvas scene graph.
+
+    Parameters
+    ----------
+    message : str
+        Diagnostic message listing the missing ID and available layer IDs.
+    remediation : str or None, default=None
+        Suggested lookup via ``canvas.inspect_state()``.
+    suggestion : str or None, default=None
+        Optional alias for ``remediation`` when constructing diagnostic errors.
+    details : dict[str, Any] or None, default=None
+        Structured payload containing ``layer_id`` and ``available_ids``.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        remediation: str | None = None,
+        suggestion: str | None = None,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(
+            message,
+            code="OS-E004",
+            remediation=remediation,
+            suggestion=suggestion,
+            details=details,
+        )
+
+
+class LayoutOverflowError(OpenStudioError):
+    """Signal that document blocks overflow page printable bounds when pagination is disabled.
+
+    Parameters
+    ----------
+    message : str
+        Diagnostic message reporting point overflow delta and offending block ID.
+    remediation : str or None, default=None
+        Suggested layout adjustment (for example enabling ``auto_paginate`` or shrinking spacing).
+    suggestion : str or None, default=None
+        Optional alias for ``remediation`` when constructing diagnostic errors.
+    details : dict[str, Any] or None, default=None
+        Structured overflow payload with page index, block ID, and overflow points.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        remediation: str | None = None,
+        suggestion: str | None = None,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(
+            message,
+            code="OS-E101",
+            remediation=remediation,
+            suggestion=suggestion,
+            details=details,
+        )
+
+
+class InvalidTransactionError(OpenStudioError):
+    """Signal an invalid state transaction operation such as nested or unopen commit/rollback.
+
+    Parameters
+    ----------
+    message : str
+        Diagnostic explanation of the transaction lifecycle violation.
+    remediation : str or None, default=None
+        Suggested ``with project.transaction():`` usage pattern.
+    suggestion : str or None, default=None
+        Optional alias for ``remediation`` when constructing diagnostic errors.
+    details : dict[str, Any] or None, default=None
+        Structured transaction state context.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        remediation: str | None = None,
+        suggestion: str | None = None,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(
+            message,
+            code="OS-E201",
+            remediation=remediation,
+            suggestion=suggestion,
+            details=details,
+        )
+
+
+__all__ = [
+    "ContrastError",
+    "InvalidTransactionError",
+    "LayerNotFoundError",
+    "LayerOverlapError",
+    "LayoutOverflowError",
+    "OpenStudioError",
+    "SpatialBoundsError",
+]

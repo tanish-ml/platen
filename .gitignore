@@ -1,0 +1,30 @@
+# Virtual environment
+.venv/
+venv/
+ENV/
+
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Type-checking, linting, and testing caches
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Packaging / distribution
+build/
+dist/
+*.egg-info/
+.eggs/
+
+# Workspace generated outputs (keep workspace/.gitkeep)
+workspace/*
+!workspace/.gitkeep
+
+# OS / Editor metadata
+.DS_Store
+Thumbs.db

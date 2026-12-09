@@ -1,0 +1,57 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "openstudio"
+version = "0.1.0"
+description = "AI-native headless creative & productivity suite (Canvas + Document SDK and optional live Qt6 viewer)."
+requires-python = ">=3.11"
+dependencies = [
+    "pillow>=10.4.0",
+    "numpy>=1.26.0",
+    "reportlab>=4.2.0",
+    "pypdfium2>=4.30.0",
+    "websockets>=13.0",
+    "pydantic>=2.8.0",
+]
+
+[project.optional-dependencies]
+desktop = [
+    "PySide6>=6.7.0",
+]
+dev = [
+    "pytest>=8.3.0",
+    "pytest-asyncio>=0.24.0",
+    "ruff>=0.7.0",
+    "mypy>=1.13.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["openstudio*", "desktop_app*", "agent_kit*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+extend-exclude = ["*.md"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "D"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "numpy"
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+warn_unreachable = true
+
+[[tool.mypy.overrides]]
+module = ["reportlab.*", "pypdfium2.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests", "agent_kit/evals"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
