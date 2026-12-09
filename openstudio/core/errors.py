@@ -195,6 +195,38 @@ class LayerNotFoundError(OpenStudioError):
         )
 
 
+class UnsupportedGlyphError(OpenStudioError):
+    """Signal that a text layer contains Unicode characters unsupported by the active font.
+
+    Parameters
+    ----------
+    message : str
+        Diagnostic message naming the layer ID and unsupported characters.
+    remediation : str or None, default=None
+        Suggested font registration (``FontRegistry.register_font(...)``) or fallback fix.
+    suggestion : str or None, default=None
+        Optional alias for ``remediation``.
+    details : dict[str, Any] or None, default=None
+        Structured payload containing ``layer_id``, ``font_family``, and ``missing_chars``.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        remediation: str | None = None,
+        suggestion: str | None = None,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(
+            message,
+            code="OS-E005",
+            remediation=remediation,
+            suggestion=suggestion,
+            details=details,
+        )
+
+
 class LayoutOverflowError(OpenStudioError):
     """Signal that document blocks overflow page printable bounds when pagination is disabled.
 
@@ -366,4 +398,5 @@ __all__ = [
     "SpatialBoundsError",
     "TimelineOverlapError",
     "TimelineSyncError",
+    "UnsupportedGlyphError",
 ]

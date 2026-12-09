@@ -50,6 +50,7 @@ from openstudio.core.errors import (
     LayerOverlapError,
     OpenStudioError,
     SpatialBoundsError,
+    UnsupportedGlyphError,
 )
 from openstudio.core.fonts import FontRegistry, FontStyle
 from openstudio.core.geometry import (
@@ -1426,6 +1427,56 @@ class Canvas:
                 },
             )
         return ratio
+
+    def assert_glyphs_supported(self) -> None:
+        """Assert that every ``TextLayer`` and ``RichTextLayer`` glyph exists in its active font.
+
+        Raises
+        ------
+        UnsupportedGlyphError
+            Raised (``OS-E005``) with missing characters, layer ID, and remediation guidance.
+        """
+        for layer in self.layers:
+            if not layer.visible:
+                continue
+            if isinstance(layer, TextLayer):
+                missing = FontRegistry.check_glyph_coverage(
+                    layer.text, family=layer.font_family, style=layer.font_style
+                )
+                if missing:
+                    raise UnsupportedGlyphError(
+                        f"TextLayer {layer.id!r} contains unsupported glyph(s) {missing!r} "
+                        f"for font family {layer.font_family!r}.",
+                        remediation=(
+                            "Register a Unicode font via FontRegistry.register_font("
+                            f"{layer.font_family!r}, '/path/to/unicode.ttf') or replace the "
+                            "unsupported characters."
+                        ),
+                        details={
+                            "layer_id": layer.id,
+                            "font_family": layer.font_family,
+                            "missing_chars": missing,
+                        },
+                    )
+            elif isinstance(layer, RichTextLayer):
+                for span in layer.spans:
+                    missing = FontRegistry.check_glyph_coverage(
+                        span.text, family=layer.font_family, style=span.resolved_style()
+                    )
+                    if missing:
+                        raise UnsupportedGlyphError(
+                            f"RichTextLayer {layer.id!r} contains unsupported glyph(s) {missing!r} "
+                            f"for font family {layer.font_family!r}.",
+                            remediation=(
+                                "Register a Unicode font via FontRegistry.register_font(...) "
+                                "or replace the unsupported characters."
+                            ),
+                            details={
+                                "layer_id": layer.id,
+                                "font_family": layer.font_family,
+                                "missing_chars": missing,
+                            },
+                        )
 
     def render_image(self) -> Image.Image:
         """Render the current canvas scene graph into an RGBA ``PIL.Image.Image``."""

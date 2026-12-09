@@ -9,9 +9,16 @@ from typing import ClassVar
 import reportlab
 from PIL import ImageFont
 from reportlab.pdfbase import pdfmetrics
-from reportlab.pdfbase.ttfonts import TTFont
+from reportlab.pdfbase.ttfonts import TTFont, TTFOpenFile
 
 _FONTS_DIR = Path(reportlab.__file__).resolve().parent / "fonts"
+_SYSTEM_FONT_DIRS: tuple[Path, ...] = (
+    Path("C:/Windows/Fonts"),
+    Path("/usr/share/fonts"),
+    Path("/usr/local/share/fonts"),
+    Path("/Library/Fonts"),
+    Path.home() / "Library" / "Fonts",
+)
 
 
 class FontStyle(StrEnum):
@@ -60,6 +67,156 @@ class FontRegistry:
     """
 
     _pil_cache: ClassVar[dict[tuple[str, int], ImageFont.FreeTypeFont]] = {}
+    _custom_fonts: ClassVar[dict[tuple[str, FontStyle], Path]] = {}
+    _cmap_cache: ClassVar[dict[str, frozenset[int]]] = {}
+
+    @classmethod
+    def register_font(
+        cls,
+        family: str,
+        path: str | Path,
+        style: FontStyle | str = FontStyle.REGULAR,
+    ) -> Path:
+        """Register a custom ``.ttf`` or ``.otf`` font file for Pillow and ReportLab.
+
+        Parameters
+        ----------
+        family : str
+            Logical family name to register (case-insensitive).
+        path : str or Path
+            Filesystem path to an existing ``.ttf`` or ``.otf`` font file.
+        style : FontStyle or str, default=FontStyle.REGULAR
+            Font weight/posture variant.
+
+        Returns
+        -------
+        Path
+            Resolved path to the registered font binary.
+        """
+        font_path = Path(path).resolve()
+        if font_path.suffix.lower() not in {".ttf", ".otf"} or not font_path.is_file():
+            raise ValueError(f"Font path must be an existing .ttf or .otf file, got {path!r}.")
+        font_style = FontStyle(style)
+        key = (family.strip().lower(), font_style)
+        cls._custom_fonts[key] = font_path
+        cls._pil_cache.clear()
+        cls._cmap_cache.pop(str(font_path), None)
+        return font_path
+
+    @classmethod
+    def register_font_dir(cls, directory: str | Path) -> list[str]:
+        """Scan ``directory`` for ``.ttf``/``.otf`` files and register them by family name.
+
+        Parameters
+        ----------
+        directory : str or Path
+            Directory containing TrueType or OpenType font files.
+
+        Returns
+        -------
+        list[str]
+            Sorted list of registered font family names.
+        """
+        root = Path(directory)
+        if not root.is_dir():
+            raise ValueError(f"Font directory does not exist: {directory!r}.")
+        registered: set[str] = set()
+        for font_file in sorted(root.rglob("*")):
+            if font_file.suffix.lower() not in {".ttf", ".otf"} or not font_file.is_file():
+                continue
+            stem = font_file.stem
+            low = stem.lower()
+            if "bolditalic" in low or "bold_italic" in low or low.endswith("bi"):
+                style = FontStyle.BOLD_ITALIC
+            elif "bold" in low or low.endswith("bd"):
+                style = FontStyle.BOLD
+            elif "italic" in low or low.endswith("it"):
+                style = FontStyle.ITALIC
+            else:
+                style = FontStyle.REGULAR
+            family = low.replace("-bolditalic", "").replace("-bold", "").replace("-italic", "")
+            family = family.replace("_bold", "").replace("_italic", "").strip("-_ ") or low
+            cls.register_font(family, font_file, style=style)
+            registered.add(family)
+        return sorted(registered)
+
+    @classmethod
+    def _discover_system_font(cls, family: str) -> Path | None:
+        """Deterministically scan standard OS font directories for a matching ``.ttf``/``.otf``."""
+        target = family.strip().lower().replace(" ", "")
+        for base in _SYSTEM_FONT_DIRS:
+            if not base.is_dir():
+                continue
+            try:
+                for entry in sorted(base.iterdir()):
+                    if (
+                        entry.is_file()
+                        and entry.suffix.lower() in {".ttf", ".otf"}
+                        and entry.stem.lower().replace(" ", "") == target
+                    ):
+                        return entry.resolve()
+            except OSError:
+                continue
+        return None
+
+    @classmethod
+    def _load_font_codepoints(cls, font_path: Path) -> frozenset[int]:
+        """Extract supported Unicode codepoints from a TrueType/OpenType ``cmap`` table."""
+        cache_key = str(font_path)
+        cached = cls._cmap_cache.get(cache_key)
+        if cached is not None:
+            return cached
+        codepoints: set[int] = set()
+        try:
+            _, file_obj = TTFOpenFile(str(font_path))
+            try:
+                from reportlab.pdfbase.ttfonts import TTFontFile
+
+                ttf = TTFontFile(file_obj, validate=0, subsplit=0)
+                codepoints.update(int(cp) for cp in ttf.charToGlyph)
+            finally:
+                file_obj.close()
+        except Exception:  # noqa: BLE001
+            # Fallback to basic ASCII printable range if OTF CFF table isn't parsed by TTFontFile.
+            codepoints.update(range(32, 127))
+        result = frozenset(codepoints)
+        cls._cmap_cache[cache_key] = result
+        return result
+
+    @classmethod
+    def check_glyph_coverage(
+        cls,
+        text: str,
+        family: str = "sans",
+        style: FontStyle | str = FontStyle.REGULAR,
+    ) -> list[str]:
+        """Return a sorted list of unique non-whitespace characters lacking glyphs in ``family``.
+
+        Parameters
+        ----------
+        text : str
+            Input text string to verify.
+        family : str, default="sans"
+            Logical font family or registered custom font name.
+        style : FontStyle or str, default=FontStyle.REGULAR
+            Font weight/posture variant.
+
+        Returns
+        -------
+        list[str]
+            Unique unsupported characters (empty list means 100% glyph coverage).
+        """
+        font_path = cls.resolve_ttf_path(family, style)
+        supported = cls._load_font_codepoints(font_path)
+        missing: list[str] = []
+        seen: set[str] = set()
+        for ch in text:
+            if ch.isspace() or ch in seen:
+                continue
+            if ord(ch) not in supported:
+                seen.add(ch)
+                missing.append(ch)
+        return missing
 
     @classmethod
     def resolve_ttf_path(
@@ -67,28 +224,13 @@ class FontRegistry:
         family: str = "sans",
         style: FontStyle | str = FontStyle.REGULAR,
     ) -> Path:
-        """Resolve a logical font family and style to an existing ``.ttf`` file path.
-
-        Parameters
-        ----------
-        family : str, default="sans"
-            Logical font family name (``"sans"``, ``"serif"``, or ``"mono"``) or an
-            explicit filesystem path to a ``.ttf`` file.
-        style : FontStyle or str, default=FontStyle.REGULAR
-            Font weight/posture variant.
-
-        Returns
-        -------
-        Path
-            Filesystem path to the resolved TrueType ``.ttf`` binary.
-
-        Raises
-        ------
-        ValueError
-            If the family or style is unknown and ``family`` is not an existing ``.ttf`` path.
-        """
+        """Resolve a logical font family and style to an existing ``.ttf``/``.otf`` file path."""
         font_style = FontStyle(style)
-        key = family.lower()
+        key = family.strip().lower()
+        if (key, font_style) in cls._custom_fonts:
+            return cls._custom_fonts[(key, font_style)]
+        if (key, FontStyle.REGULAR) in cls._custom_fonts:
+            return cls._custom_fonts[(key, FontStyle.REGULAR)]
         if key in _FAMILY_CANDIDATES:
             for name in _FAMILY_CANDIDATES[key][font_style]:
                 candidate = _FONTS_DIR / name
@@ -96,11 +238,15 @@ class FontRegistry:
                     return candidate
             raise ValueError(f"No bundled TrueType file found for {family!r}/{font_style.value}.")
         path = Path(family)
-        if path.suffix.lower() == ".ttf" and path.is_file():
+        if path.suffix.lower() in {".ttf", ".otf"} and path.is_file():
             return path.resolve()
+        sys_font = cls._discover_system_font(family)
+        if sys_font is not None:
+            return sys_font
         valid = ", ".join(sorted(_FAMILY_CANDIDATES))
         raise ValueError(
-            f"Unknown font family {family!r}; use one of {valid} or an existing .ttf path."
+            f"Unknown font family {family!r}; use one of {valid}, register_font(), "
+            "or an existing .ttf/.otf path."
         )
 
     @classmethod

@@ -28,6 +28,7 @@ from openstudio.canvas.effects import (
     serialize_fill,
 )
 from openstudio.canvas.project import Canvas
+from openstudio.core.cache import GLOBAL_RENDER_CACHE, compute_content_key
 from openstudio.core.errors import OpenStudioError, TimelineOverlapError, TimelineSyncError
 from openstudio.core.graph import StateDiff, TransactionRecord, VersionedStateGraph
 from openstudio.core.ipc import ViewportEvent
@@ -652,11 +653,32 @@ class Timeline:
         if isinstance(source, TimeRenderable):
             return source.render_at(local_t, self._width, self._height).convert("RGBA")
         if isinstance(source, RenderableCanvas):
-            return source.render_image()
+            cache_key = compute_content_key(
+                {"kind": "tl_canvas_plate", "state": source.inspect_state()}
+            )
+            cached = GLOBAL_RENDER_CACHE.get(cache_key)
+            if isinstance(cached, Image.Image):
+                return cached
+            rendered = source.render_image()
+            GLOBAL_RENDER_CACHE.put(cache_key, rendered)
+            return rendered
         if isinstance(source, Image.Image):
             return source.convert("RGBA")
         if isinstance(source, (LinearGradient, RadialGradient)):
-            return render_gradient_image(self._width, self._height, source)
+            cache_key = compute_content_key(
+                {
+                    "kind": "tl_grad_plate",
+                    "w": self._width,
+                    "h": self._height,
+                    "fill": serialize_fill(source),
+                }
+            )
+            cached = GLOBAL_RENDER_CACHE.get(cache_key)
+            if isinstance(cached, Image.Image):
+                return cached
+            rendered = render_gradient_image(self._width, self._height, source)
+            GLOBAL_RENDER_CACHE.put(cache_key, rendered)
+            return rendered
         return Image.new("RGBA", (self._width, self._height), parse_hex_color(source))
 
     def render_frame(self, t: float) -> Image.Image:

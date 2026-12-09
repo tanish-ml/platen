@@ -36,6 +36,7 @@ from openstudio.canvas.layers import (
     TextLayer,
     TextSpan,
 )
+from openstudio.core.cache import GLOBAL_RENDER_CACHE, RenderCache, compute_content_key
 from openstudio.core.fonts import FontRegistry, FontStyle
 
 
@@ -620,6 +621,8 @@ class CanvasRenderer:
         height: int,
         background: FillSpec,
         layers: Sequence[Layer],
+        *,
+        cache: RenderCache | None = GLOBAL_RENDER_CACHE,
     ) -> Image.Image:
         """Composite visible layers sorted by ``z_index`` into an RGBA ``PIL.Image.Image``.
 
@@ -667,33 +670,55 @@ class CanvasRenderer:
         )
 
         for layer in ordered:
-            if isinstance(layer, ShapeLayer):
-                patch, ox, oy = _rasterize_shape(layer)
-            elif isinstance(layer, TextLayer):
-                patch, ox, oy = _rasterize_text(layer)
-            elif isinstance(layer, RichTextLayer):
-                patch, ox, oy = _rasterize_rich_text(layer)
-            elif isinstance(layer, PathLayer):
-                patch, ox, oy = _rasterize_path(layer)
-            elif isinstance(layer, ImageLayer):
-                patch, ox, oy = _rasterize_image(layer)
-            else:
-                continue
-
-            if layer.adjustment is not None and not layer.adjustment.is_identity:
-                patch = apply_color_adjustment(patch, layer.adjustment)
-            if layer.layer_filter is not None and not layer.layer_filter.is_identity:
-                patch = apply_layer_filter(patch, layer.layer_filter)
             eff_opacity = layer.opacity * opacity_mult.get(layer.id, 1.0)
-            if eff_opacity < 1.0:
-                patch = apply_opacity(patch, eff_opacity)
+            cache_key: str | None = None
+            cached_entry: tuple[Image.Image, int, int, Image.Image | None, int] | None = None
+            if cache is not None:
+                key_payload: dict[str, object] = {
+                    "layer": layer.to_dict(),
+                    "eff_opacity": round(eff_opacity, 5),
+                }
+                if isinstance(layer, ImageLayer):
+                    key_payload["src_obj_id"] = id(layer.source)
+                cache_key = compute_content_key(key_payload)
+                cached_entry = cache.get(cache_key)
 
-            patch, ox, oy = _apply_transform(
-                patch, ox, oy, scale=layer.scale, rotation=layer.rotation
-            )
+            if cached_entry is not None:
+                patch, ox, oy, shadow_patch, pad = cached_entry
+            else:
+                if isinstance(layer, ShapeLayer):
+                    patch, ox, oy = _rasterize_shape(layer)
+                elif isinstance(layer, TextLayer):
+                    patch, ox, oy = _rasterize_text(layer)
+                elif isinstance(layer, RichTextLayer):
+                    patch, ox, oy = _rasterize_rich_text(layer)
+                elif isinstance(layer, PathLayer):
+                    patch, ox, oy = _rasterize_path(layer)
+                elif isinstance(layer, ImageLayer):
+                    patch, ox, oy = _rasterize_image(layer)
+                else:
+                    continue
 
-            if layer.shadow is not None:
-                shadow_patch, pad = build_drop_shadow(patch, layer.shadow)
+                if layer.adjustment is not None and not layer.adjustment.is_identity:
+                    patch = apply_color_adjustment(patch, layer.adjustment)
+                if layer.layer_filter is not None and not layer.layer_filter.is_identity:
+                    patch = apply_layer_filter(patch, layer.layer_filter)
+                if eff_opacity < 1.0:
+                    patch = apply_opacity(patch, eff_opacity)
+
+                patch, ox, oy = _apply_transform(
+                    patch, ox, oy, scale=layer.scale, rotation=layer.rotation
+                )
+
+                shadow_patch = None
+                pad = 0
+                if layer.shadow is not None:
+                    shadow_patch, pad = build_drop_shadow(patch, layer.shadow)
+
+                if cache is not None and cache_key is not None:
+                    cache.put(cache_key, (patch, ox, oy, shadow_patch, pad))
+
+            if shadow_patch is not None and layer.shadow is not None:
                 shadow_ox = ox - pad + round(layer.shadow.offset_x)
                 shadow_oy = oy - pad + round(layer.shadow.offset_y)
                 _composite_patch_onto_image(

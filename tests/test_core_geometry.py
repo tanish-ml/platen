@@ -396,3 +396,41 @@ def test_wrap_multiline_and_empty() -> None:
     assert lines == [""]
     assert width == 0.0
     assert height == pytest.approx(15.0)
+
+
+def test_phase20_render_cache_and_custom_font_registration(tmp_path: object) -> None:
+    """Verify RenderCache LRU eviction/stats and FontRegistry custom TTF + glyph coverage."""
+    import shutil
+    from pathlib import Path
+
+    from openstudio import RenderCache
+
+    cache = RenderCache(max_entries=2, max_bytes=10_000)
+    assert cache.get("missing") is None
+    cache.put("a", "val_a", nbytes=100)
+    cache.put("b", "val_b", nbytes=100)
+    assert cache.get("a") == "val_a"  # promotes 'a' to MRU
+    cache.put("c", "val_c", nbytes=100)  # evicts 'b'
+    assert cache.get("b") is None
+    stats = cache.stats()
+    assert stats["hits"] == 1
+    assert stats["misses"] == 2
+    assert stats["evictions"] == 1
+
+    # Register a custom .ttf font copy in a temporary directory and verify resolution.
+    vera_src = FontRegistry.resolve_ttf_path("sans", FontStyle.REGULAR)
+    font_dir = Path(str(tmp_path)) / "custom_fonts"
+    font_dir.mkdir(parents=True, exist_ok=True)
+    custom_ttf = font_dir / "BrandDisplay-Bold.ttf"
+    shutil.copy2(vera_src, custom_ttf)
+
+    families = FontRegistry.register_font_dir(font_dir)
+    assert "branddisplay" in families
+    resolved = FontRegistry.resolve_ttf_path("branddisplay", FontStyle.BOLD)
+    assert resolved == custom_ttf.resolve()
+
+    # Check glyph coverage: Latin text covered, CJK/Emoji missing in Bitstream Vera.
+    assert FontRegistry.check_glyph_coverage("OpenStudio 2026!", family="sans") == []
+    missing = FontRegistry.check_glyph_coverage("Hello 世界 🚀", family="sans")
+    assert "世" in missing
+    assert "🚀" in missing

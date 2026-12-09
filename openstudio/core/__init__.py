@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from openstudio.core import errors
+from openstudio.core.cache import GLOBAL_RENDER_CACHE, RenderCache, compute_content_key
 from openstudio.core.errors import (
     ContrastError,
     InvalidTransactionError,
@@ -14,6 +15,7 @@ from openstudio.core.errors import (
     SpatialBoundsError,
     TimelineOverlapError,
     TimelineSyncError,
+    UnsupportedGlyphError,
 )
 from openstudio.core.fonts import FontRegistry, FontStyle
 from openstudio.core.geometry import Anchor, Padding, Rect
@@ -29,6 +31,7 @@ __all__ = [
     "ContrastError",
     "FontRegistry",
     "FontStyle",
+    "GLOBAL_RENDER_CACHE",
     "IPCBroadcaster",
     "InvalidTransactionError",
     "LayerNotFoundError",
@@ -38,6 +41,7 @@ __all__ = [
     "OpenStudioError",
     "Padding",
     "Rect",
+    "RenderCache",
     "RenderableCanvas",
     "SandboxSecurityError",
     "Session",
@@ -47,7 +51,9 @@ __all__ = [
     "TimelineOverlapError",
     "TimelineSyncError",
     "TransactionRecord",
+    "UnsupportedGlyphError",
     "VersionedStateGraph",
     "ViewportEvent",
+    "compute_content_key",
     "errors",
 ]

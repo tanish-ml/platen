@@ -1112,6 +1112,21 @@
         "examples": []
       },
       {
+        "name": "assert_glyphs_supported",
+        "summary": "Assert that every ``TextLayer`` and ``RichTextLayer`` glyph exists in its active font.",
+        "parameters": [],
+        "return_type": "None",
+        "returns": [],
+        "raises": [
+          {
+            "name": "UnsupportedGlyphError",
+            "type": "",
+            "description": "Raised (``OS-E005``) with missing characters, layer ID, and remediation guidance."
+          }
+        ],
+        "examples": []
+      },
+      {
         "name": "assert_no_overlaps",
         "summary": "Verify that candidate layers have zero pairwise bounding-box intersections.",
         "parameters": [

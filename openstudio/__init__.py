@@ -34,11 +34,13 @@ from openstudio.core import (
     OpenStudioError,
     Padding,
     Rect,
+    RenderCache,
     SandboxSecurityError,
     Session,
     SpatialBoundsError,
     TimelineOverlapError,
     TimelineSyncError,
+    UnsupportedGlyphError,
     errors,
 )
 from openstudio.document import (
@@ -129,6 +131,7 @@ __all__ = [
     "PathLayer",
     "RadialGradient",
     "Rect",
+    "RenderCache",
     "RichTextLayer",
     "SafeScriptExecutor",
     "SandboxPolicy",
@@ -146,5 +149,6 @@ __all__ = [
     "TimelineSyncError",
     "Track",
     "Transition",
+    "UnsupportedGlyphError",
     "errors",
 ]

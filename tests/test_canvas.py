@@ -593,3 +593,56 @@ def test_phase15_flex_container_rich_text_path_and_palette(tmp_path: Path) -> No
     assert "<path " in svg_text
     assert "stroke-dasharray=" in svg_text
     assert "<polygon " in svg_text
+
+
+def test_phase20_render_cache_speedup_and_glyph_assertion_rollback() -> None:
+    """Verify RenderCache accelerates repeated renders and UnsupportedGlyphError rolls back."""
+    from openstudio import LinearGradient, UnsupportedGlyphError
+    from openstudio.core.cache import GLOBAL_RENDER_CACHE
+
+    GLOBAL_RENDER_CACHE.clear()
+    GLOBAL_RENDER_CACHE.reset_stats()
+
+    canvas = Canvas(1200, 680, background="#0B1120", id="cache_canvas")
+    with canvas.transaction("heavy_scene"):
+        for idx in range(4):
+            canvas.add_shape(
+                "rect",
+                x=40.0 + idx * 270.0,
+                y=80.0,
+                width=240.0,
+                height=480.0,
+                fill=LinearGradient("#1E293B", "#334155", angle=45.0),
+                corner_radius=20.0,
+                shadow=DropShadow(offset_x=0.0, offset_y=16.0, blur_radius=24.0, opacity=0.45),
+                id=f"heavy_card_{idx}",
+            )
+        canvas.add_text("Headline", x=60.0, y=24.0, font_size=36, color="#F8FAFC", id="hdr")
+
+    t0 = time.perf_counter()
+    first = canvas.render_array()
+    cold_ms = (time.perf_counter() - t0) * 1000.0
+
+    # Mutate only the lightweight headline; all 4 heavy shadowed gradient cards hit RenderCache!
+    with canvas.transaction("tweak_headline"):
+        canvas.update_layer("hdr", text="Updated Headline")
+
+    t1 = time.perf_counter()
+    second = canvas.render_array()
+    warm_ms = (time.perf_counter() - t1) * 1000.0
+
+    assert not np.array_equal(first, second)
+    stats = GLOBAL_RENDER_CACHE.stats()
+    assert stats["hits"] >= 4
+    assert warm_ms < cold_ms
+
+    # UnsupportedGlyphError (OS-E005) inside transaction rolls back cleanly.
+    pre_version = canvas.version
+    with pytest.raises(UnsupportedGlyphError) as exc_info, canvas.transaction("bad_glyph"):
+        canvas.add_text("Launch 🚀", x=60.0, y=600.0, font_size=28, color="#FFFFFF", id="emoji")
+        canvas.assert_glyphs_supported()
+
+    assert exc_info.value.code == "OS-E005"
+    assert "🚀" in exc_info.value.details["missing_chars"]
+    assert canvas.version == pre_version
+    assert "emoji" not in [layer.id for layer in canvas.layers]
