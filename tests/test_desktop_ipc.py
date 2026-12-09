@@ -118,3 +118,54 @@ def test_offscreen_qt_viewport_receives_live_canvas_document_and_timeline(tmp_pa
     finally:
         window.shutdown()
         window.close()
+
+
+def test_phase18_bidirectional_coediting_drag_properties_and_code_emitter(tmp_path: Path) -> None:
+    """Verify click-drag snap, property spinbox edits, undo/redo, and runnable code emitter."""
+    _ensure_qapp()
+    from desktop_app.code_emitter import emit_python_code
+
+    canvas = Canvas(640, 360, background="#0F172A", id="coedit_canvas")
+    with canvas.transaction("init"):
+        canvas.add_shape("rect", x=40.0, y=40.0, width=160.0, height=90.0, fill="#38BDF8", id="box")
+        canvas.add_text("Hello Co-Edit", x=60.0, y=180.0, font_size=28, color="#FFFFFF", id="title")
+
+    window = OpenStudioViewportWindow(host="127.0.0.1", port=0, auto_start_hub=False)
+    try:
+        window.attach_artifact(canvas)
+        assert not window.preview_pixmap.isNull()
+
+        # Drag layer with 8px snap grid -> records undoable TransactionRecord.
+        moved = window.drag_layer("box", 35.0, 21.0, snap_grid=8.0)
+        assert moved.x == pytest.approx(72.0)  # round(75 / 8) * 8
+        assert moved.y == pytest.approx(64.0)  # round(61 / 8) * 8
+
+        # Edit layer properties via spinboxes & apply.
+        window.inspect_node("title")
+        window.prop_x.setValue(96.0)
+        window.prop_font_size.setValue(36)
+        window.prop_color.setText("#22C55E")
+        assert window.apply_property_edits() is True
+        assert canvas.get_layer("title").x == pytest.approx(96.0)
+
+        # Undo reverts inspector edit cleanly.
+        assert window.undo_history() is True
+        assert canvas.get_layer("title").x == pytest.approx(60.0)
+        assert window.redo_history() is True
+        assert canvas.get_layer("title").x == pytest.approx(96.0)
+
+        # Live emitted Python code is valid, runnable Python!
+        emitted_code = window.generated_python_code()
+        assert "Canvas(width=640, height=360" in emitted_code
+        assert "add_shape('rect'" in emitted_code
+        assert "add_text('Hello Co-Edit'" in emitted_code
+        assert emit_python_code(canvas) == emitted_code
+
+        # Execute the emitted code (redirecting export path to tmp_path) to verify 100% runnability.
+        runnable = emitted_code.replace("workspace/", f"{tmp_path.as_posix()}/")
+        ns: dict[str, object] = {}
+        exec(compile(runnable, "<emitted>", "exec"), ns)  # noqa: S102
+        assert (tmp_path / "coedit_canvas.png").exists()
+    finally:
+        window.shutdown()
+        window.close()
