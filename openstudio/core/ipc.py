@@ -100,6 +100,7 @@ class IPCBroadcaster:
         self._closed: bool = False
         self._thread: threading.Thread | None = None
         self._conn: ClientConnection | None = None
+        self._cm: Any = None
 
     @property
     def uri(self) -> str:
@@ -161,8 +162,13 @@ class IPCBroadcaster:
             self._cond.notify_all()
 
     def _drop_connection(self) -> None:
+        cm = getattr(self, "_cm", None)
         conn, self._conn = self._conn, None
-        if conn is not None:
+        self._cm = None
+        if cm is not None:
+            with contextlib.suppress(Exception):
+                cm.__exit__(None, None, None)
+        elif conn is not None:
             with contextlib.suppress(Exception):
                 conn.close()
 
@@ -170,11 +176,13 @@ class IPCBroadcaster:
         payload = event.model_dump_json()
         try:
             if self._conn is None:
-                self._conn = connect(
+                cm = connect(
                     self.uri,
                     open_timeout=self.connect_timeout_s,
                     close_timeout=0.05,
                 )
+                self._cm = cm
+                self._conn = cm.__enter__()
             self._conn.send(payload)
             self._sent += 1
         except (OSError, TimeoutError, WebSocketException):

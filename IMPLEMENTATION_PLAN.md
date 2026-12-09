@@ -347,3 +347,19 @@ $env:QT_QPA_PLATFORM="offscreen"; .\.venv\Scripts\pytest.exe -v
   3. All performance SLAs (`< 150 ms` 1080p `Canvas`, `< 400 ms` 2-page `Document` PDF+PNG, `< 50 ms` IPC broadcast) and zero-`PySide6` headless isolation assertions pass.
   4. `agent_kit/schemas/canvas_api.json` and `agent_kit/schemas/document_api.json` are generated and schema-validated.
   5. All three golden recipes exit `0` and write verified, non-empty PNG and PDF deliverables to `workspace/`.
+
+
+---
+
+## 4. Completion Status (Phases 0 through 26 — ALL COMPLETED)
+
+All 26 phases of **OpenStudio (`openstudio-ai` v1.0.0)** have been implemented, verified against strict CI gates (`ruff`, `mypy --strict`, `generate_schemas --verify`, `pytest`), and committed on `master`:
+
+| Phases | Scope | Status |
+| :--- | :--- | :---: |
+| **Phases 0–5** | Core SDK (`geometry`, `fonts`, `graph`, `errors`, `ipc`, `session`), `Canvas`, `Document`, `desktop_app`, `agent_kit` | **COMPLETED** |
+| **Phases 6–10** | Undo/redo, `.osproj`, gradients/transforms, native `Chart`/`Callout`/Markdown, MCP server & CLI, `Timeline`, benchmark harness | **COMPLETED** |
+| **Phases 11–14** | `BrandTheme`, `GroupLayer`, `fit_text_to_box`, SVG export, `.docx` export, smart pagination/ToC/slots, H.264 `.mp4`, `Camera2D`, kinetic captions | **COMPLETED** |
+| **Phases 15–18** | `FlexContainer`, `RichTextLayer`, `PathLayer`, `Document.from_docx`, `MetricStrip`, footnotes/links, sequential audio-muxed `Timeline`, bidirectional `desktop_app` co-editing | **COMPLETED** |
+| **Phases 19–22** | AST `SafeScriptExecutor` sandbox (`OS-E601`), `init-mcp`, `RenderCache`, custom fonts + `OS-E005`, cross-page paragraph splitting, `preflight_audit()`, Apache-2.0 `openstudio-ai` v1.0.0 & CI | **COMPLETED** |
+| **Phases 23–26** | Rust PyO3+Rayon accelerator (`rust_core/`) + NumPy fallback, `VectorPath` booleans & pure-math drawing, Photoshop `AdjustmentLayer`/16 blend modes/`LayerStyle`/`ClippingMask`, Canva `SmartPalette`/`add_collage_grid`, Recipes `01`–`07`, 24-task benchmark, `README.md` & `USERMANUAL.md` | **COMPLETED** |

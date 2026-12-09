@@ -400,6 +400,8 @@ def _main() -> int:
     parser = argparse.ArgumentParser(description="Generate or verify OpenStudio JSON API schemas.")
     parser.add_argument(
         "--verify",
+        "--check",
+        dest="verify",
         action="store_true",
         help="Verify that on-disk schemas match live SDK docstrings without modifying files.",
     )
@@ -408,7 +410,10 @@ def _main() -> int:
         if not verify_api_schemas():
             print("Schema verification failed: run generate_schemas.py to regenerate.")
             return 1
-        print("Schema verification passed: canvas_api.json and document_api.json are in sync.")
+        print(
+            "Schema verification passed: canvas_api.json, document_api.json, "
+            "and timeline_api.json are in sync."
+        )
         return 0
     written = export_api_schemas()
     for key, path in written.items():

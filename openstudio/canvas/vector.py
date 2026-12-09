@@ -23,31 +23,42 @@ from openstudio.core.geometry import Rect
 def _trace_mask_contour(
     mask: np.ndarray, ox: float, oy: float, scale: float
 ) -> list[tuple[float, float]]:
-    """Extract the largest outer boundary polyline of a boolean 2D mask."""
+    """Trace the outer boundary of a 2D boolean mask via Moore-neighbor contour following."""
+    h, w = mask.shape
     ys, xs = np.nonzero(mask)
-    if xs.size == 0:
+    if xs.size < 3:
         return []
-    # Find boundary pixels (4-connected neighbors include False)
-    padded = np.pad(mask, 1, mode="constant", constant_values=False)
-    eroded = (
-        padded[1:-1, 1:-1]
-        & padded[:-2, 1:-1]
-        & padded[2:, 1:-1]
-        & padded[1:-1, :-2]
-        & padded[1:-1, 2:]
-    )
-    edge = mask & (~eroded)
-    ey, ex = np.nonzero(edge)
-    if ex.size < 3:
+    # Start at the topmost, leftmost filled pixel (guaranteed to lie on the outer boundary).
+    start_y = int(ys[0])
+    start_x = int(xs[0])
+    # 8-connected clockwise offsets starting from West (-1, 0).
+    dirs = [(-1, 0), (-1, -1), (0, -1), (1, -1), (1, 0), (1, 1), (0, 1), (-1, 1)]
+    contour: list[tuple[int, int]] = [(start_x, start_y)]
+    cur_x, cur_y = start_x, start_y
+    back_dir = 0  # came from West
+    max_steps = int(xs.size) * 4 + 16
+    for _ in range(max_steps):
+        found = False
+        for offset in range(1, 9):
+            d_idx = (back_dir + offset) % 8
+            nx = cur_x + dirs[d_idx][0]
+            ny = cur_y + dirs[d_idx][1]
+            if 0 <= nx < w and 0 <= ny < h and bool(mask[ny, nx]):
+                cur_x, cur_y = nx, ny
+                back_dir = (d_idx + 4) % 8
+                if (cur_x, cur_y) == (start_x, start_y):
+                    found = False
+                    break
+                contour.append((cur_x, cur_y))
+                found = True
+                break
+        if not found:
+            break
+    if len(contour) < 3:
         return []
-    cx = float(np.mean(ex))
-    cy = float(np.mean(ey))
-    # Angularly sort boundary pixels around centroid into a clean closed polygon (subsampled).
-    angles = np.arctan2(ey - cy, ex - cx)
-    order = np.argsort(angles)
-    stride = max(1, len(order) // 180)
-    chosen = order[::stride]
-    return [(ox + float(ex[idx]) / scale, oy + float(ey[idx]) / scale) for idx in chosen]
+    stride = max(1, len(contour) // 200)
+    chosen = contour[::stride]
+    return [(ox + float(px) / scale, oy + float(py) / scale) for px, py in chosen]
 
 
 @dataclass(slots=True)

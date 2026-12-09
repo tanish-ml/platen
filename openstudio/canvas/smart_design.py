@@ -84,8 +84,9 @@ class SmartPalette:
             h_acc = (h + 7.0 / 12.0) % 1.0
         else:
             raise ValueError(
-                f"Unsupported harmony {harmony!r}; choose 'complementary', 'triadic', "
-                "'analogous', or 'split_complementary'."
+                f"Unsupported harmony {harmony!r}; allowed harmonies are: "
+                "'complementary', 'triadic', 'analogous', 'split_complementary'. "
+                f"Remediation: SmartPalette.from_seed({hex_color!r}, harmony='complementary')"
             )
 
         primary = _rgb_to_hex(r / 255.0, g / 255.0, b / 255.0)

@@ -40,9 +40,9 @@ def main() -> None:
             id="mosaic",
         )
 
-        # 2. VectorPath boolean subtraction: conic-gradient ring emblem
-        outer_ring = VectorPath.circle(600.0, 340.0, 150.0)
-        inner_cut = VectorPath.circle(600.0, 340.0, 82.0)
+        # 2. VectorPath boolean subtraction: conic-gradient geometric crescent emblem
+        outer_ring = VectorPath.circle(600.0, 340.0, 145.0)
+        inner_cut = VectorPath.circle(650.0, 315.0, 110.0)
         emblem = outer_ring.subtract(inner_cut)
         canvas.add_vector_path(
             emblem,
@@ -95,14 +95,14 @@ def main() -> None:
         )
 
         # 6. Text-on-path curving gracefully across the top arc
-        title_arc = VectorPath().move_to(260.0, 180.0).quad_to(600.0, 40.0, 940.0, 180.0)
+        title_arc = VectorPath().move_to(140.0, 195.0).quad_to(600.0, 40.0, 1060.0, 195.0)
         canvas.add_text_on_path(
             "OPENSTUDIO MATHEMATICAL VECTOR ENGINE",
             title_arc,
             font_style=FontStyle.BOLD,
             font_size=26,
             color="#F8FAFC",
-            start_offset=45.0,
+            start_offset=32.0,
             letter_spacing=1.5,
             id="curved_header",
         )

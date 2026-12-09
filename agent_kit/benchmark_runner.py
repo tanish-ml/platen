@@ -75,17 +75,20 @@ class OpenAICompatibleProvider:
         *,
         base_url: str | None = None,
         api_key: str | None = None,
+        reasoning_effort: str | None = None,
     ) -> None:
         self._model = model
         self._base_url = (
             base_url or os.environ.get("OPENAI_BASE_URL") or "https://api.openai.com/v1"
         ).rstrip("/")
         self._api_key = api_key or os.environ.get("OPENAI_API_KEY") or ""
+        self._reasoning_effort = reasoning_effort
 
     @property
     def name(self) -> str:
         """Return the configured remote/local model name."""
-        return f"OpenAICompatible({self._model})"
+        suffix = f", reasoning={self._reasoning_effort}" if self._reasoning_effort else ""
+        return f"OpenAICompatible({self._model}{suffix})"
 
     def generate_code(
         self,
@@ -99,24 +102,31 @@ class OpenAICompatibleProvider:
         if last_error:
             user_msg += (
                 f"\n\nPrevious attempt (turn {turn - 1}) failed with:\n{last_error}\n"
-                "Fix the issue and return ONLY valid Python code."
+                "Apply the exact remediation above and return ONLY valid Python code."
             )
-        payload = json.dumps(
-            {
-                "model": self._model,
-                "temperature": 0.0,
-                "messages": [
-                    {
-                        "role": "system",
-                        "content": (
-                            "You write concise Python using openstudio. Return ONLY raw Python "
-                            "code assigning the final object to `result`."
-                        ),
-                    },
-                    {"role": "user", "content": user_msg},
-                ],
-            }
-        ).encode("utf-8")
+        body: dict[str, Any] = {
+            "model": self._model,
+            "temperature": 0.0,
+            "messages": [
+                {
+                    "role": "system",
+                    "content": (
+                        "You write concise Python using the pre-imported `openstudio` SDK "
+                        "(Canvas, Document, Timeline, Anchor, BlendMode, FontStyle, Rect, "
+                        "VectorPath, ConicGradient, PatternFill, SmartPalette, LayerStyle, "
+                        "OuterGlow, StrokeOutline, GradientMapAdjustment, CurvesAdjustment, "
+                        "Caption, AudioCue, Keyframe, Easing, etc. are already in scope). "
+                        "Always mutate inside `with obj.transaction('edit'):`, prefer "
+                        "`align_to`/`place_below` over raw pixel guessing, assign the final "
+                        "object to `result`, and return ONLY raw Python code with no prose."
+                    ),
+                },
+                {"role": "user", "content": user_msg},
+            ],
+        }
+        if self._reasoning_effort:
+            body["reasoning_effort"] = self._reasoning_effort
+        payload = json.dumps(body).encode("utf-8")
         req = urllib.request.Request(
             f"{self._base_url}/chat/completions",
             data=payload,
@@ -152,12 +162,29 @@ class TaskResult:
 
 
 class BenchmarkRunner:
-    """Execute the 12-task OpenStudio benchmark suite and generate ``BENCHMARK_REPORT.md``."""
+    """Execute the 24-task OpenStudio benchmark suite and generate ``BENCHMARK_REPORT.md``."""
 
-    def __init__(self, provider: ModelProvider | None = None) -> None:
+    def __init__(
+        self,
+        provider: ModelProvider | None = None,
+        *,
+        artifacts_dir: str | Path | None = None,
+    ) -> None:
         self._provider: ModelProvider = (
             provider if provider is not None else OfflineOracleProvider()
         )
+        self._artifacts_dir: Path | None = Path(artifacts_dir) if artifacts_dir else None
+
+    def _save_task_artifact(self, task_id: str, obj: Any) -> None:
+        if self._artifacts_dir is None:
+            return
+        self._artifacts_dir.mkdir(parents=True, exist_ok=True)
+        if isinstance(obj, openstudio.Canvas):
+            obj.export_png(self._artifacts_dir / f"{task_id}.png")
+        elif isinstance(obj, openstudio.Document):
+            obj.export_pdf(self._artifacts_dir / f"{task_id}.pdf")
+        elif isinstance(obj, openstudio.Timeline):
+            obj.export_gif(self._artifacts_dir / f"{task_id}.gif")
 
     def _base_namespace(self) -> dict[str, Any]:
         ns: dict[str, Any] = {"openstudio": openstudio}
@@ -182,6 +209,7 @@ class BenchmarkRunner:
             try:
                 exec(compile(code, f"<bench_{task.task_id}_t{turn}>", "exec"), ns)  # noqa: S102
                 task.verifier(ns)
+                self._save_task_artifact(task.task_id, ns.get("result"))
                 passed = True
                 break
             except OpenStudioError as exc:
@@ -254,18 +282,46 @@ class BenchmarkRunner:
 
 
 def _main() -> int:
-    parser = argparse.ArgumentParser(description="Run OpenStudio 12-task LLM benchmark harness.")
+    parser = argparse.ArgumentParser(description="Run OpenStudio 24-task LLM benchmark harness.")
     parser.add_argument(
         "--model",
         default=None,
         help="Optional OpenAI-compatible model name; omit to run OfflineOracleProvider.",
     )
+    parser.add_argument(
+        "--base-url",
+        default=None,
+        help="Optional OpenAI-compatible base URL (defaults to OPENAI_BASE_URL).",
+    )
+    parser.add_argument(
+        "--api-key",
+        default=None,
+        help="Optional Bearer API key (defaults to OPENAI_API_KEY).",
+    )
+    parser.add_argument(
+        "--reasoning-effort",
+        choices=["low", "medium", "high"],
+        default=None,
+        help="Optional reasoning_effort level passed to reasoning-capable endpoints.",
+    )
+    parser.add_argument(
+        "--artifacts-dir",
+        default=None,
+        help="Optional directory to save per-task rendered PNG/PDF/GIF artifacts.",
+    )
     parser.add_argument("--output", default="BENCHMARK_REPORT.md", help="Output Markdown report.")
     args = parser.parse_args()
     provider: ModelProvider = (
-        OpenAICompatibleProvider(args.model) if args.model else OfflineOracleProvider()
+        OpenAICompatibleProvider(
+            args.model,
+            base_url=args.base_url,
+            api_key=args.api_key,
+            reasoning_effort=args.reasoning_effort,
+        )
+        if args.model
+        else OfflineOracleProvider()
     )
-    runner = BenchmarkRunner(provider=provider)
+    runner = BenchmarkRunner(provider=provider, artifacts_dir=args.artifacts_dir)
     results = runner.run_all()
     report_path = runner.write_markdown_report(results, args.output)
     passed = sum(1 for r in results if r.repaired_pass)

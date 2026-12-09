@@ -148,6 +148,8 @@ def build_parser() -> argparse.ArgumentParser:
     schema_p = sub.add_parser("schemas", help="Generate or verify JSON API schemas.")
     schema_p.add_argument(
         "--verify",
+        "--check",
+        dest="verify",
         action="store_true",
         help="Verify on-disk schemas match live SDK docstrings.",
     )

@@ -533,6 +533,90 @@ doc.export_pages_png("workspace/q4_report_pages", prefix="page", dpi=144)
 
 ---
 
+### 3.5 `Timeline` — Motion Graphics, `Camera2D`, `Caption` & Audio
+
+#### Canonical `Timeline` Signatures
+```python
+Timeline(width=1280, height=720, fps=30, background="#0F172A", *, theme=None, id=None, session=None)
+with timeline.transaction(label="edit", validate_timing=True): ...
+timeline.add_track(track_id: str, *, z_index: int | None = None) -> Track
+timeline.add_clip(track_id, source, *, start=0.0, duration=2.0, transition=None, id=None) -> Clip
+track.append_clip(source, duration: float, *, transition=None, id=None) -> Clip
+track.add_pause(seconds: float) -> float
+timeline.camera.add_keyframe(t: float, *, x=0.0, y=0.0, zoom=1.0, rotation=0.0, easing="ease_in_out")
+timeline.add_captions(captions: list[Caption], *, style="pill_dark" | "bold_outline" | "minimal")
+timeline.add_audio_clip(AudioClip.tone(freq_hz=440.0, duration=1.0, start=0.0, gain_db=-8.0))
+timeline.add_audio_cue(AudioCue(id="vo", start=0.0, duration=2.0, label="voiceover"))
+timeline.assert_no_track_overlaps()           # raises TimelineOverlapError (OS-E301)
+timeline.assert_audio_video_sync(tolerance=0.05)  # raises TimelineSyncError (OS-E302)
+timeline.export_mp4("workspace/teaser.mp4")   # H.264 + AAC audio
+timeline.export_gif("workspace/teaser.gif")
+timeline.export_srt("workspace/teaser.srt")
+```
+
+#### Runnable `Timeline` Idiom
+```python
+from openstudio import AudioClip, Caption, Canvas, Keyframe, Timeline
+
+scene = Canvas(width=640, height=360, background="#0F172A", id="intro_card")
+with scene.transaction("card"):
+    scene.add_text("OPENSTUDIO", x=180, y=150, font_size=44, color="#38BDF8", id="logo")
+
+tl = Timeline(width=640, height=360, fps=24, background="#0B1120", id="teaser")
+with tl.transaction("sequence"):
+    clip = tl.add_clip("main", scene, start=0.0, duration=2.0, id="c1")
+    clip.opacity_track = [Keyframe(0.0, 0.0, "ease_out"), Keyframe(0.5, 1.0)]
+    tl.camera.add_keyframe(0.0, zoom=1.0)
+    tl.camera.add_keyframe(2.0, zoom=1.15, easing="ease_in_out")
+    tl.add_captions([Caption(0.2, 1.8, "Headless Motion Engine", highlight_word="Motion")])
+    tl.add_audio_clip(AudioClip.tone(freq_hz=528.0, duration=0.8, start=0.0, gain_db=-10.0))
+tl.export_mp4("workspace/teaser.mp4")
+```
+
+---
+
+### 3.6 Vector Paths, Pure-Math Art, Photoshop Adjustments & Canva Smart Design
+
+#### Canonical Signatures & Runnable Idioms
+```python
+from openstudio import (
+    BlendMode, Canvas, ConicGradient, CurvesAdjustment, GradientMapAdjustment,
+    LayerStyle, OuterGlow, PatternFill, Rect, SmartPalette, StrokeOutline, VectorPath,
+)
+
+# 1. Canva SmartPalette (harmonies: "complementary"|"triadic"|"analogous"|"split_complementary")
+theme = SmartPalette.from_seed("#38BDF8", harmony="triadic", dark_mode=True)
+canvas = Canvas(width=800, height=500, theme=theme, id="studio_art")
+
+# 2. VectorPath booleans (union/subtract/intersect/xor/offset), ConicGradient & Text-on-Path
+ring = VectorPath.circle(400, 250, 110).subtract(VectorPath.circle(440, 230, 80))
+arc = VectorPath().move_to(120, 140).quad_to(400, 30, 680, 140)
+
+with canvas.transaction("vector_math_and_grade", validate_bounds=False):
+    canvas.add_voronoi(12, palette=["#0F172A", "#1E293B"], bounds=Rect(0, 0, 800, 500), seed=42)
+    canvas.add_vector_path(
+        ring, closed=True,
+        fill=ConicGradient(colors=("#38BDF8", "#A855F7", "#22C55E", "#38BDF8")),
+        stroke="#F8FAFC", stroke_width=2.0, id="emblem",
+    )
+    # Pure-math curves (allowed fns: sin,cos,tan,exp,log,sqrt,abs,atan2,floor,ceil,min,max; consts: pi,e,tau)
+    canvas.add_parametric_curve("sin(3*t)", "sin(4*t)", scale=100.0, center=(400, 250), id="knot")
+    canvas.add_polar_curve("cos(5*theta)", scale=90.0, center=(160, 260), id="rose")
+    canvas.add_lsystem("F", {"F": "F[+F]F[-F]F"}, iterations=3, step=9.0, start=(640, 440))
+    canvas.add_text_on_path("OPENSTUDIO VECTOR", arc, font_size=24, color="#F8FAFC", id="curved")
+
+    # Non-destructive Photoshop AdjustmentLayer (global or clip_to_layer_id="emblem") + LayerStyle
+    canvas.add_adjustment_layer(
+        GradientMapAdjustment("#0F172A", "#38BDF8"), clip_to_layer_id="emblem", opacity=0.4
+    )
+    canvas.add_adjustment_layer(CurvesAdjustment(rgb_points=((0, 0), (128, 165), (255, 255))))
+    # ClippingMask: pass clip_to="mask_layer_id" on any ShapeLayer/ImageLayer/TextLayer
+    # Auto-contrast pill: pass auto_contrast_pill=True on TextLayer over busy photos
+    canvas.add_text("READABLE", x=40, y=420, font_size=28, color="#FFFFFF", auto_contrast_pill=True)
+```
+
+---
+
 ## 4. Exception Self-Repair Guide
 
 OpenStudio exceptions all inherit from `OpenStudioError` and expose machine-actionable diagnostics (`err.code`, `err.details`, `err.suggestion`). Whenever an exception is raised inside `with proj.transaction():`, **the failed transaction has already rolled back cleanly**, so you can immediately apply the repair in a fresh transaction without cleaning up half-created layers or blocks.
@@ -545,8 +629,13 @@ OpenStudio exceptions all inherit from `OpenStudioError` and expose machine-acti
 | **`LayerOverlapError`** | Two checked layers intersect with positive area (`dx > 0 and dy > 0`) during `assert_no_overlaps()` or `canvas.transaction(forbid_text_overlap=True)`. | `layer_a_id`, `layer_b_id`, `intersection_rect`, `overlap_area` | Replace manual `(x, y)` coordinates with `canvas.place_below(layer_b_id, layer_a_id, gap=16.0)` or `canvas.place_right_of(layer_b_id, layer_a_id, gap=16.0)`. |
 | **`ContrastError`** | Foreground layer vs. composited underlying background falls below `min_ratio` (default `4.5`) in `canvas.assert_contrast()`. | `layer_id`, `measured_ratio`, `min_ratio`, `foreground_color`, `background_color`, `recommended_color` | Update text color to `err.details["recommended_color"]` (`"#FFFFFF"` on dark backgrounds, `"#0F172A"` on light backgrounds) via `canvas.update_layer(layer_id, color=...)`, or darken/lighten the backing card shape. |
 | **`LayoutOverflowError`** | Blocks exceed printable page height (especially on fixed `size="16:9"` slides where `auto_paginate=False`, or an oversized block exceeding a full page) during `verify_layout()` or `doc.transaction(validate_layout=True)`. | `page_index`, `block_id`, `overflow_pt`, `available_height`, `required_height` | For `16:9` decks: call `doc.add_page()` to split content onto a new slide, reduce `CanvasEmbed` `height`/`width`, or tighten `font_size`/`space_after`. For reports: enable `auto_paginate=True`. |
-| **`LayerNotFoundError`** | Passing a nonexistent `layer_id` to `get_layer`, `update_layer`, `remove_layer`, `reorder_layer`, `align_to`, `place_*`, or `assert_contrast`. | `layer_id`, `available_ids` | Read `err.details["available_ids"]` or `[layer["id"] for layer in canvas.inspect_state()["layers"]]` and pass the exact existing ID. |
-| **`InvalidTransactionError`** | Opening a nested `with proj.transaction():` inside an already active transaction on the same `Canvas` or `Document`. | `active_label`, `attempted_label` | Flatten helper functions so helper calls mutate the active `Canvas`/`Document` directly inside one outer `with proj.transaction():` block. |
+| **`LayerNotFoundError`** (`OS-E004`) | Passing a nonexistent `layer_id` to `get_layer`, `update_layer`, `remove_layer`, `reorder_layer`, `align_to`, `place_*`, or `assert_contrast`. | `layer_id`, `available_ids` | Read `err.details["available_ids"]` or `[layer["id"] for layer in canvas.inspect_state()["layers"]]` and pass the exact existing ID. |
+| **`UnsupportedGlyphError`** (`OS-E005`) | A `TextLayer` contains Unicode characters unsupported by the active font during `canvas.assert_glyphs_supported()`. | `layer_id`, `font_family`, `missing_chars` | Register a Unicode font via `FontRegistry.register_font("brand", "path/to/font.ttf")` or replace unsupported symbols with ASCII equivalents. |
+| **`InvalidTransactionError`** (`OS-E201`) | Nesting `with proj.transaction():` or mutating a `locked=True` layer. | `active_label`, `attempted_label`, or `layer_id` | Keep one outer `with proj.transaction():` block; unlock locked layers via `canvas.update_layer(layer_id, locked=False)`. |
+| **`TimelineOverlapError`** (`OS-E301`) | Two clips overlap on the same `Timeline` track or exceed `assert_duration_bounds(max_seconds)`. | `track_id`, `clip_a_id`, `clip_b_id`, `overlap_seconds` | Shift `clip_b` `start` to `>= clip_a.end`, use `track.append_clip(...)`, or place `clip_b` on a separate track. |
+| **`TimelineSyncError`** (`OS-E302`) | An `AudioCue` ends past the video timeline duration + `tolerance` during `assert_audio_video_sync()`. | `cue_id`, `cue_end`, `video_duration`, `drift_seconds` | Trim `AudioCue.duration` to `<= video_duration - cue.start` or extend video clip durations. |
+| **`SandboxSecurityError`** (`OS-E601`) | Sandboxed MCP script imports a banned module (`os`, `subprocess`, `socket`), calls `eval`/`exec`, escapes `workspace/`, or times out. | `line`, `module`/`symbol`, `path` | Remove banned imports/calls and write paths strictly inside `workspace/` using pre-imported SDK objects. |
+| **`ValueError` (`SafeMathExpr` / `SmartPalette`)** | Invalid math function/AST node in `add_parametric_curve`/`add_polar_curve` or unknown `harmony` in `SmartPalette.from_seed()`. | Inline error message lists exact allowed functions/harmonies | Use only whitelisted math functions (`sin, cos, tan, exp, log, sqrt, abs, atan2, floor, ceil, min, max`) or valid harmonies (`"complementary"`, `"triadic"`, `"analogous"`, `"split_complementary"`). |
 
 ---
 
@@ -676,7 +765,7 @@ with canvas.transaction(label="compose_with_footer", validate_bounds=True):
 
 ---
 
-## 6. Phase 6+ Advanced Capabilities (Gradients, Transforms, Charts, Markdown & Time-Travel)
+## 5. Advanced Capabilities Reference (Phases 6–26)
 
 - **Time-Travel & Portable Projects (`Canvas` & `Document`):**
   - `.undo() -> bool`, `.redo() -> bool`, `.history() -> list[dict[str, Any]]`, `.diff_versions(v1, v2) -> StateDiff`.
@@ -714,7 +803,7 @@ with canvas.transaction(label="compose_with_footer", validate_bounds=True):
 
 ---
 
-## 7. Native MCP Server & Unified CLI
+## 6. Native MCP Server & Unified CLI
 
 OpenStudio ships a built-in stdio **Model Context Protocol (MCP)** server and unified `openstudio` CLI:
 

@@ -1296,3 +1296,17 @@ def generate_all_schemas(output_dir: Path | None = None) -> tuple[Path, Path]: .
   }
 }
 ```
+
+
+---
+
+## 7. v1.0.0 Implemented Architecture Addendum (Phases 6–26)
+
+Beyond the Phase 0–5 foundation, OpenStudio v1.0.0 (`openstudio-ai`) incorporates six production subsystems while preserving strict headless isolation (`0` GUI imports inside `openstudio/`) and 100% `mypy --strict` typing:
+
+1. **Tool #3 — `openstudio.Timeline` (`openstudio/timeline/`):** Multi-track keyframed motion and video sequencer (`Timeline`, `Track`, `Clip`, `Keyframe`, `Easing`, `Transition`, `Camera2D`, kinetic `Caption` + `.srt`, sequential `append_clip`/`add_pause`, PCM `AudioTrack`/`AudioClip` mixing, `AnimatedCounterClip`, `AnimatedChartClip`, `render_frames_parallel`, and H.264+AAC `.mp4` / `.gif` export). Enforces `TimelineOverlapError` (`OS-E301`) and `TimelineSyncError` (`OS-E302`).
+2. **Rust Native Pixel & Geometry Accelerator (`rust_core/`, `openstudio/core/accel.py`):** PyO3 + Rayon native extension (`openstudio._native`) accelerating all 16 Photoshop blend modes (`blend_buffers`), 256-entry RGB `apply_tone_lut`, linear-time `box_blur_rgba`, `evaluate_bezier_cubic`, and `polygon_area_and_bounds` with an automatic pure-NumPy fallback (`openstudio.accel_backend() -> "rust" | "numpy"`) verified to `atol=1` uint8 numerical parity.
+3. **Content-Addressed Render Cache & Universal Fonts (`openstudio/core/cache.py`, `fonts.py`):** Thread-safe SHA-256 `RenderCache` wired into `CanvasRenderer` and `Timeline` for sub-millisecond reuse of unchanged layers and static plates; `FontRegistry.register_font()` / `register_font_dir()`, OS font discovery, and `canvas.assert_glyphs_supported()` (`UnsupportedGlyphError` `OS-E005`).
+4. **Pro Vector, Pure-Math & Photoshop/Canva Compositor (`openstudio/canvas/`):** `VectorPath` (splines, arcs, Moore-neighbor 2D boolean ops `union`/`subtract`/`intersect`/`xor`, `offset`), `ConicGradient`, `PatternFill`, `TextOnPathLayer` (PNG + SVG `<textPath>`), AST-whitelisted zero-`eval` `SafeMathExpr` procedural builders (`add_parametric_curve`, `add_polar_curve`, `add_implicit_contour`, `add_lsystem`, `add_voronoi`), non-destructive `AdjustmentLayer` (`Curves`, `Levels`, `HSL`, `GradientMap` global or clipped), `LayerStyle` (`DropShadow`, `InnerShadow`, `OuterGlow`, `StrokeOutline`), `ClippingMask` (`clip_to`), `FlexContainer`, `RichTextLayer`, `GroupLayer`, `BrandTheme`, `SmartPalette`, `add_collage_grid()`, and `TextLayer(auto_contrast_pill=True)`.
+5. **Publishing & Word Engine (`openstudio/document/`):** Native editable `.docx` export (`docx_exporter.py`), bidirectional `Document.from_docx()` (`docx_importer.py`), `Document.from_markdown()`, cross-page `Paragraph`/`BulletList` splitting, `Heading(keep_with_next=True)`, multi-page `Table(repeat_header=True)`, auto-numbered `TableOfContents`, `Chart`, `Callout`, `MetricStrip`, `Footnote`, clickable `link_url`, `fill_slots()`, and `preflight_audit()` (`OS-W101`–`OS-W105`).
+6. **Sandboxed MCP Server, Unified CLI & Bidirectional Workstation (`openstudio/sandbox.py`, `mcp_server.py`, `cli.py`, `desktop_app/`):** AST-validated, path-jailed, timeout-enforced `SafeScriptExecutor` (`SandboxSecurityError` `OS-E601`), bounded LRU `SessionManager`, `openstudio` CLI (`run`, `schemas --verify/--check`, `mcp`, `init-mcp`, `viewport`, `doctor`), and bidirectional `PySide6` Studio Workstation with click-and-drag snapping, live property spinboxes, and `desktop_app/code_emitter.py`.

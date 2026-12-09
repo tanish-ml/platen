@@ -77,36 +77,48 @@ class SafeMathExpr:
         return self._expr
 
     def _validate_node(self, node: ast.AST) -> None:
+        allowed_fn = ", ".join(sorted(_SAFE_SCALAR_FUNCS.keys()))
+        allowed_const = ", ".join(sorted(_SAFE_CONSTANTS.keys()))
+        hint = (
+            f"Allowed functions: [{allowed_fn}]; constants: [{allowed_const}]; "
+            "operators: + - * / ** % (example: 'sin(3*t) + 0.5*cos(2*t)')."
+        )
         if isinstance(node, ast.Constant):
             if not isinstance(node.value, (int, float)) or isinstance(node.value, bool):
-                raise ValueError(f"Unsupported constant {node.value!r} in SafeMathExpr.")
+                raise ValueError(f"Unsupported constant {node.value!r} in SafeMathExpr. {hint}")
             return
         if isinstance(node, ast.Name):
             if node.id.startswith("_"):
-                raise ValueError(f"Private identifier {node.id!r} disallowed in SafeMathExpr.")
+                raise ValueError(
+                    f"Private identifier {node.id!r} disallowed in SafeMathExpr. {hint}"
+                )
             return
         if isinstance(node, ast.UnaryOp):
             if not isinstance(node.op, (ast.UAdd, ast.USub)):
-                raise ValueError(f"Unsupported unary operator {type(node.op).__name__}.")
+                raise ValueError(
+                    f"Unsupported unary operator {type(node.op).__name__} in SafeMathExpr. {hint}"
+                )
             self._validate_node(node.operand)
             return
         if isinstance(node, ast.BinOp):
             if not isinstance(node.op, (ast.Add, ast.Sub, ast.Mult, ast.Div, ast.Pow, ast.Mod)):
-                raise ValueError(f"Unsupported binary operator {type(node.op).__name__}.")
+                raise ValueError(
+                    f"Unsupported binary operator {type(node.op).__name__} in SafeMathExpr. {hint}"
+                )
             self._validate_node(node.left)
             self._validate_node(node.right)
             return
         if isinstance(node, ast.Call):
             if not isinstance(node.func, ast.Name) or node.func.id not in _SAFE_SCALAR_FUNCS:
                 raise ValueError(
-                    f"Disallowed function call in SafeMathExpr: {ast.dump(node.func)}."
+                    f"Disallowed function call in SafeMathExpr: {ast.dump(node.func)}. {hint}"
                 )
             if node.keywords:
-                raise ValueError("Keyword arguments are not supported in SafeMathExpr.")
+                raise ValueError(f"Keyword arguments are not supported in SafeMathExpr. {hint}")
             for arg in node.args:
                 self._validate_node(arg)
             return
-        raise ValueError(f"Disallowed AST node {type(node).__name__} in SafeMathExpr.")
+        raise ValueError(f"Disallowed AST node {type(node).__name__} in SafeMathExpr. {hint}")
 
     def _eval_node(
         self,

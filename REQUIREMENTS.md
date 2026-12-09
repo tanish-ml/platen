@@ -498,3 +498,17 @@ Every mutation executes inside an atomic copy-on-write transaction (`with proj.t
 | **`NFR-08`** | 100% NumPy-convention docstrings across all modules | `openstudio/`, `desktop_app/`, `agent_kit/` | `.\.venv\Scripts\ruff.exe check .` (`D` rules) |
 | **`NFR-09`** | Ruff lint & 100-char formatting compliance | All repository `.py` files | `.\.venv\Scripts\ruff.exe check .` & `ruff format --check .` |
 | **`NFR-10`** | SOLID acyclic dependency graph & zero temporary disk I/O | `openstudio/core/protocols.py`, all packages | `tests/test_headless_isolation.py`, `tests/test_cross_app.py` |
+
+
+---
+
+## 6. v1.0.0 Implemented Requirements Addendum (Phases 6–26)
+
+All baseline requirements (`FR-01`–`FR-15`, `NFR-01`–`NFR-10`) are implemented and verified. Phases 6–26 delivered the following additional v1.0.0 capabilities:
+
+- **`FR-16` Time-Travel & Serialization:** `.undo()`, `.redo()`, `.history()`, `.diff_versions()`, and deterministic `.osproj` save/load on `Canvas`, `Document`, and `Timeline`.
+- **`FR-17` Pro Vector & Pure-Math Drawing:** `VectorPath` booleans/splines/arcs/offset, `ConicGradient`, `PatternFill`, `TextOnPathLayer` (PNG + SVG), and AST-whitelisted `SafeMathExpr` procedural drawing (`add_parametric_curve`, `add_polar_curve`, `add_implicit_contour`, `add_lsystem`, `add_voronoi`).
+- **`FR-18` Photoshop & Canva Compositing:** Non-destructive `AdjustmentLayer` (Curves, Levels, HSL, GradientMap, global or clipped), all 16 `BlendMode`s, `LayerStyle`, `ClippingMask` (`clip_to`), `SmartPalette.from_seed()`, `add_collage_grid()`, `FlexContainer`, `RichTextLayer`, `GroupLayer`, `fit_text_to_box()`, and `auto_contrast_pill`.
+- **`FR-19` Publishing, Word & Preflight QA:** Bidirectional `.docx` export/import (`export_docx` / `Document.from_docx`), `Document.from_markdown()`, cross-page paragraph/list/table splitting, orphan prevention, auto-ToC, `Chart`, `Callout`, `MetricStrip`, `Footnote`, hyperlinks, `fill_slots()`, and `preflight_audit()`.
+- **`FR-20` Motion Graphics & Video (`openstudio.Timeline`):** Keyframed tracks, `Camera2D`, kinetic `Caption` + `.srt`, sequential choreography, PCM `AudioTrack`/`AudioClip` muxed into H.264+AAC `.mp4`, `AnimatedCounterClip`/`AnimatedChartClip`, `render_frames_parallel()`, and `OS-E301`/`OS-E302` timing assertions.
+- **`FR-21` Native MCP Server, Security Sandbox & Bidirectional Studio:** Stdio MCP server guarded by `SafeScriptExecutor` (`OS-E601`), unified `openstudio` CLI (`init-mcp`, `doctor`, `run`, `schemas`, `mcp`, `viewport`), `openstudio.core.accel` Rust/NumPy acceleration (`atol=1`), `RenderCache`, custom fonts + `OS-E005` glyph verification, bidirectional `desktop_app` Studio Workstation with Python code emission, 7 golden recipes, and 24-task LLM benchmark harness (`24/24` offline oracle pass).
