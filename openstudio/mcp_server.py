@@ -230,6 +230,11 @@ def create_mcp_server(*, runtime: WorkspaceRuntime | None = None) -> MCPServer:
         """Expose ``document_api.json`` as an MCP resource."""
         return read_api_schema_text("document")
 
+    @mcp.resource("openstudio://schemas/timeline")
+    def resource_timeline_schema() -> str:
+        """Expose ``timeline_api.json`` as an MCP resource."""
+        return read_api_schema_text("timeline")
+
     return mcp
 
 

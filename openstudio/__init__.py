@@ -29,6 +29,7 @@ from openstudio.core import (
     Rect,
     Session,
     SpatialBoundsError,
+    TimelineOverlapError,
     errors,
 )
 from openstudio.document import (
@@ -47,6 +48,14 @@ from openstudio.document import (
     Spacer,
     Table,
 )
+from openstudio.timeline import (
+    Clip,
+    Easing,
+    Keyframe,
+    Timeline,
+    Track,
+    Transition,
+)
 
 __all__ = [
     "Anchor",
@@ -57,17 +66,20 @@ __all__ = [
     "Canvas",
     "CanvasEmbed",
     "Chart",
+    "Clip",
     "ColorAdjustment",
     "ContrastError",
     "Divider",
     "Document",
     "DropShadow",
+    "Easing",
     "FontRegistry",
     "FontStyle",
     "Grid",
     "Heading",
     "ImageLayer",
     "InvalidTransactionError",
+    "Keyframe",
     "Layer",
     "LayerFilter",
     "LayerNotFoundError",
@@ -87,5 +99,9 @@ __all__ = [
     "SpatialBoundsError",
     "Table",
     "TextLayer",
+    "Timeline",
+    "TimelineOverlapError",
+    "Track",
+    "Transition",
     "errors",
 ]

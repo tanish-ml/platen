@@ -16,14 +16,17 @@ from openstudio import (
     Canvas,
     CanvasEmbed,
     Chart,
+    Clip,
     ColorAdjustment,
     Divider,
     Document,
     DropShadow,
+    Easing,
     FontStyle,
     Grid,
     Heading,
     ImageLayer,
+    Keyframe,
     LayerFilter,
     LinearGradient,
     Padding,
@@ -37,6 +40,9 @@ from openstudio import (
     Spacer,
     Table,
     TextLayer,
+    Timeline,
+    Track,
+    Transition,
 )
 
 _KNOWN_SECTIONS: frozenset[str] = frozenset(
@@ -276,7 +282,16 @@ def build_api_schemas() -> dict[str, dict[str, Any]]:
             )
         ],
     }
-    return {"canvas": canvas_schema, "document": document_schema}
+    timeline_schema: dict[str, Any] = {
+        "schema_version": "1.0.0",
+        "domain": "timeline",
+        "primary_class": generate_class_schema(Timeline),
+        "supporting_types": [
+            generate_class_schema(cls)
+            for cls in (Session, Track, Clip, Keyframe, Easing, Transition)
+        ],
+    }
+    return {"canvas": canvas_schema, "document": document_schema, "timeline": timeline_schema}
 
 
 def export_api_schemas(output_dir: str | Path | None = None) -> dict[str, Path]:

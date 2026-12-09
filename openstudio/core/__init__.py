@@ -11,6 +11,7 @@ from openstudio.core.errors import (
     LayoutOverflowError,
     OpenStudioError,
     SpatialBoundsError,
+    TimelineOverlapError,
 )
 from openstudio.core.fonts import FontRegistry, FontStyle
 from openstudio.core.geometry import Anchor, Padding, Rect
@@ -38,6 +39,7 @@ __all__ = [
     "SpatialBoundsError",
     "StateDiff",
     "StatefulArtifact",
+    "TimelineOverlapError",
     "TransactionRecord",
     "VersionedStateGraph",
     "ViewportEvent",

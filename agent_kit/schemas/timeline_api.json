@@ -1,0 +1,1011 @@
+{
+  "schema_version": "1.0.0",
+  "domain": "timeline",
+  "primary_class": {
+    "class_name": "Timeline",
+    "module": "openstudio.timeline.sequence",
+    "summary": "Manage a transactional multi-track headless motion and video sequence.",
+    "constructor": {
+      "name": "__init__",
+      "summary": "Initialize self.  See help(type(self)) for accurate signature.",
+      "parameters": [
+        {
+          "name": "width",
+          "annotation": "int",
+          "kind": "positional_or_keyword",
+          "required": false,
+          "default": 1280,
+          "description": ""
+        },
+        {
+          "name": "height",
+          "annotation": "int",
+          "kind": "positional_or_keyword",
+          "required": false,
+          "default": 720,
+          "description": ""
+        },
+        {
+          "name": "fps",
+          "annotation": "int",
+          "kind": "positional_or_keyword",
+          "required": false,
+          "default": 30,
+          "description": ""
+        },
+        {
+          "name": "background",
+          "annotation": "FillSpec",
+          "kind": "positional_or_keyword",
+          "required": false,
+          "default": "#0F172A",
+          "description": ""
+        },
+        {
+          "name": "id",
+          "annotation": "str | None",
+          "kind": "keyword_only",
+          "required": false,
+          "default": null,
+          "description": ""
+        },
+        {
+          "name": "session",
+          "annotation": "Session | None",
+          "kind": "keyword_only",
+          "required": false,
+          "default": null,
+          "description": ""
+        }
+      ],
+      "return_type": "None",
+      "returns": [],
+      "raises": [],
+      "examples": []
+    },
+    "properties": [
+      {
+        "name": "duration",
+        "type": "float",
+        "summary": "Return total sequence duration in seconds across all tracks."
+      },
+      {
+        "name": "fps",
+        "type": "int",
+        "summary": "Return sequence frame rate in frames per second."
+      },
+      {
+        "name": "frame_count",
+        "type": "int",
+        "summary": "Return total integer frame count at ``self.fps``."
+      },
+      {
+        "name": "height",
+        "type": "int",
+        "summary": "Return frame height in pixels."
+      },
+      {
+        "name": "id",
+        "type": "str",
+        "summary": "Return the unique identifier of this timeline."
+      },
+      {
+        "name": "tracks",
+        "type": "tuple[Track, ...]",
+        "summary": "Return all tracks ordered by ascending ``z_index``."
+      },
+      {
+        "name": "version",
+        "type": "int",
+        "summary": "Return the current committed transaction version."
+      },
+      {
+        "name": "width",
+        "type": "int",
+        "summary": "Return frame width in pixels."
+      }
+    ],
+    "methods": [
+      {
+        "name": "add_clip",
+        "summary": "Add a ``Clip`` onto ``track_id`` (creating the track if not yet present).",
+        "parameters": [
+          {
+            "name": "track_id",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "source",
+            "annotation": "ClipSource",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "start",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 0.0,
+            "description": ""
+          },
+          {
+            "name": "duration",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 1.0,
+            "description": ""
+          },
+          {
+            "name": "x",
+            "annotation": "AnimatableFloat",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 0.0,
+            "description": ""
+          },
+          {
+            "name": "y",
+            "annotation": "AnimatableFloat",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 0.0,
+            "description": ""
+          },
+          {
+            "name": "opacity",
+            "annotation": "AnimatableFloat",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 1.0,
+            "description": ""
+          },
+          {
+            "name": "scale",
+            "annotation": "AnimatableFloat",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 1.0,
+            "description": ""
+          },
+          {
+            "name": "rotation",
+            "annotation": "AnimatableFloat",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 0.0,
+            "description": ""
+          },
+          {
+            "name": "transition_in",
+            "annotation": "Transition | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "id",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": ""
+          }
+        ],
+        "return_type": "Clip",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      {
+        "name": "add_track",
+        "summary": "Create and register a new ordered ``Track`` on the timeline.",
+        "parameters": [
+          {
+            "name": "id",
+            "annotation": "str | None",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "z_index",
+            "annotation": "int | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": ""
+          }
+        ],
+        "return_type": "Track",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      {
+        "name": "assert_duration_bounds",
+        "summary": "Assert that total timeline duration does not exceed ``max_seconds``.",
+        "parameters": [
+          {
+            "name": "max_seconds",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          }
+        ],
+        "return_type": "None",
+        "returns": [],
+        "raises": [
+          {
+            "name": "TimelineOverlapError",
+            "type": "",
+            "description": "Raised when ``self.duration > max_seconds``."
+          }
+        ],
+        "examples": []
+      },
+      {
+        "name": "assert_no_track_overlaps",
+        "summary": "Assert that no two clips on the same track overlap in time.",
+        "parameters": [],
+        "return_type": "None",
+        "returns": [],
+        "raises": [
+          {
+            "name": "TimelineOverlapError",
+            "type": "",
+            "description": "Raised with overlapping clip IDs and overlap duration in seconds."
+          }
+        ],
+        "examples": []
+      },
+      {
+        "name": "diff_versions",
+        "summary": "Compute added, modified, and removed clip IDs between versions ``v1`` and ``v2``.",
+        "parameters": [
+          {
+            "name": "v1",
+            "annotation": "int",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "v2",
+            "annotation": "int",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          }
+        ],
+        "return_type": "StateDiff",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      {
+        "name": "export_frames_png",
+        "summary": "Render and save every frame of the timeline as numbered PNG files.",
+        "parameters": [
+          {
+            "name": "output_dir",
+            "annotation": "str | Path",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "prefix",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "frame",
+            "description": ""
+          }
+        ],
+        "return_type": "list[Path]",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      {
+        "name": "export_gif",
+        "summary": "Render and save the timeline sequence as an animated GIF.",
+        "parameters": [
+          {
+            "name": "path",
+            "annotation": "str | Path",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "Destination ``.gif`` file path."
+          },
+          {
+            "name": "loop",
+            "annotation": "int",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 0,
+            "description": "Loop count (``0`` loops forever)."
+          }
+        ],
+        "return_type": "Path",
+        "returns": [
+          {
+            "name": "Path",
+            "type": "",
+            "description": "Resolved path to the written GIF file."
+          }
+        ],
+        "raises": [],
+        "examples": []
+      },
+      {
+        "name": "frame_as_canvas",
+        "summary": "Return a zero-copy ``RenderableCanvas`` adapter sampling this timeline at ``t``.",
+        "parameters": [
+          {
+            "name": "t",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          }
+        ],
+        "return_type": "TimelineFrameAdapter",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      {
+        "name": "history",
+        "summary": "Return serialized transaction history records for this timeline.",
+        "parameters": [],
+        "return_type": "list[dict[str, Any]]",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      {
+        "name": "inspect_state",
+        "summary": "Return a JSON-serializable snapshot of tracks, clips, duration, and fps.",
+        "parameters": [],
+        "return_type": "dict[str, Any]",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      {
+        "name": "redo",
+        "summary": "Re-apply the most recently undone timeline snapshot.",
+        "parameters": [],
+        "return_type": "bool",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      {
+        "name": "render_array",
+        "summary": "Render the midpoint hero frame into an ``(H, W, 4)`` RGBA NumPy array.",
+        "parameters": [],
+        "return_type": "NDArray[np.uint8]",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      {
+        "name": "render_frame",
+        "summary": "Render a single composited RGBA frame at timestamp ``t`` seconds.",
+        "parameters": [
+          {
+            "name": "t",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "Timestamp in seconds."
+          }
+        ],
+        "return_type": "Image.Image",
+        "returns": [
+          {
+            "name": "Image.Image",
+            "type": "",
+            "description": "Composited RGBA Pillow frame of size ``(width, height)``."
+          }
+        ],
+        "raises": [],
+        "examples": []
+      },
+      {
+        "name": "render_frames_array",
+        "summary": "Render every frame of the sequence into an ``(N, H, W, 4)`` RGBA NumPy array.",
+        "parameters": [],
+        "return_type": "NDArray[np.uint8]",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      {
+        "name": "render_image",
+        "summary": "Render the midpoint hero frame so ``Timeline`` satisfies ``RenderableCanvas``.",
+        "parameters": [],
+        "return_type": "Image.Image",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      {
+        "name": "transaction",
+        "summary": "Open an atomic copy-on-write mutation transaction on the timeline.",
+        "parameters": [
+          {
+            "name": "label",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "timeline_edit",
+            "description": ""
+          },
+          {
+            "name": "validate_overlaps",
+            "annotation": "bool",
+            "kind": "keyword_only",
+            "required": false,
+            "default": true,
+            "description": ""
+          }
+        ],
+        "return_type": "Iterator[Timeline]",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      {
+        "name": "undo",
+        "summary": "Revert the timeline to the previous committed snapshot.",
+        "parameters": [],
+        "return_type": "bool",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      }
+    ],
+    "examples": []
+  },
+  "supporting_types": [
+    {
+      "class_name": "Session",
+      "module": "openstudio.core.session",
+      "summary": "Coordinate registered ``Canvas`` and ``Document`` artifacts in a workspace session.",
+      "constructor": {
+        "name": "__init__",
+        "summary": "Initialize self.  See help(type(self)) for accurate signature.",
+        "parameters": [
+          {
+            "name": "host",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "127.0.0.1",
+            "description": ""
+          },
+          {
+            "name": "port",
+            "annotation": "int",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 8765,
+            "description": ""
+          },
+          {
+            "name": "enable_ipc",
+            "annotation": "bool",
+            "kind": "keyword_only",
+            "required": false,
+            "default": true,
+            "description": ""
+          }
+        ],
+        "return_type": "None",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      "properties": [],
+      "methods": [
+        {
+          "name": "broadcast",
+          "summary": "Broadcast a ``ViewportEvent`` through the session's non-blocking IPC channel.",
+          "parameters": [
+            {
+              "name": "event",
+              "annotation": "ViewportEvent",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": "Event payload describing a committed transaction or state snapshot."
+            }
+          ],
+          "return_type": "bool",
+          "returns": [
+            {
+              "name": "bool",
+              "type": "",
+              "description": "``True`` when accepted for broadcast, ``False`` when IPC is disabled."
+            }
+          ],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "close",
+          "summary": "Close the session and release background IPC resources.",
+          "parameters": [],
+          "return_type": "None",
+          "returns": [],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "flush_ipc",
+          "summary": "Wait for queued IPC events to be processed.",
+          "parameters": [
+            {
+              "name": "timeout",
+              "annotation": "float",
+              "kind": "positional_or_keyword",
+              "required": false,
+              "default": 0.5,
+              "description": "Maximum seconds to wait."
+            }
+          ],
+          "return_type": "bool",
+          "returns": [
+            {
+              "name": "bool",
+              "type": "",
+              "description": "``True`` when the IPC queue drained within ``timeout``."
+            }
+          ],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "get_artifact",
+          "summary": "Return a registered artifact by identifier.",
+          "parameters": [
+            {
+              "name": "artifact_id",
+              "annotation": "str",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": "Identifier of the artifact."
+            }
+          ],
+          "return_type": "StatefulArtifact",
+          "returns": [
+            {
+              "name": "StatefulArtifact",
+              "type": "",
+              "description": "The registered artifact."
+            }
+          ],
+          "raises": [
+            {
+              "name": "KeyError",
+              "type": "",
+              "description": "If no artifact with that identifier is registered."
+            }
+          ],
+          "examples": []
+        },
+        {
+          "name": "inspect_state",
+          "summary": "Return a JSON-serializable state snapshot of all registered session artifacts.",
+          "parameters": [],
+          "return_type": "dict[str, Any]",
+          "returns": [
+            {
+              "name": "dict[str, Any]",
+              "type": "",
+              "description": "Aggregated workspace metadata and per-artifact state trees."
+            }
+          ],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "register",
+          "summary": "Register a ``Canvas`` or ``Document`` artifact with this session.",
+          "parameters": [
+            {
+              "name": "obj",
+              "annotation": "ArtifactT",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": "Artifact satisfying the ``StatefulArtifact`` protocol."
+            }
+          ],
+          "return_type": "ArtifactT",
+          "returns": [
+            {
+              "name": "ArtifactT",
+              "type": "",
+              "description": "The registered artifact instance for fluent chaining."
+            }
+          ],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "unregister",
+          "summary": "Remove an artifact from this session (no-op when unknown).",
+          "parameters": [
+            {
+              "name": "artifact_id",
+              "annotation": "str",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": "Identifier of the artifact to remove."
+            }
+          ],
+          "return_type": "None",
+          "returns": [],
+          "raises": [],
+          "examples": []
+        }
+      ],
+      "examples": []
+    },
+    {
+      "class_name": "Track",
+      "module": "openstudio.timeline.tracks",
+      "summary": "Represent a z-ordered timeline layer track holding non-overlapping ``Clip`` objects.",
+      "constructor": {
+        "name": "__init__",
+        "summary": "Initialize self.  See help(type(self)) for accurate signature.",
+        "parameters": [
+          {
+            "name": "id",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "<factory>",
+            "description": ""
+          },
+          {
+            "name": "z_index",
+            "annotation": "int",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 0,
+            "description": ""
+          },
+          {
+            "name": "clips",
+            "annotation": "list[Clip]",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "<factory>",
+            "description": ""
+          }
+        ],
+        "return_type": "None",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      "properties": [],
+      "methods": [
+        {
+          "name": "to_dict",
+          "summary": "Serialize track ordering and clips into a JSON-compatible dictionary.",
+          "parameters": [],
+          "return_type": "dict[str, Any]",
+          "returns": [],
+          "raises": [],
+          "examples": []
+        }
+      ],
+      "examples": []
+    },
+    {
+      "class_name": "Clip",
+      "module": "openstudio.timeline.tracks",
+      "summary": "Represent a timed visual element placed on a ``Timeline`` ``Track``.",
+      "constructor": {
+        "name": "__init__",
+        "summary": "Initialize self.  See help(type(self)) for accurate signature.",
+        "parameters": [
+          {
+            "name": "source",
+            "annotation": "ClipSource",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "start",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 0.0,
+            "description": ""
+          },
+          {
+            "name": "duration",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 1.0,
+            "description": ""
+          },
+          {
+            "name": "x",
+            "annotation": "AnimatableFloat",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 0.0,
+            "description": ""
+          },
+          {
+            "name": "y",
+            "annotation": "AnimatableFloat",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 0.0,
+            "description": ""
+          },
+          {
+            "name": "opacity",
+            "annotation": "AnimatableFloat",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 1.0,
+            "description": ""
+          },
+          {
+            "name": "scale",
+            "annotation": "AnimatableFloat",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 1.0,
+            "description": ""
+          },
+          {
+            "name": "rotation",
+            "annotation": "AnimatableFloat",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 0.0,
+            "description": ""
+          },
+          {
+            "name": "transition_in",
+            "annotation": "Transition | None",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "id",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "<factory>",
+            "description": ""
+          }
+        ],
+        "return_type": "None",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      "properties": [
+        {
+          "name": "end",
+          "type": "float",
+          "summary": "Return the exclusive end timestamp (``start + duration``) in seconds."
+        }
+      ],
+      "methods": [
+        {
+          "name": "evaluate_transform",
+          "summary": "Evaluate animated ``x``, ``y``, ``opacity``, ``scale``, and ``rotation`` at ``t``.",
+          "parameters": [
+            {
+              "name": "t",
+              "annotation": "float",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": ""
+            }
+          ],
+          "return_type": "dict[str, float]",
+          "returns": [],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "is_active",
+          "summary": "Return ``True`` when timeline timestamp ``t`` falls inside ``[start, end)``.",
+          "parameters": [
+            {
+              "name": "t",
+              "annotation": "float",
+              "kind": "positional_or_keyword",
+              "required": true,
+              "default": null,
+              "description": ""
+            }
+          ],
+          "return_type": "bool",
+          "returns": [],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "to_dict",
+          "summary": "Serialize clip metadata and animated property tracks into a JSON-compatible dict.",
+          "parameters": [],
+          "return_type": "dict[str, Any]",
+          "returns": [],
+          "raises": [],
+          "examples": []
+        }
+      ],
+      "examples": []
+    },
+    {
+      "class_name": "Keyframe",
+      "module": "openstudio.timeline.keyframes",
+      "summary": "Represent a timed scalar animation keyframe with an easing curve.",
+      "constructor": {
+        "name": "__init__",
+        "summary": "Initialize self.  See help(type(self)) for accurate signature.",
+        "parameters": [
+          {
+            "name": "time",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "value",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "easing",
+            "annotation": "Easing | str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "linear",
+            "description": ""
+          }
+        ],
+        "return_type": "None",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      "properties": [],
+      "methods": [
+        {
+          "name": "to_dict",
+          "summary": "Serialize keyframe into a JSON-compatible dictionary.",
+          "parameters": [],
+          "return_type": "dict[str, Any]",
+          "returns": [],
+          "raises": [],
+          "examples": []
+        }
+      ],
+      "examples": []
+    },
+    {
+      "class_name": "Easing",
+      "module": "openstudio.timeline.keyframes",
+      "summary": "Enumerate supported keyframe interpolation easing curves.",
+      "constructor": {
+        "name": "__init__",
+        "summary": "Initialize self.  See help(type(self)) for accurate signature.",
+        "parameters": [
+          {
+            "name": "args",
+            "annotation": "Any",
+            "kind": "var_positional",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "kwds",
+            "annotation": "Any",
+            "kind": "var_keyword",
+            "required": false,
+            "default": null,
+            "description": ""
+          }
+        ],
+        "return_type": "Any",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      "properties": [],
+      "methods": [],
+      "examples": []
+    },
+    {
+      "class_name": "Transition",
+      "module": "openstudio.timeline.tracks",
+      "summary": "Specify an entry transition effect applied at the start of a ``Clip``.",
+      "constructor": {
+        "name": "__init__",
+        "summary": "Initialize self.  See help(type(self)) for accurate signature.",
+        "parameters": [
+          {
+            "name": "kind",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "cut",
+            "description": ""
+          },
+          {
+            "name": "duration",
+            "annotation": "float",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": 0.0,
+            "description": ""
+          }
+        ],
+        "return_type": "None",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      "properties": [],
+      "methods": [
+        {
+          "name": "to_dict",
+          "summary": "Serialize transition specification into a JSON-compatible dictionary.",
+          "parameters": [],
+          "return_type": "dict[str, Any]",
+          "returns": [],
+          "raises": [],
+          "examples": []
+        }
+      ],
+      "examples": []
+    }
+  ]
+}

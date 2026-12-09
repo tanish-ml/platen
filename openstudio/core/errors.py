@@ -259,6 +259,38 @@ class InvalidTransactionError(OpenStudioError):
         )
 
 
+class TimelineOverlapError(OpenStudioError):
+    """Signal overlapping clips on the same ``Timeline`` track or duration bound violation.
+
+    Parameters
+    ----------
+    message : str
+        Diagnostic message detailing overlapping clip IDs and time range in seconds.
+    remediation : str or None, default=None
+        Suggested clip ``start`` adjustment or separate track placement.
+    suggestion : str or None, default=None
+        Optional alias for ``remediation``.
+    details : dict[str, Any] or None, default=None
+        Structured timing payload with track ID, clip IDs, and overlap duration.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        remediation: str | None = None,
+        suggestion: str | None = None,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(
+            message,
+            code="OS-E301",
+            remediation=remediation,
+            suggestion=suggestion,
+            details=details,
+        )
+
+
 __all__ = [
     "ContrastError",
     "InvalidTransactionError",
@@ -267,4 +299,5 @@ __all__ = [
     "LayoutOverflowError",
     "OpenStudioError",
     "SpatialBoundsError",
+    "TimelineOverlapError",
 ]
