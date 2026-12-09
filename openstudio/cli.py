@@ -1,0 +1,156 @@
+"""Unified command-line interface for running OpenStudio scripts, schemas, MCP, and viewport."""
+
+from __future__ import annotations
+
+import argparse
+import importlib
+import json
+import runpy
+import subprocess
+import sys
+from collections.abc import Sequence
+from pathlib import Path
+
+from openstudio import Canvas, Document, FontRegistry, FontStyle
+
+
+def _cmd_run(script: str) -> int:
+    """Execute a Python script file using the current OpenStudio environment."""
+    script_path = Path(script)
+    if not script_path.exists():
+        print(f"Error: script not found: {script_path}", file=sys.stderr)
+        return 1
+    runpy.run_path(str(script_path), run_name="__main__")
+    return 0
+
+
+def _cmd_schemas(*, verify: bool) -> int:
+    """Generate or verify JSON API schemas via ``agent_kit.generate_schemas``."""
+    mod = importlib.import_module("agent_kit.generate_schemas")
+    if verify:
+        ok = bool(mod.verify_api_schemas())
+        if not ok:
+            print("Schema verification failed: regenerate with `openstudio schemas`.")
+            return 1
+        print("Schema verification passed.")
+        return 0
+    written: dict[str, Path] = mod.export_api_schemas()
+    for key, path in written.items():
+        print(f"Wrote {key} schema -> {path}")
+    return 0
+
+
+def _cmd_mcp() -> int:
+    """Launch the stdio OpenStudio MCP server."""
+    from openstudio.mcp_server import run_stdio_server
+
+    run_stdio_server()
+    return 0
+
+
+def _cmd_viewport(*, host: str, port: int) -> int:
+    """Launch the optional decoupled PySide6 live desktop viewport."""
+    mod = importlib.import_module("desktop_app.main")
+    return int(mod.launch_viewport(host=host, port=port))
+
+
+def _cmd_doctor() -> int:
+    """Run headless environment diagnostics and print a JSON health report."""
+    ttf_sans = FontRegistry.resolve_ttf_path("sans", FontStyle.REGULAR)
+    ttf_mono = FontRegistry.resolve_ttf_path("mono", FontStyle.REGULAR)
+    canvas = Canvas(128, 64, background="#0F172A", id="doctor_canvas")
+    with canvas.transaction("smoke"):
+        canvas.add_text("OK", font_size=18, color="#FFFFFF")
+    arr = canvas.render_array()
+
+    doc = Document(size="A4", title="Doctor Smoke")
+    with doc.transaction("smoke"):
+        doc.add_heading("OpenStudio Doctor", level=1)
+    pdf_ok = doc.render_pdf_bytes().startswith(b"%PDF-")
+
+    proc = subprocess.run(
+        [sys.executable, "-c", "import sys, openstudio; assert 'PySide6' not in sys.modules"],
+        check=False,
+        capture_output=True,
+    )
+    headless_isolated = proc.returncode == 0
+    report = {
+        "python": sys.version.split()[0],
+        "headless_isolated": headless_isolated,
+        "ttf_sans": str(ttf_sans),
+        "ttf_mono": str(ttf_mono),
+        "canvas_smoke_shape": list(arr.shape),
+        "document_pdf_ok": pdf_ok,
+        "status": "OK" if (headless_isolated and pdf_ok) else "WARN",
+    }
+    print(json.dumps(report, indent=2))
+    return 0 if report["status"] == "OK" else 1
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """Build the ``openstudio`` CLI argument parser.
+
+    Returns
+    -------
+    argparse.ArgumentParser
+        Configured CLI parser supporting ``run``, ``schemas``, ``mcp``, ``viewport``,
+        and ``doctor`` subcommands.
+    """
+    parser = argparse.ArgumentParser(
+        prog="openstudio",
+        description="OpenStudio AI-Native Headless Creative & Productivity CLI",
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    run_p = sub.add_parser("run", help="Execute an OpenStudio Python script.")
+    run_p.add_argument("script", help="Path to the Python script to execute.")
+
+    schema_p = sub.add_parser("schemas", help="Generate or verify JSON API schemas.")
+    schema_p.add_argument(
+        "--verify",
+        action="store_true",
+        help="Verify on-disk schemas match live SDK docstrings.",
+    )
+
+    sub.add_parser("mcp", help="Start the stdio Model Context Protocol (MCP) server.")
+
+    vp_p = sub.add_parser("viewport", help="Launch the optional PySide6 live viewport.")
+    vp_p.add_argument("--host", default="127.0.0.1", help="WebSocket bind host.")
+    vp_p.add_argument("--port", type=int, default=8765, help="WebSocket bind port.")
+
+    sub.add_parser("doctor", help="Verify headless isolation, bundled fonts, and engines.")
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Run the OpenStudio CLI entry point.
+
+    Parameters
+    ----------
+    argv : Sequence[str] or None, default=None
+        Optional CLI arguments; defaults to ``sys.argv[1:]``.
+
+    Returns
+    -------
+    int
+        Process exit code (``0`` on success).
+    """
+    parser = build_parser()
+    args = parser.parse_args(list(argv) if argv is not None else None)
+    if args.command == "run":
+        return _cmd_run(args.script)
+    if args.command == "schemas":
+        return _cmd_schemas(verify=bool(args.verify))
+    if args.command == "mcp":
+        return _cmd_mcp()
+    if args.command == "viewport":
+        return _cmd_viewport(host=str(args.host), port=int(args.port))
+    if args.command == "doctor":
+        return _cmd_doctor()
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+
+__all__ = ["build_parser", "main"]

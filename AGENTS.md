@@ -690,3 +690,34 @@ with canvas.transaction(label="compose_with_footer", validate_bounds=True):
   - `doc.add_callout(title, body, variant="info" | "success" | "warning" | "accent")`
   - `doc.set_header(text, align="right")` and `doc.set_footer("Page {page} of {total}", align="center")`
   - `Document.from_markdown(md_text, size="A4")`
+
+
+---
+
+## 7. Native MCP Server & Unified CLI
+
+OpenStudio ships a built-in stdio **Model Context Protocol (MCP)** server and unified `openstudio` CLI:
+
+```powershell
+# Health check (verifies headless isolation, bundled TTFs, Canvas & Document)
+.\.venv\Scripts\openstudio.exe doctor
+
+# Execute any OpenStudio script or verify schemas
+.\.venv\Scripts\openstudio.exe run agent_kit\recipes\01_launch_banner.py
+.\.venv\Scripts\openstudio.exe schemas --verify
+
+# Launch stdio MCP server (for Claude Desktop, Cursor, Gemini CLI, etc.)
+.\.venv\Scripts\openstudio.exe mcp
+```
+
+Example MCP client JSON configuration:
+```json
+{
+  "mcpServers": {
+    "openstudio": {
+      "command": "openstudio",
+      "args": ["mcp"]
+    }
+  }
+}
+```
