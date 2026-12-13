@@ -158,6 +158,140 @@ def _check_x_label_collisions(
         prev_lbl = lbl
 
 
+def _compute_y_domain(
+    all_vals: Sequence[float],
+    *,
+    y_min: float | None = None,
+    y_max: float | None = None,
+    y_auto_domain: bool = False,
+) -> tuple[float, float]:
+    """Compute ``(lo, hi)`` Y-axis bounds with explicit overrides or padded auto-zoom."""
+    vals = list(all_vals) if all_vals else [0.0, 1.0]
+    data_min = min(vals)
+    data_max = max(vals)
+    if y_auto_domain:
+        span = max(data_max - data_min, abs(data_max) * 0.1, 1e-6)
+        pad = span * 0.12
+        lo = data_min - pad if y_min is None else float(y_min)
+        hi = data_max + pad if y_max is None else float(y_max)
+    else:
+        lo = min(0.0, data_min) if y_min is None else float(y_min)
+        hi = max(data_max, lo + 1e-6) if y_max is None else float(y_max)
+    if hi <= lo:
+        hi = lo + 1e-6
+    return lo, hi
+
+
+def _draw_legend_pills(
+    c: Canvas,
+    series_names: Sequence[str],
+    palette: Sequence[str],
+    st: Style,
+    *,
+    pad_r: float,
+    y: float = 18.0,
+) -> None:
+    """Render right-aligned non-overlapping legend pills for chart series."""
+    cursor_right = float(c.width) - pad_r
+    for s_idx in range(len(series_names) - 1, -1, -1):
+        label = series_names[s_idx][:18]
+        col = palette[s_idx]
+        text_w = FontRegistry.measure_pil_text_width(
+            label, family="mono", style=FontStyle.REGULAR, font_size=11.0
+        )
+        pill_w = 10.0 + 7.0 + text_w + 18.0
+        pill_x = max(8.0, cursor_right - pill_w)
+        c.add_shape(
+            "rect",
+            x=pill_x,
+            y=y,
+            width=pill_w,
+            height=24.0,
+            fill=st.palette.surface,
+            stroke=st.palette.border_subtle,
+            stroke_width=1.0,
+            corner_radius=12.0,
+            id=f"leg_pill_{s_idx}",
+        )
+        c.add_shape(
+            "circle",
+            x=pill_x + 8.0,
+            y=y + 7.0,
+            width=10.0,
+            height=10.0,
+            fill=col,
+            id=f"leg_b_{s_idx}",
+        )
+        c.add_text(
+            label,
+            x=pill_x + 23.0,
+            y=y + 5.0,
+            font_family="mono",
+            font_size=11,
+            color=st.palette.text_primary,
+            id=f"leg_t_{s_idx}",
+        )
+        cursor_right = pill_x - 8.0
+
+
+def _draw_annotations(
+    c: Canvas,
+    annotations: Sequence[Mapping[str, Any]],
+    labels: Sequence[str],
+    xs: Sequence[float],
+    lo: float,
+    hi: float,
+    pad_t: float,
+    plot_h: float,
+    st: Style,
+) -> None:
+    """Render callout annotation badges anchored to chart ``(x, y)`` coordinates."""
+    for a_idx, ann in enumerate(annotations):
+        raw_x = ann.get("x", 0)
+        if isinstance(raw_x, str) and raw_x in labels:
+            pt_idx = labels.index(raw_x)
+        else:
+            pt_idx = max(0, min(len(xs) - 1, int(raw_x))) if xs else 0
+        if not xs:
+            continue
+        ax = xs[pt_idx]
+        ay_val = float(ann.get("y", lo))
+        ay = pad_t + plot_h * (1.0 - (ay_val - lo) / (hi - lo))
+        text = str(ann.get("text", "")).strip()
+        if not text:
+            continue
+        accent = str(ann.get("color", st.palette.accent_bright))
+        tw = FontRegistry.measure_pil_text_width(
+            text, family="mono", style=FontStyle.BOLD, font_size=11.0
+        )
+        bw = tw + 16.0
+        bh = 22.0
+        bx = max(8.0, min(float(c.width) - bw - 8.0, ax - bw / 2.0))
+        by = max(pad_t + 2.0, ay - bh - 12.0)
+        c.add_shape(
+            "rect",
+            x=bx,
+            y=by,
+            width=bw,
+            height=bh,
+            fill=st.palette.surface,
+            stroke=accent,
+            stroke_width=1.2,
+            corner_radius=6.0,
+            id=f"ann_bg_{a_idx}",
+        )
+        c.add_text(
+            text,
+            x=bx + 8.0,
+            y=by + 4.0,
+            font_family="mono",
+            font_style=FontStyle.BOLD,
+            font_size=11,
+            color=st.palette.text_primary,
+            id=f"ann_txt_{a_idx}",
+        )
+
+
 @dataclass(slots=True)
 class BarChart:
     """Style-locked multi-series vertical bar chart with ``from_df()`` and ``OS-E002/E003``."""
@@ -169,6 +303,13 @@ class BarChart:
     height: int = 440
     style: Style | str | None = None
     colors: list[str] | None = None
+    y_min: float | None = None
+    y_max: float | None = None
+    y_auto_domain: bool = False
+    show_legend: bool | None = None
+    annotations: list[dict[str, Any]] = field(default_factory=list)
+    direct_labels: bool = False
+    transparent_bg: bool = False
     check_collisions: bool = True
     check_contrast: bool = True
 
@@ -184,6 +325,13 @@ class BarChart:
         height: int = 440,
         style: Style | str | None = None,
         colors: list[str] | None = None,
+        y_min: float | None = None,
+        y_max: float | None = None,
+        y_auto_domain: bool = False,
+        show_legend: bool | None = None,
+        annotations: list[dict[str, Any]] | None = None,
+        direct_labels: bool = False,
+        transparent_bg: bool = False,
         check_collisions: bool = True,
     ) -> BarChart:
         """Construct a ``BarChart`` directly from a ``DataFrame``, ``ndarray``, or mapping."""
@@ -196,25 +344,40 @@ class BarChart:
             height=height,
             style=style,
             colors=colors,
+            y_min=y_min,
+            y_max=y_max,
+            y_auto_domain=y_auto_domain,
+            show_legend=show_legend,
+            annotations=list(annotations) if annotations else [],
+            direct_labels=direct_labels,
+            transparent_bg=transparent_bg,
             check_collisions=check_collisions,
         )
 
     def render_canvas(self) -> Canvas:
         """Compile this bar chart into a deterministic ``Canvas``."""
         st = _resolve_style(self.style)
-        bg = st.palette.bg_primary
+        bg = "#00000000" if self.transparent_bg else st.palette.bg_primary
         palette = _series_palette(st, self.colors, len(self.series))
-        if self.check_contrast:
+        if self.check_contrast and not self.transparent_bg:
             _validate_series_contrast(palette, bg)
 
         c = Canvas(self.width, self.height, background=bg, id="bar_chart")
-        pad_l, pad_r, pad_t, pad_b = 76.0, 32.0, 68.0 if self.title else 28.0, 56.0
+        draw_legend = self.show_legend if self.show_legend is not None else (len(self.series) > 1)
+        pad_l, pad_r, pad_t, pad_b = (
+            76.0,
+            32.0,
+            68.0 if (self.title or draw_legend) else 28.0,
+            56.0,
+        )
         plot_w = max(80.0, self.width - pad_l - pad_r)
         plot_h = max(80.0, self.height - pad_t - pad_b)
         n_groups = max(1, len(self.labels))
         n_series = max(1, len(self.series))
         all_vals = [v for vals in self.series.values() for v in vals] or [1.0]
-        max_val = max(max(all_vals), 1e-6)
+        lo, hi = _compute_y_domain(
+            all_vals, y_min=self.y_min, y_max=self.y_max, y_auto_domain=self.y_auto_domain
+        )
         group_w = plot_w / n_groups
         centers = [pad_l + (i + 0.5) * group_w for i in range(len(self.labels))]
         _check_x_label_collisions(
@@ -246,7 +409,7 @@ class BarChart:
                     id=f"grid_{tick_i}",
                 )
                 c.add_text(
-                    f"{max_val * frac:.1f}",
+                    f"{lo + (hi - lo) * frac:.1f}",
                     x=12.0,
                     y=max(0.0, gy - 7.0),
                     font_family="mono",
@@ -257,10 +420,11 @@ class BarChart:
 
             inner_w = group_w * 0.72
             bar_w = max(6.0, inner_w / n_series - 4.0)
-            for s_idx, (s_name, vals) in enumerate(self.series.items()):
+            for s_idx, vals in enumerate(self.series.values()):
                 col = palette[s_idx]
                 for g_idx, val in enumerate(vals[:n_groups]):
-                    bh = max(2.0, (max(0.0, val) / max_val) * plot_h)
+                    norm = max(0.0, min(1.0, (val - lo) / (hi - lo)))
+                    bh = max(2.0, norm * plot_h)
                     bx = pad_l + g_idx * group_w + (group_w - inner_w) / 2.0 + s_idx * (bar_w + 4.0)
                     by = pad_t + plot_h - bh
                     c.add_shape(
@@ -273,20 +437,26 @@ class BarChart:
                         corner_radius=4.0,
                         id=f"bar_{s_idx}_{g_idx}",
                     )
-                if len(self.series) > 1:
-                    lx = self.width - pad_r - 120.0 * (len(self.series) - s_idx)
-                    c.add_shape(
-                        "rect", x=lx, y=24.0, width=10.0, height=10.0, fill=col, id=f"leg_b_{s_idx}"
-                    )
-                    c.add_text(
-                        s_name[:12],
-                        x=lx + 16.0,
-                        y=21.0,
-                        font_family="mono",
-                        font_size=11,
-                        color=st.palette.text_secondary,
-                        id=f"leg_t_{s_idx}",
-                    )
+                    if self.direct_labels:
+                        vtxt = f"{val:.1f}"
+                        vtw = FontRegistry.measure_pil_text_width(
+                            vtxt, family="mono", font_size=10.0
+                        )
+                        c.add_text(
+                            vtxt,
+                            x=max(4.0, bx + (bar_w - vtw) / 2.0),
+                            y=max(pad_t, by - 14.0),
+                            font_family="mono",
+                            font_size=10,
+                            color=st.palette.text_primary,
+                            id=f"dval_{s_idx}_{g_idx}",
+                        )
+            if draw_legend:
+                _draw_legend_pills(c, list(self.series.keys()), palette, st, pad_r=pad_r)
+            if self.annotations:
+                _draw_annotations(
+                    c, self.annotations, self.labels, centers, lo, hi, pad_t, plot_h, st
+                )
 
             for idx, (lbl, cx) in enumerate(zip(self.labels, centers, strict=True)):
                 tw = FontRegistry.measure_pil_text_width(lbl, family="mono", font_size=12.0)
@@ -318,6 +488,13 @@ class LineChart:
     style: Style | str | None = None
     colors: list[str] | None = None
     fill_area: bool = False
+    y_min: float | None = None
+    y_max: float | None = None
+    y_auto_domain: bool = False
+    show_legend: bool | None = None
+    annotations: list[dict[str, Any]] = field(default_factory=list)
+    direct_labels: bool = False
+    transparent_bg: bool = False
     check_collisions: bool = True
     check_contrast: bool = True
 
@@ -333,6 +510,13 @@ class LineChart:
         height: int = 440,
         style: Style | str | None = None,
         colors: list[str] | None = None,
+        y_min: float | None = None,
+        y_max: float | None = None,
+        y_auto_domain: bool = False,
+        show_legend: bool | None = None,
+        annotations: list[dict[str, Any]] | None = None,
+        direct_labels: bool = False,
+        transparent_bg: bool = False,
         check_collisions: bool = True,
     ) -> LineChart:
         """Construct a ``LineChart`` directly from a ``DataFrame``, ``ndarray``, or mapping."""
@@ -345,19 +529,30 @@ class LineChart:
             height=height,
             style=style,
             colors=colors,
+            y_min=y_min,
+            y_max=y_max,
+            y_auto_domain=y_auto_domain,
+            show_legend=show_legend,
+            annotations=list(annotations) if annotations else [],
+            direct_labels=direct_labels,
+            transparent_bg=transparent_bg,
             check_collisions=check_collisions,
         )
 
     def render_canvas(self) -> Canvas:
         """Compile this line/area chart into a deterministic ``Canvas``."""
         st = _resolve_style(self.style)
-        bg = st.palette.bg_primary
+        bg = "#00000000" if self.transparent_bg else st.palette.bg_primary
         palette = _series_palette(st, self.colors, len(self.series))
-        if self.check_contrast:
+        if self.check_contrast and not self.transparent_bg:
             _validate_series_contrast(palette, bg)
 
         c = Canvas(self.width, self.height, background=bg, id="line_chart")
-        pad_l, pad_r, pad_t, pad_b = 76.0, 32.0, 68.0 if self.title else 28.0, 56.0
+        draw_legend = self.show_legend if self.show_legend is not None else (len(self.series) > 1)
+        pad_l = 76.0
+        pad_r = 76.0 if self.direct_labels else 32.0
+        pad_t = 68.0 if (self.title or draw_legend) else 28.0
+        pad_b = 56.0
         plot_w = max(80.0, self.width - pad_l - pad_r)
         plot_h = max(80.0, self.height - pad_t - pad_b)
         n_pts = max(2, len(self.labels))
@@ -367,8 +562,9 @@ class LineChart:
         )
 
         all_vals = [v for vals in self.series.values() for v in vals] or [0.0, 1.0]
-        lo = min(0.0, min(all_vals))
-        hi = max(max(all_vals), lo + 1e-6)
+        lo, hi = _compute_y_domain(
+            all_vals, y_min=self.y_min, y_max=self.y_max, y_auto_domain=self.y_auto_domain
+        )
 
         with c.transaction("render_line_chart", validate_bounds=False):
             if self.title:
@@ -443,6 +639,23 @@ class LineChart:
                         fill=col,
                         id=f"pt_{s_idx}_{p_idx}",
                     )
+                if self.direct_labels and pts and vals:
+                    lx, ly = pts[-1]
+                    c.add_text(
+                        f"{vals[-1]:.1f}",
+                        x=min(float(self.width) - 48.0, lx + 8.0),
+                        y=max(pad_t, ly - 7.0),
+                        font_family="mono",
+                        font_style=FontStyle.BOLD,
+                        font_size=11,
+                        color=col,
+                        id=f"dval_{s_idx}",
+                    )
+
+            if draw_legend:
+                _draw_legend_pills(c, list(self.series.keys()), palette, st, pad_r=32.0)
+            if self.annotations:
+                _draw_annotations(c, self.annotations, self.labels, xs, lo, hi, pad_t, plot_h, st)
 
             for idx, (lbl, cx) in enumerate(zip(self.labels, xs, strict=True)):
                 tw = FontRegistry.measure_pil_text_width(lbl, family="mono", font_size=12.0)

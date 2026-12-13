@@ -543,11 +543,16 @@ doc.export_pages_png("workspace/q4_report_pages", prefix="page", dpi=144)
 #### Canonical `Timeline` Signatures
 ```python
 Timeline(width=1280, height=720, fps=30, background="#0F172A", *, theme=None, id=None, session=None)
-with timeline.transaction(label="edit", validate_timing=True): ...
+with timeline.transaction(label="edit", validate_overlaps=True, validate_sync=False): ...
 timeline.add_track(track_id: str, *, z_index: int | None = None) -> Track
-timeline.add_clip(track_id, source, *, start=0.0, duration=2.0, transition=None, id=None) -> Clip
-track.append_clip(source, duration: float, *, transition=None, id=None) -> Clip
+timeline.add_clip(
+    track_id, source, *, start=0.0, duration=1.0,
+    x=0.0, y=0.0, opacity=1.0, scale=1.0, rotation=0.0,
+    transition_in=None, id=None,
+) -> Clip  # x/y/opacity/scale/rotation accept floats or list[Keyframe]
+track.append_clip(source, duration: float, *, transition=None, overlap_transition=0.0, id=None) -> Clip
 track.add_pause(seconds: float) -> float
+AnimatedHtmlClip(markup, *, duration=3.0, style=None, css_vars_fn=None, beat_times=(), quantize_steps=None)
 timeline.camera.add_keyframe(t: float, *, x=0.0, y=0.0, zoom=1.0, rotation=0.0, easing="ease_in_out")
 timeline.add_captions(captions: list[Caption], *, style="pill_dark" | "bold_outline" | "minimal")
 timeline.add_audio_clip(AudioClip.tone(freq_hz=440.0, duration=1.0, start=0.0, gain_db=-8.0))
@@ -561,16 +566,27 @@ timeline.export_srt("workspace/teaser.srt")
 
 #### Runnable `Timeline` Idiom
 ```python
-from openstudio import AudioClip, Caption, Canvas, Keyframe, Timeline
+from openstudio import AnimatedHtmlClip, AudioClip, Caption, Keyframe, Timeline
 
-scene = Canvas(width=640, height=360, background="#0F172A", id="intro_card")
-with scene.transaction("card"):
-    scene.add_text("OPENSTUDIO", x=180, y=150, font_size=44, color="#38BDF8", id="logo")
+html_clip = AnimatedHtmlClip(
+    "<div class='w-full h-full flex items-center justify-center font-heading text-2xl' "
+    "style='transform: scale(calc(1 + 0.08 * var(--beat-pulse)));'>OPENSTUDIO v2.1</div>",
+    duration=2.0,
+    style="MidnightPro",
+    beat_times=[0.0, 0.5, 1.0, 1.5],
+    quantize_steps=16,
+)
 
 tl = Timeline(width=640, height=360, fps=24, background="#0B1120", id="teaser")
-with tl.transaction("sequence"):
-    clip = tl.add_clip("main", scene, start=0.0, duration=2.0, id="c1")
-    clip.opacity_track = [Keyframe(0.0, 0.0, "ease_out"), Keyframe(0.5, 1.0)]
+with tl.transaction("sequence", validate_sync=True):
+    tl.add_clip(
+        "main",
+        html_clip,
+        start=0.0,
+        duration=2.0,
+        opacity=[Keyframe(0.0, 0.0, "ease_out"), Keyframe(0.5, 1.0)],
+        id="c1",
+    )
     tl.camera.add_keyframe(0.0, zoom=1.0)
     tl.camera.add_keyframe(2.0, zoom=1.15, easing="ease_in_out")
     tl.add_captions([Caption(0.2, 1.8, "Headless Motion Engine", highlight_word="Motion")])

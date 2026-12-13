@@ -162,6 +162,8 @@ class BulletList(Block):
     color: str = "#334155"
     indent: float = 18.0
     item_gap: float = 6.0
+    ordered: bool = False
+    start_index: int = 1
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize bullet list attributes into a JSON-compatible dictionary."""
@@ -173,6 +175,8 @@ class BulletList(Block):
                 "color": self.color,
                 "indent": self.indent,
                 "item_gap": self.item_gap,
+                "ordered": self.ordered,
+                "start_index": self.start_index,
             }
         )
         return data

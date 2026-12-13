@@ -155,6 +155,7 @@ from openstudio.templates import (
 from openstudio.timeline import (
     AnimatedChartClip,
     AnimatedCounterClip,
+    AnimatedHtmlClip,
     AudioClip,
     AudioCue,
     AudioTrack,
@@ -177,6 +178,7 @@ __all__ = [
     "Anchor",
     "AnimatedChartClip",
     "AnimatedCounterClip",
+    "AnimatedHtmlClip",
     "AreaChart",
     "ArrowHead",
     "AudioClip",

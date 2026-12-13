@@ -90,17 +90,27 @@ def _draw_text_lines(
     ascent_offset = font_size * 0.82
 
     cursor_y = top_y
+    symbol_fallback_path = FontRegistry.resolve_symbol_fallback_path()
+    primary_cps = FontRegistry._load_font_codepoints(FontRegistry.resolve_ttf_path(family, style))
     for line in lines:
         if line:
+            active_font = font_name
+            active_family = family
+            if symbol_fallback_path is not None and any(
+                not ch.isspace() and ord(ch) not in primary_cps for ch in line
+            ):
+                active_font = FontRegistry.resolve_reportlab_name(str(symbol_fallback_path), style)
+                active_family = str(symbol_fallback_path)
+            pdf.setFont(active_font, font_size)
             baseline_rl = page_height - (cursor_y + ascent_offset)
             if align == "center":
                 line_w = FontRegistry.measure_text(
-                    line, family=family, style=style, font_size=font_size
+                    line, family=active_family, style=style, font_size=font_size
                 )[0]
                 draw_x = x + max(0.0, (width - line_w) / 2.0)
             elif align == "right":
                 line_w = FontRegistry.measure_text(
-                    line, family=family, style=style, font_size=font_size
+                    line, family=active_family, style=style, font_size=font_size
                 )[0]
                 draw_x = x + max(0.0, width - line_w)
             else:
@@ -580,7 +590,7 @@ def _draw_layout_box(pdf: rl_canvas.Canvas, box: LayoutBox, page_height: float) 
         font_name = FontRegistry.resolve_reportlab_name("sans", FontStyle.REGULAR)
         text_width = max(20.0, rect.width - block.indent)
         cursor_y = rect.top
-        for item in block.items:
+        for item_idx, item in enumerate(block.items):
             lines, _, item_h = FontRegistry.wrap_and_measure_text(
                 item,
                 family="sans",
@@ -592,7 +602,9 @@ def _draw_layout_box(pdf: rl_canvas.Canvas, box: LayoutBox, page_height: float) 
             pdf.setFillColor(_rl_color(block.color))
             pdf.setFont(font_name, block.font_size)
             bullet_baseline = page_height - (cursor_y + block.font_size * 0.82)
-            pdf.drawString(rect.left + 4.0, bullet_baseline, "\u2022")
+            marker = f"{block.start_index + item_idx}." if block.ordered else "\u2022"
+            marker_x = rect.left + (1.0 if block.ordered else 4.0)
+            pdf.drawString(marker_x, bullet_baseline, marker)
             _draw_text_lines(
                 pdf,
                 lines,

@@ -28,6 +28,7 @@ CHROMIUM_DETERMINISTIC_FLAGS: tuple[str, ...] = (
     "--font-render-hinting=none",
     "--disable-skia-runtime-opts",
     "--force-device-scale-factor=1",
+    "--allow-file-access-from-files",
     "--hide-scrollbars",
     "--no-first-run",
 )
@@ -240,6 +241,7 @@ class BrowserPool:
                     "--font-render-hinting=none",
                     "--disable-skia-runtime-opts",
                     "--force-device-scale-factor=1",
+                    "--allow-file-access-from-files",
                 ],
             }
             if self._browser_status.path:
@@ -266,6 +268,7 @@ class BrowserPool:
 
                         page.route("**/*", _route_guard)
                         page.goto(html_path.resolve().as_uri(), wait_until="load")
+                        page.evaluate("() => document.fonts ? document.fonts.ready : null")
                         page.screenshot(path=str(png_path), omit_background=True)
                     finally:
                         browser.close()

@@ -181,12 +181,121 @@ def remix_style(
     )
 
 
+_SLOT_TRAIT_HINTS: dict[str, dict[str, tuple[str, ...]]] = {
+    "palette": {
+        "warm": ("WarmStudio", "Risograph", "Bauhaus", "ArtDeco"),
+        "vintage": ("WarmStudio", "Risograph", "ArtDeco", "Bauhaus"),
+        "retro": ("Synthwave", "Risograph", "WarmStudio"),
+        "space": ("MidnightPro", "CyberNeon", "MonoBlueprint", "Synthwave"),
+        "dark": ("MidnightPro", "CyberNeon", "MonoBlueprint", "ArtDeco", "Synthwave"),
+        "light": ("SwissEditorial", "WarmStudio", "Risograph", "Bauhaus"),
+        "cool": ("MidnightPro", "MonoBlueprint", "CyberNeon"),
+        "cyber": ("CyberNeon", "Synthwave"),
+        "neon": ("CyberNeon", "Synthwave"),
+        "luxury": ("ArtDeco", "MidnightPro"),
+        "editorial": ("SwissEditorial", "WarmStudio"),
+        "brutal": ("Brutalist", "Bauhaus"),
+        "vibrant": ("Synthwave", "CyberNeon", "Risograph"),
+        "print": ("Risograph", "WarmStudio"),
+    },
+    "skeleton": {
+        "technical": ("MonoBlueprint", "SwissEditorial", "MidnightPro"),
+        "engineering": ("MonoBlueprint", "MidnightPro"),
+        "blueprint": ("MonoBlueprint",),
+        "space": ("MonoBlueprint", "MidnightPro", "CyberNeon"),
+        "editorial": ("SwissEditorial", "WarmStudio"),
+        "publishing": ("SwissEditorial",),
+        "geometric": ("Bauhaus", "SwissEditorial"),
+        "poster": ("Brutalist", "Bauhaus", "Risograph"),
+        "dense": ("MonoBlueprint", "CyberNeon", "Brutalist"),
+        "airy": ("SwissEditorial", "WarmStudio"),
+        "modern": ("MidnightPro", "SwissEditorial"),
+        "vintage": ("Risograph", "ArtDeco", "Bauhaus"),
+    },
+    "typography": {
+        "technical": ("MonoBlueprint", "CyberNeon"),
+        "mono": ("MonoBlueprint", "CyberNeon", "Brutalist"),
+        "engineering": ("MonoBlueprint",),
+        "space": ("MonoBlueprint", "MidnightPro", "CyberNeon"),
+        "editorial": ("SwissEditorial", "WarmStudio"),
+        "serif": ("WarmStudio", "ArtDeco", "Risograph", "SwissEditorial"),
+        "vintage": ("ArtDeco", "Risograph", "WarmStudio"),
+        "warm": ("WarmStudio", "Risograph"),
+        "modern": ("MidnightPro", "SwissEditorial"),
+        "brutal": ("Brutalist", "Bauhaus"),
+    },
+    "surface_fx": {
+        "vintage": ("Risograph", "WarmStudio", "ArtDeco"),
+        "print": ("Risograph", "WarmStudio"),
+        "grain": ("WarmStudio", "Risograph", "ArtDeco"),
+        "halftone": ("Risograph",),
+        "retro": ("Risograph", "Synthwave"),
+        "scanlines": ("CyberNeon", "Synthwave"),
+        "cyber": ("CyberNeon", "Synthwave"),
+        "space": ("MonoBlueprint", "CyberNeon", "Synthwave"),
+        "technical": ("MonoBlueprint",),
+        "blueprint": ("MonoBlueprint",),
+        "clean": ("MidnightPro", "SwissEditorial"),
+        "minimal": ("SwissEditorial", "MidnightPro"),
+    },
+    "stroke_finish": {
+        "technical": ("MonoBlueprint", "MidnightPro", "SwissEditorial"),
+        "crisp": ("MidnightPro", "SwissEditorial", "MonoBlueprint"),
+        "soft": ("WarmStudio",),
+        "warm": ("WarmStudio", "Risograph"),
+        "vintage": ("Risograph", "ArtDeco"),
+        "print": ("Risograph",),
+        "organic": ("Risograph",),
+        "brutal": ("Brutalist", "Bauhaus"),
+        "geometric": ("Bauhaus", "SwissEditorial"),
+    },
+}
+
+
+def _score_preset_for_slot(
+    style: Style,
+    tokens: set[str],
+    slot: str,
+) -> float:
+    """Compute a deterministic affinity score for ``style`` on ``slot``."""
+    score = 0.0
+    low_name = style.name.lower()
+    if low_name in tokens:
+        score += 10.0
+
+    style_traits = {v.lower() for v in style.traits.values()}
+    score += 2.0 * float(len(tokens & style_traits))
+
+    hints = _SLOT_TRAIT_HINTS.get(slot, {})
+    for tok in sorted(tokens):
+        candidates = hints.get(tok)
+        if candidates and style.name in candidates:
+            rank = candidates.index(style.name)
+            score += max(1.0, 4.0 - 0.8 * rank)
+
+    # Respect explicit dark/light mode constraints strongly on the palette slot.
+    if slot == "palette":
+        mode = style.traits.get("mode", "dark").lower()
+        if ("dark" in tokens and mode == "dark") or ("light" in tokens and mode == "light"):
+            score += 3.5
+        elif ("dark" in tokens and mode == "light") or ("light" in tokens and mode == "dark"):
+            score -= 2.5
+
+    return score
+
+
 def resolve_style(
     traits: Sequence[str] | dict[str, str],
     *,
     seed_hex: str | None = None,
 ) -> Style:
-    """Resolve semantic traits (and optional ``seed_hex``) into a validated ``Style``."""
+    """Resolve semantic traits (and optional ``seed_hex``) into a validated ``Style``.
+
+    When traits align cleanly with a single preset, returns that preset directly.
+    When multi-faceted traits span distinct aesthetic dimensions (e.g.
+    ``["vintage", "space", "warm", "technical"]``), synthesizes a validated
+    multi-parent hybrid via :func:`remix_style` with full slot-level lineage.
+    """
     tokens: set[str] = set()
     if isinstance(traits, dict):
         for k, v in traits.items():
@@ -195,31 +304,85 @@ def resolve_style(
     else:
         for item in traits:
             for part in str(item).lower().replace("-", "_").split():
-                tokens.add(part.strip(",;"))
+                cleaned = part.strip(",;")
+                if cleaned:
+                    tokens.add(cleaned)
 
-    best_style = SIGNATURE_STYLES["MidnightPro"]
-    best_score = -1
+    if not tokens:
+        return SIGNATURE_STYLES["MidnightPro"]
+
+    # Check if an exact preset name was requested or a single preset cleanly wins all tokens.
+    overall_scores: list[tuple[float, Style]] = []
     for style in SIGNATURE_STYLES.values():
         style_tokens = {style.name.lower(), *(v.lower() for v in style.traits.values())}
-        score = len(tokens & style_tokens)
-        if score > best_score:
-            best_score = score
-            best_style = style
+        exact_hits = len(tokens & style_tokens)
+        total = float(exact_hits) * 3.0
+        for slot in ("palette", "skeleton", "typography", "surface_fx", "stroke_finish"):
+            total += _score_preset_for_slot(style, tokens, slot) * 0.25
+        overall_scores.append((total, style))
+    overall_scores.sort(key=lambda pair: (-pair[0], pair[1].name))
+    best_overall = overall_scores[0][1]
+
+    # Pick the best parent independently for each of the 5 orthogonal DNA slots.
+    slot_winners: dict[str, Style] = {}
+    for slot in ("palette", "skeleton", "typography", "surface_fx", "stroke_finish"):
+        ranked = sorted(
+            SIGNATURE_STYLES.values(),
+            key=lambda st: (
+                -_score_preset_for_slot(st, tokens, slot),
+                0 if st.name == best_overall.name else 1,
+                st.name,
+            ),
+        )
+        top_score = _score_preset_for_slot(ranked[0], tokens, slot)
+        slot_winners[slot] = ranked[0] if top_score > 0.0 else best_overall
+
+    # If a single preset matches all requested traits (or fewer than 2 tokens given),
+    # return that single preset directly unless seed_hex overrides the palette.
+    unique_parents = {st.name for st in slot_winners.values()}
+    exact_overall_hits = len(
+        tokens & ({best_overall.name.lower()} | {v.lower() for v in best_overall.traits.values()})
+    )
+    single_preset_wins = (
+        best_overall.name.lower() in tokens
+        or len(unique_parents) == 1
+        or (len(tokens) <= 2 and exact_overall_hits >= len(tokens))
+    )
 
     if seed_hex is not None:
-        dark_mode = "light" not in tokens and best_style.traits.get("mode", "dark") == "dark"
-        if "dark" in tokens:
-            dark_mode = True
-        pal = StylePalette.from_seed(seed_hex, dark_mode=dark_mode)
-        return remix_style(
-            skeleton=best_style,
-            palette=pal,
-            typography=best_style,
-            surface_fx=best_style,
-            stroke_finish=best_style,
-            name=f"Resolved({best_style.name}+{seed_hex.upper()})",
+        dark_mode = "light" not in tokens and (
+            "dark" in tokens or slot_winners["palette"].traits.get("mode", "dark") == "dark"
         )
-    return best_style
+        pal = StylePalette.from_seed(seed_hex, dark_mode=dark_mode)
+        if single_preset_wins:
+            return remix_style(
+                skeleton=best_overall,
+                palette=pal,
+                typography=best_overall,
+                surface_fx=best_overall,
+                stroke_finish=best_overall,
+                name=f"Resolved({best_overall.name}+{seed_hex.upper()})",
+            )
+        return remix_style(
+            skeleton=slot_winners["skeleton"],
+            palette=pal,
+            typography=slot_winners["typography"],
+            surface_fx=slot_winners["surface_fx"],
+            stroke_finish=slot_winners["stroke_finish"],
+            name=f"Resolved({slot_winners['skeleton'].name}+{seed_hex.upper()})",
+        )
+
+    if single_preset_wins:
+        return best_overall
+
+    return remix_style(
+        skeleton=slot_winners["skeleton"],
+        palette=slot_winners["palette"],
+        typography=slot_winners["typography"],
+        surface_fx=slot_winners["surface_fx"],
+        stroke_finish=slot_winners["stroke_finish"],
+        name=f"Resolved({slot_winners['palette'].name}/{slot_winners['skeleton'].name})",
+    )
 
 
 def harmonize_svg(svg_text: str, style: Style) -> str:

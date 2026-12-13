@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, overload
 
 from openstudio.canvas.creative import SurfaceShader
 from openstudio.core.theme import BrandTheme
@@ -81,6 +82,76 @@ class StrokeFinishSpec:
                 f"Invalid finish_class {self.finish_class!r}; expected "
                 "'crisp', 'soft', 'organic', or 'brutal'."
             )
+
+
+class _StyleRemixDescriptor:
+    """Descriptor allowing ``Style.remix(...)`` on both the ``Style`` class and instances."""
+
+    @overload
+    def __get__(
+        self,
+        instance: None,
+        owner: type[Style],
+    ) -> Callable[..., Style]: ...
+
+    @overload
+    def __get__(
+        self,
+        instance: Style,
+        owner: type[Style],
+    ) -> Callable[..., Style]: ...
+
+    def __get__(
+        self,
+        instance: Style | None,
+        owner: type[Style],
+    ) -> Callable[..., Style]:
+        """Bind ``remix`` to either the ``Style`` class or a specific base ``Style`` instance."""
+        from openstudio.styles.synthesizer import remix_style
+
+        if instance is None:
+
+            def _class_remix(
+                *,
+                skeleton: str | Style = "MidnightPro",
+                palette: str | Style | StylePalette | None = None,
+                typography: str | Style | None = None,
+                surface_fx: str | Style | SurfaceFXSpec | None = None,
+                stroke_finish: str | Style | StrokeFinishSpec | None = None,
+                name: str | None = None,
+            ) -> Style:
+                return remix_style(
+                    skeleton=skeleton,
+                    palette=palette,
+                    typography=typography,
+                    surface_fx=surface_fx,
+                    stroke_finish=stroke_finish,
+                    name=name,
+                )
+
+            return _class_remix
+
+        base = instance
+
+        def _instance_remix(
+            *,
+            skeleton: str | Style | None = None,
+            palette: str | Style | StylePalette | None = None,
+            typography: str | Style | None = None,
+            surface_fx: str | Style | SurfaceFXSpec | None = None,
+            stroke_finish: str | Style | StrokeFinishSpec | None = None,
+            name: str | None = None,
+        ) -> Style:
+            return remix_style(
+                skeleton=base if skeleton is None else skeleton,
+                palette=base if palette is None else palette,
+                typography=base if typography is None else typography,
+                surface_fx=base if surface_fx is None else surface_fx,
+                stroke_finish=base if stroke_finish is None else stroke_finish,
+                name=name,
+            )
+
+        return _instance_remix
 
 
 @dataclass(frozen=True, slots=True)
@@ -275,28 +346,7 @@ class Style:
             lineage=f"Seed({hex_color.upper()})[palette] + {anchor.name}[skeleton, typography]",
         )
 
-    @classmethod
-    def remix(
-        cls,
-        *,
-        skeleton: str | Style = "MidnightPro",
-        palette: str | Style | StylePalette | None = None,
-        typography: str | Style | None = None,
-        surface_fx: str | Style | SurfaceFXSpec | None = None,
-        stroke_finish: str | Style | StrokeFinishSpec | None = None,
-        name: str | None = None,
-    ) -> Style:
-        """Synthesize a validated hybrid ``Style`` across the 5 orthogonal DNA slots."""
-        from openstudio.styles.synthesizer import remix_style
-
-        return remix_style(
-            skeleton=skeleton,
-            palette=palette,
-            typography=typography,
-            surface_fx=surface_fx,
-            stroke_finish=stroke_finish,
-            name=name,
-        )
+    remix = _StyleRemixDescriptor()
 
     @classmethod
     def resolve(

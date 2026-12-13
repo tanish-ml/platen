@@ -5,6 +5,7 @@ from __future__ import annotations
 from openstudio.timeline.audio import AudioClip, AudioTrack, detect_beats, pulse_on_beats
 from openstudio.timeline.camera import Camera2D
 from openstudio.timeline.captions import AudioCue, Caption, format_srt, render_caption_overlay
+from openstudio.timeline.html_clip import AnimatedHtmlClip
 from openstudio.timeline.keyframes import Easing, Keyframe, evaluate_easing, interpolate_keyframes
 from openstudio.timeline.manim_bridge import ManimClip
 from openstudio.timeline.sequence import Timeline, TimelineFrameAdapter
@@ -16,6 +17,7 @@ __all__ = [
     "AnimatableFloat",
     "AnimatedChartClip",
     "AnimatedCounterClip",
+    "AnimatedHtmlClip",
     "AudioClip",
     "AudioCue",
     "AudioTrack",

@@ -60,9 +60,21 @@ _TEX_SYMBOL_MAP: dict[str, str] = {
     r"\times": "\u00d7",
     r"\cdot": "\u00b7",
     r"\leq": "\u2264",
+    r"\le": "\u2264",
     r"\geq": "\u2265",
+    r"\ge": "\u2265",
     r"\neq": "\u2260",
     r"\approx": "\u2248",
+    r"\in": "\u2208",
+    r"\notin": "\u2209",
+    r"\forall": "\u2200",
+    r"\exists": "\u2203",
+    r"\nabla": "\u2207",
+    r"\partial": "\u2202",
+    r"\subset": "\u2282",
+    r"\subseteq": "\u2286",
+    r"\cup": "\u222a",
+    r"\cap": "\u2229",
     r"\Vert": "\u2016",
     r"\|": "\u2016",
     r"\qquad": "    ",
@@ -72,7 +84,18 @@ _TEX_SYMBOL_MAP: dict[str, str] = {
     r"\,": " ",
 }
 
-_SUPERSCRIPT_MAP: dict[int, int] = str.maketrans("0123456789+-=()in", "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ⁱⁿ")
+_BLACKBOARD_MAP: dict[str, str] = {
+    "R": "\u211d",
+    "Z": "\u2124",
+    "N": "\u2115",
+    "C": "\u2102",
+    "Q": "\u211a",
+    "E": "\U0001d53c",
+    "P": "\u2119",
+    "H": "\u210d",
+}
+
+_SUPERSCRIPT_MAP: dict[int, int] = str.maketrans("0123456789+-=()inT", "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ⁱⁿᵀ")
 _SUBSCRIPT_MAP: dict[int, int] = str.maketrans(
     "0123456789+-=()aeijkmnoprstuvx", "₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎ₐₑᵢⱼₖₘₙₒₚᵣₛₜᵤᵥₓ"
 )
@@ -104,8 +127,14 @@ def normalize_mathtext_expr(tex: str) -> str:
 def _tex_to_unicode_math(tex: str) -> str:
     """Convert LaTeX math into clean Unicode without ever leaking raw backslash commands."""
     out = tex.strip().strip("$")
+    out = re.sub(
+        r"\\mathbb\{([A-Za-z]+)\}",
+        lambda m: "".join(_BLACKBOARD_MAP.get(ch, ch) for ch in m.group(1)),
+        out,
+    )
+    out = re.sub(r"\\sqrt\{([^{}]+)\}", "\u221a(\\1)", out)
     out = re.sub(r"\\frac\{([^{}]+)\}\{([^{}]+)\}", r"(\1)/(\2)", out)
-    out = re.sub(r"\\(?:text|mathrm|mathbf|operatorname)\{([^{}]*)\}", r"\1", out)
+    out = re.sub(r"\\(?:text|mathrm|mathbf|mathcal|mathfrak|operatorname)\{([^{}]*)\}", r"\1", out)
     for cmd, sym in _TEX_SYMBOL_MAP.items():
         out = out.replace(cmd, sym)
     out = re.sub(r"\^\{([^{}]+)\}", lambda m: m.group(1).translate(_SUPERSCRIPT_MAP), out)

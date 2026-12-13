@@ -563,16 +563,20 @@ class Document:
         color: str = "#334155",
         indent: float = 18.0,
         item_gap: float = 6.0,
+        ordered: bool = False,
+        start_index: int = 1,
         space_after: float = 12.0,
         id: str | None = None,
     ) -> BulletList:
-        """Append an indented ``BulletList`` block to the active page."""
+        """Append an indented unordered or numbered ``BulletList`` block to the active page."""
         block = BulletList(
             items=list(items),
             font_size=font_size,
             color=color,
             indent=indent,
             item_gap=item_gap,
+            ordered=ordered,
+            start_index=start_index,
             space_after=space_after,
             id=id if id is not None else f"bullets_{uuid4().hex[:8]}",
         )
@@ -1143,23 +1147,28 @@ class Document:
                         idx += 1
                     tex = " ".join(ln for ln in math_lines if ln)
                 if tex:
+                    # Render at >= 240 effective DPI (1440px across 420pt) to satisfy OS-W102.
                     eq_canvas = Canvas(
-                        760, 160, background="#FFFFFF", id=f"md_math_{uuid4().hex[:6]}"
+                        1440, 280, background="#FFFFFF", id=f"md_math_{uuid4().hex[:6]}"
                     )
                     with eq_canvas.transaction("md_math", validate_bounds=False):
                         eq_layer = eq_canvas.add_latex_block(
                             tex,
                             x=0.0,
                             y=0.0,
-                            font_size=28,
+                            font_size=52,
                             color="#0F172A",
                             style=style,
                             id="eq",
                         )
-                        if eq_layer.width > 720.0:
-                            scale = 720.0 / eq_layer.width
-                            eq_layer.width = 720.0
-                            eq_layer.height = max(24.0, eq_layer.height * scale)
+                        if eq_layer.width > 1360.0:
+                            scale = 1360.0 / eq_layer.width
+                            eq_layer.width = 1360.0
+                            eq_layer.height = max(48.0, eq_layer.height * scale)
+                        if eq_layer.height > 250.0:
+                            scale = 250.0 / eq_layer.height
+                            eq_layer.height = 250.0
+                            eq_layer.width = max(64.0, eq_layer.width * scale)
                         eq_canvas.align_to(eq_layer.id, anchor=Anchor.CENTER)
                     added.append(self.add_canvas_embed(eq_canvas, width=420.0, align="center"))
                 continue
@@ -1174,7 +1183,9 @@ class Document:
             heading_match = re.match(r"^(#{1,6})\s+(.*)$", stripped)
             if heading_match:
                 level = len(heading_match.group(1))
-                added.append(self.add_heading(heading_match.group(2).strip(), level=level))
+                added.append(
+                    self.add_heading(_clean_inline_md(heading_match.group(2).strip()), level=level)
+                )
                 idx += 1
                 continue
 
@@ -1202,18 +1213,39 @@ class Document:
                 added.append(self.add_callout(callout_title, body_text, variant=variant))
                 continue
 
-            # 6. GFM Pipe Tables
+            # 6. GFM Pipe Tables (parsing inline **bold**, `code`, and $math$ inside cells)
             if "|" in stripped and idx + 1 < len(lines) and _is_table_separator(lines[idx + 1]):
-                headers = _split_md_table_row(stripped)
+                headers = [_clean_inline_md(cell) for cell in _split_md_table_row(stripped)]
                 idx += 2
                 rows: list[list[str]] = []
                 while idx < len(lines) and "|" in lines[idx] and lines[idx].strip():
-                    rows.append(_split_md_table_row(lines[idx]))
+                    rows.append(
+                        [_clean_inline_md(cell) for cell in _split_md_table_row(lines[idx])]
+                    )
                     idx += 1
                 added.append(self.add_table(headers=headers, rows=rows))
                 continue
 
-            # 7. Bullet Lists (- / *)
+            # 7a. Ordered Lists (1. ... 2. ... 3. ...)
+            ordered_first = re.match(r"^(\d+)\.\s+", stripped)
+            if ordered_first:
+                start_num = int(ordered_first.group(1))
+                ordered_items: list[str] = []
+                while idx < len(lines) and re.match(r"^\d+\.\s+", lines[idx].strip()):
+                    item_txt = _clean_inline_md(re.sub(r"^\d+\.\s+", "", lines[idx].strip()))
+                    ordered_items.append(item_txt)
+                    idx += 1
+                added.append(
+                    self.add_bullet_list(
+                        ordered_items,
+                        indent=22.0,
+                        ordered=True,
+                        start_index=start_num,
+                    )
+                )
+                continue
+
+            # 7b. Bullet Lists (- / *)
             if re.match(r"^[-*]\s+", stripped):
                 bullets: list[str] = []
                 while idx < len(lines) and re.match(r"^[-*]\s+", lines[idx].strip()):
@@ -1231,6 +1263,7 @@ class Document:
                     not cur
                     or cur.startswith(("#", ">", "```", "$$"))
                     or re.match(r"^[-*]\s+", cur)
+                    or re.match(r"^\d+\.\s+", cur)
                     or re.fullmatch(r"(-{3,}|\*{3,}|_{3,})", cur)
                     or ("|" in cur and idx + 1 < len(lines) and _is_table_separator(lines[idx + 1]))
                 ):

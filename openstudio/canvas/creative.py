@@ -14,6 +14,7 @@ from numpy.typing import NDArray
 from PIL import Image, ImageDraw
 
 from openstudio.canvas.effects import (
+    BlendMode,
     DropShadow,
     LayerStyle,
     StrokeOutline,
@@ -500,6 +501,8 @@ def add_surface_shader(
     canvas: Canvas,
     shader: SurfaceShader,
     *,
+    opacity: float = 1.0,
+    blend_mode: BlendMode | str = BlendMode.NORMAL,
     id: str | None = None,
 ) -> ImageLayer:
     """Add a full-canvas procedural ``SurfaceShader`` overlay (grain/scanlines/halftone/ASCII)."""
@@ -511,7 +514,8 @@ def add_surface_shader(
         width=float(canvas.width),
         height=float(canvas.height),
         fit="fill",
-        opacity=1.0,
+        opacity=opacity,
+        blend_mode=blend_mode,
         id=id if id is not None else f"shader_{shader.kind}_{uuid4().hex[:6]}",
     )
 

@@ -502,6 +502,38 @@ class FontRegistry:
                 "  font-display: block;\n"
                 "}"
             )
+        style_to_css: dict[FontStyle, tuple[int, str]] = {
+            FontStyle.REGULAR: (400, "normal"),
+            FontStyle.BOLD: (700, "normal"),
+            FontStyle.ITALIC: (400, "italic"),
+            FontStyle.BOLD_ITALIC: (700, "italic"),
+        }
+        allowed_css_roots = (
+            _BUNDLED_FONTS_DIR.resolve(),
+            (Path.home() / ".openstudio" / "packs").resolve(),
+            (Path.cwd() / "workspace").resolve(),
+        )
+        for (family_name, font_style), custom_path in sorted(cls._custom_fonts.items()):
+            if not custom_path.is_file():
+                continue
+            resolved_custom = custom_path.resolve()
+            if not any(
+                resolved_custom == root or root in resolved_custom.parents
+                for root in allowed_css_roots
+            ):
+                continue
+            weight, fstyle = style_to_css.get(font_style, (400, "normal"))
+            fmt = "opentype" if custom_path.suffix.lower() == ".otf" else "truetype"
+            uri = resolved_custom.as_uri()
+            blocks.append(
+                "@font-face {\n"
+                f"  font-family: '{family_name}';\n"
+                f"  src: url('{uri}') format('{fmt}');\n"
+                f"  font-weight: {weight};\n"
+                f"  font-style: {fstyle};\n"
+                "  font-display: block;\n"
+                "}"
+            )
         return "\n".join(blocks)
 
     @classmethod

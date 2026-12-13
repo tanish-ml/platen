@@ -1696,10 +1696,18 @@ class Canvas:
         self,
         shader: _creative.SurfaceShader,
         *,
+        opacity: float = 1.0,
+        blend_mode: BlendMode | str = BlendMode.NORMAL,
         id: str | None = None,
     ) -> ImageLayer:
         """Add a procedural surface overlay shader (grain, scanlines, halftone, ASCII grid)."""
-        return _creative.add_surface_shader(self, shader, id=id)
+        return _creative.add_surface_shader(
+            self,
+            shader,
+            opacity=opacity,
+            blend_mode=blend_mode,
+            id=id,
+        )
 
     def add_jitter_path(
         self,
@@ -2592,6 +2600,14 @@ class Canvas:
                 occluder.fill is None or occluder.clip_shape is not None
             ):
                 continue
+            if isinstance(occluder, ImageLayer):
+                src_img = _load_source_image(occluder.source).convert("RGBA")
+                alpha_arr = np.asarray(src_img.getchannel("A"), dtype=np.float32) * float(
+                    occluder.opacity
+                )
+                opaque_fraction = float(np.mean(alpha_arr >= 216.0))
+                if opaque_fraction < coverage_threshold:
+                    continue
             inter_canvas = occluder.bounds.intersection(self.bounds)
             if inter_canvas is None:
                 continue

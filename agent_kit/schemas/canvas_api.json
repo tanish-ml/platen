@@ -2428,6 +2428,22 @@
             "description": ""
           },
           {
+            "name": "opacity",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 1.0,
+            "description": ""
+          },
+          {
+            "name": "blend_mode",
+            "annotation": "BlendMode | str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "normal",
+            "description": ""
+          },
+          {
             "name": "id",
             "annotation": "str | None",
             "kind": "keyword_only",
