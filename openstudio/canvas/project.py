@@ -2488,7 +2488,7 @@ class Canvas:
             if treat_width_as_max and effective_max_w is None and layer.width > 0.0:
                 effective_max_w = layer.width
                 layer.max_width = effective_max_w
-            _, measured_w, measured_h = FontRegistry.wrap_and_measure_text(
+            lines, measured_w, measured_h = FontRegistry.wrap_and_measure_text(
                 layer.text,
                 family=layer.font_family,
                 style=layer.font_style,
@@ -2496,10 +2496,23 @@ class Canvas:
                 max_width=effective_max_w,
                 line_height=layer.line_height,
             )
+            pil_w = max(
+                (
+                    FontRegistry.measure_pil_text_width(
+                        ln,
+                        family=layer.font_family,
+                        style=layer.font_style,
+                        font_size=float(layer.font_size),
+                    )
+                    for ln in lines
+                ),
+                default=0.0,
+            )
+            true_w = max(float(measured_w), float(pil_w))
             layer.width = (
-                max(float(measured_w), float(effective_max_w))
+                max(true_w, float(effective_max_w))
                 if effective_max_w is not None and layer.text_align in {"center", "right"}
-                else float(measured_w)
+                else true_w
             )
             layer.height = float(measured_h)
         elif isinstance(layer, RichTextLayer):
@@ -2792,35 +2805,64 @@ class Canvas:
                     )
 
     def assert_contrast(self, layer_id: str, *, min_ratio: float = 4.5) -> float:
-        """Verify that a ``TextLayer`` satisfies WCAG relative luminance contrast."""
+        """Verify that a text, equation, or group layer meets WCAG contrast over its backdrop."""
         layer = self.get_layer(layer_id)
-        if not isinstance(layer, TextLayer):
+        if isinstance(layer, GroupLayer):
+            ratios: list[float] = []
+            for cid in layer.children:
+                child = self._graph.state.get(cid)
+                if isinstance(child, (TextLayer, RichTextLayer)):
+                    ratios.append(self.assert_contrast(cid, min_ratio=min_ratio))
+            if not ratios:
+                raise TypeError(
+                    f"GroupLayer {layer_id!r} contains no TextLayer/RichTextLayer children."
+                )
+            return min(ratios)
+
+        if not isinstance(layer, (TextLayer, RichTextLayer, ImageLayer)):
             raise TypeError(
-                f"assert_contrast requires a TextLayer, got {type(layer).__name__} ({layer_id!r})."
+                f"assert_contrast requires a TextLayer, RichTextLayer, ImageLayer, or GroupLayer, "
+                f"got {type(layer).__name__} ({layer_id!r})."
             )
+
         ordered = self.layers
         target_pos = ordered.index(layer)
         underneath = ordered[:target_pos]
         backdrop = CanvasRenderer.render_array(
             self._width, self._height, self._background, underneath
         )
-        bg_rgb = CanvasRenderer.sample_backdrop_rgb(layer, backdrop)
-        ratio = CanvasRenderer.measure_contrast_ratio(layer, backdrop)
+
+        if isinstance(layer, TextLayer):
+            fg_hex = layer.color
+            fg_r, fg_g, fg_b, _ = parse_hex_color(fg_hex)
+            fg_rgb = (float(fg_r), float(fg_g), float(fg_b))
+        elif isinstance(layer, RichTextLayer):
+            fg_hex = layer.spans[0].color or layer.color if layer.spans else layer.color
+            fg_r, fg_g, fg_b, _ = parse_hex_color(fg_hex)
+            fg_rgb = (float(fg_r), float(fg_g), float(fg_b))
+        else:
+            sampled_fg = CanvasRenderer.sample_image_foreground_rgb(layer)
+            if sampled_fg is None:
+                return 21.0
+            fg_rgb = (float(sampled_fg[0]), float(sampled_fg[1]), float(sampled_fg[2]))
+            fg_hex = f"#{sampled_fg[0]:02X}{sampled_fg[1]:02X}{sampled_fg[2]:02X}"
+
+        bg_rgb, ratio = CanvasRenderer.sample_worst_backdrop_rgb(layer.bounds, fg_rgb, backdrop)
         if ratio < min_ratio:
             recommended = CanvasRenderer.recommended_text_color(bg_rgb)
             bg_hex = f"#{bg_rgb[0]:02X}{bg_rgb[1]:02X}{bg_rgb[2]:02X}"
             raise ContrastError(
-                f"TextLayer {layer_id!r} contrast ratio {ratio:.2f}:1 is below "
-                f"minimum {min_ratio:.2f}:1 (fg={layer.color}, bg={bg_hex}).",
+                f"{type(layer).__name__} {layer_id!r} contrast ratio {ratio:.2f}:1 is below "
+                f"minimum {min_ratio:.2f}:1 (fg={fg_hex}, bg={bg_hex}).",
                 remediation=(
                     f"Update color with canvas.update_layer({layer_id!r}, color={recommended!r}) "
-                    f"or adjust the backing shape contrast."
+                    f"or place a dark scrim/surface behind it for WCAG contrast."
                 ),
                 details={
                     "layer_id": layer_id,
                     "measured_ratio": round(ratio, 3),
                     "min_ratio": min_ratio,
-                    "foreground_color": layer.color,
+                    "foreground_color": fg_hex,
                     "background_color": bg_hex,
                     "recommended_color": recommended,
                 },

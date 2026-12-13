@@ -17,36 +17,85 @@ from openstudio.styles.core import Style
 
 TAILWIND_LITE_CSS: str = """
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-body {
-  background: var(--os-bg-primary, #0B1120);
+html, body {
+  background: transparent !important;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
   color: var(--os-text-primary, #F8FAFC);
   font-family: var(--os-font-body, 'Inter', sans-serif);
   font-size: var(--os-base-size, 18px);
   overflow: hidden;
+  -webkit-font-smoothing: antialiased;
 }
+.w-full { width: 100%; }
+.h-full { height: 100%; }
 .flex { display: flex; }
 .flex-col { flex-direction: column; }
 .items-center { align-items: center; }
+.items-start { align-items: flex-start; }
 .justify-center { justify-content: center; }
 .justify-between { justify-content: space-between; }
 .grid { display: grid; }
 .grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .grid-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.gap-2 { gap: 8px; }
+.gap-3 { gap: 12px; }
 .gap-4 { gap: 16px; }
+.gap-5 { gap: 20px; }
 .gap-6 { gap: 24px; }
+.gap-8 { gap: 32px; }
+.p-2 { padding: 8px; }
+.p-3 { padding: 12px; }
+.p-4 { padding: 16px; }
+.p-5 { padding: 20px; }
 .p-6 { padding: 24px; }
 .p-8 { padding: 32px; }
+.px-3 { padding-left: 12px; padding-right: 12px; }
+.px-4 { padding-left: 16px; padding-right: 16px; }
+.px-6 { padding-left: 24px; padding-right: 24px; }
+.py-2 { padding-top: 8px; padding-bottom: 8px; }
+.py-3 { padding-top: 12px; padding-bottom: 12px; }
+.py-4 { padding-top: 16px; padding-bottom: 16px; }
+.mb-1 { margin-bottom: 4px; }
+.mb-2 { margin-bottom: 8px; }
+.mb-3 { margin-bottom: 12px; }
+.mb-4 { margin-bottom: 16px; }
+.mt-1 { margin-top: 4px; }
+.mt-2 { margin-top: 8px; }
+.mt-3 { margin-top: 12px; }
 .bg-primary { background: var(--os-bg-primary, #0B1120); }
 .bg-elevated { background: var(--os-bg-elevated, #111C33); }
 .bg-surface { background: var(--os-surface, #1E293B); }
 .text-primary { color: var(--os-text-primary, #F8FAFC); }
 .text-secondary { color: var(--os-text-secondary, #CBD5E1); }
 .text-accent { color: var(--os-accent-bright, #38BDF8); }
+.text-xs { font-size: 12px; line-height: 1.4; }
+.text-sm { font-size: 14px; line-height: 1.45; }
+.text-base { font-size: 16px; line-height: 1.5; }
+.text-lg { font-size: 20px; line-height: 1.35; }
+.text-xl { font-size: 24px; line-height: 1.25; }
+.text-2xl { font-size: 30px; line-height: 1.2; }
 .font-heading { font-family: var(--os-font-heading, 'Inter', sans-serif); font-weight: 700; }
 .font-body { font-family: var(--os-font-body, 'Inter', sans-serif); }
 .font-mono { font-family: var(--os-font-mono, 'JetBrains Mono', monospace); }
+.font-semibold { font-weight: 600; }
+.font-bold { font-weight: 700; }
+.uppercase { text-transform: uppercase; }
+.tracking-wider { letter-spacing: 0.06em; }
+.tracking-widest { letter-spacing: 0.12em; }
+.leading-tight { line-height: 1.2; }
+.leading-snug { line-height: 1.35; }
+.leading-relaxed { line-height: 1.55; }
+.rounded { border-radius: 6px; }
+.rounded-lg { border-radius: 12px; }
+.rounded-xl { border-radius: 16px; }
+.rounded-2xl { border-radius: 22px; }
 .rounded-card { border-radius: var(--os-radius, 16px); }
 .rounded-pill { border-radius: 9999px; }
+.rounded-full { border-radius: 9999px; }
+.border { border: 1px solid var(--os-border-subtle, #334155); }
 .border-subtle { border: var(--os-border-width, 1.5px) solid var(--os-border-subtle, #334155); }
 .shadow-card { box-shadow: var(--os-shadow-card, 0 10px 24px rgba(0, 0, 0, 0.3)); }
 """.strip()
@@ -120,6 +169,7 @@ class HtmlBlock:
     css_vars: dict[str, str] = field(default_factory=dict)
     audit_dom: bool = True
     use_cache: bool = True
+    last_render_backend: str = field(default="unrendered", init=False)
 
     def _resolved_style(self) -> Style:
         if isinstance(self.style, Style):
@@ -167,11 +217,17 @@ class HtmlBlock:
                     "width": self.width,
                     "height": self.height,
                     "css_vars": self.css_vars,
+                    "prefer_host_browser": active_pool.prefer_host_browser,
                 }
             )
             cached = cache.get(cache_key)
-            if isinstance(cached, Image.Image):
-                return cached.copy()
+            if (
+                isinstance(cached, tuple)
+                and len(cached) == 2
+                and isinstance(cached[0], Image.Image)
+            ):
+                self.last_render_backend = str(cached[1])
+                return cached[0].copy()
 
         img, dom_nodes = active_pool.render_html(
             full_html,
@@ -181,10 +237,11 @@ class HtmlBlock:
             fg_hex=st.palette.text_primary,
             accent_hex=st.palette.accent_bright,
         )
+        self.last_render_backend = active_pool.last_render_backend
         if self.audit_dom:
             audit_dom_nodes(dom_nodes, width=self.width, height=self.height)
         if self.use_cache and cache is not None and cache_key is not None:
-            cache.put(cache_key, img)
+            cache.put(cache_key, (img, self.last_render_backend))
         return img.copy()
 
 

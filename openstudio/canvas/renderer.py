@@ -48,6 +48,7 @@ from openstudio.core.accel import blend_buffers as _accel_blend_buffers
 from openstudio.core.cache import GLOBAL_RENDER_CACHE, RenderCache, compute_content_key
 from openstudio.core.errors import InvalidAssetError
 from openstudio.core.fonts import FontRegistry, FontStyle
+from openstudio.core.geometry import Rect
 
 
 def _srgb_relative_luminance(rgb: tuple[float, float, float]) -> float:
@@ -298,10 +299,22 @@ def _rasterize_text(layer: TextLayer) -> tuple[Image.Image, int, int]:
         max_width=effective_max_w,
         line_height=layer.line_height,
     )
+    pil_line_w = max(
+        (
+            FontRegistry.measure_pil_text_width(
+                ln,
+                family=layer.font_family,
+                style=layer.font_style,
+                font_size=float(layer.font_size),
+            )
+            for ln in lines
+        ),
+        default=0.0,
+    )
     align_width = (
-        max(layer.width, effective_max_w, measured_w)
+        max(layer.width, effective_max_w, measured_w, pil_line_w)
         if effective_max_w is not None and layer.text_align in {"center", "right"}
-        else max(layer.width, measured_w)
+        else max(layer.width, measured_w, pil_line_w)
     )
     box_w = max(1, int(np.ceil(align_width))) + 4
     box_h = max(1, int(np.ceil(max(layer.height, measured_h)))) + 4
@@ -1053,6 +1066,63 @@ class CanvasRenderer:
         return "#FFFFFF" if white_ratio >= dark_ratio else "#0F172A"
 
     @classmethod
+    def sample_worst_backdrop_rgb(
+        cls,
+        bounds: Rect,
+        fg_rgb: tuple[float, float, float],
+        backdrop: NDArray[np.uint8],
+    ) -> tuple[tuple[int, int, int], float]:
+        """Sample local composited backdrop pixels and return ``(worst_bg_rgb, min_ratio)``.
+
+        Evaluates both the full bounding box and a 3x3 sub-grid of local patches so a bright
+        gradient hotspot behind part of a text or equation layer cannot hide behind dark corners.
+        """
+        h, w = backdrop.shape[:2]
+        x0 = max(0, min(w - 1, round(bounds.x)))
+        y0 = max(0, min(h - 1, round(bounds.y)))
+        x1 = max(x0 + 1, min(w, int(np.ceil(bounds.right))))
+        y1 = max(y0 + 1, min(h, int(np.ceil(bounds.bottom))))
+        region = backdrop[y0:y1, x0:x1, :3]
+
+        candidates: list[NDArray[np.uint8]] = [region]
+        rh, rw = region.shape[:2]
+        if rw >= 18 and rh >= 12:
+            xs = [0, rw // 3, (2 * rw) // 3, rw]
+            ys = [0, rh // 3, (2 * rh) // 3, rh]
+            for iy in range(3):
+                for ix in range(3):
+                    sub = region[ys[iy] : ys[iy + 1], xs[ix] : xs[ix + 1]]
+                    if sub.size > 0:
+                        candidates.append(sub)
+
+        worst_rgb: tuple[int, int, int] = (0, 0, 0)
+        worst_ratio = 22.0
+        for patch in candidates:
+            mean_rgb = patch.mean(axis=(0, 1))
+            rgb = (int(round(mean_rgb[0])), int(round(mean_rgb[1])), int(round(mean_rgb[2])))
+            ratio = _contrast_ratio(fg_rgb, (float(rgb[0]), float(rgb[1]), float(rgb[2])))
+            if ratio < worst_ratio:
+                worst_ratio = ratio
+                worst_rgb = rgb
+        return worst_rgb, worst_ratio
+
+    @classmethod
+    def sample_image_foreground_rgb(cls, image_layer: ImageLayer) -> tuple[int, int, int] | None:
+        """Estimate the ink foreground RGB of a transparent-background ``ImageLayer``."""
+        try:
+            src = _load_source_image(image_layer.source)
+        except Exception:  # noqa: BLE001
+            return None
+        arr = np.array(src, dtype=np.uint8)
+        if arr.ndim != 3 or arr.shape[2] < 4:
+            return None
+        mask = arr[:, :, 3] >= 128
+        if not np.any(mask):
+            return None
+        fg = arr[mask, :3].mean(axis=0)
+        return (int(round(fg[0])), int(round(fg[1])), int(round(fg[2])))
+
+    @classmethod
     def measure_contrast_ratio(
         cls,
         text_layer: TextLayer,
@@ -1070,11 +1140,13 @@ class CanvasRenderer:
         Returns
         -------
         float
-            WCAG contrast ratio in ``[1.0, 21.0]``.
+            Worst-case local WCAG contrast ratio in ``[1.0, 21.0]``.
         """
         fg_r, fg_g, fg_b, _ = parse_hex_color(text_layer.color)
-        bg_r, bg_g, bg_b = cls.sample_backdrop_rgb(text_layer, backdrop)
-        return _contrast_ratio((float(fg_r), float(fg_g), float(fg_b)), (bg_r, bg_g, bg_b))
+        _, ratio = cls.sample_worst_backdrop_rgb(
+            text_layer.bounds, (float(fg_r), float(fg_g), float(fg_b)), backdrop
+        )
+        return ratio
 
     @classmethod
     def render_svg_string(

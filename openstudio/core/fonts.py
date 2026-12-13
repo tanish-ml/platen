@@ -536,6 +536,25 @@ class FontRegistry:
         return (width, float(font_size))
 
     @classmethod
+    def measure_pil_text_width(
+        cls,
+        text: str,
+        *,
+        family: str = "sans",
+        style: FontStyle | str = FontStyle.REGULAR,
+        font_size: float = 12.0,
+    ) -> float:
+        """Measure rendered Pillow glyph advance width (never smaller than ReportLab width)."""
+        rl_width, _ = cls.measure_text(text, family=family, style=style, font_size=font_size)
+        if not text:
+            return rl_width
+        pil_font = cls.get_pil_font(family=family, style=style, font_size=font_size)
+        pil_advance = float(pil_font.getlength(text))
+        pil_bbox = pil_font.getbbox(text)
+        pil_right = float(max(0, pil_bbox[2]))
+        return max(rl_width, pil_advance, pil_right)
+
+    @classmethod
     def wrap_and_measure_text(
         cls,
         text: str,

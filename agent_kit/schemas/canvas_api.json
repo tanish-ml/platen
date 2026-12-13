@@ -3049,7 +3049,7 @@
       },
       {
         "name": "assert_contrast",
-        "summary": "Verify that a ``TextLayer`` satisfies WCAG relative luminance contrast.",
+        "summary": "Verify that a text, equation, or group layer meets WCAG contrast over its backdrop.",
         "parameters": [
           {
             "name": "layer_id",

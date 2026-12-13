@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import concurrent.futures
 import html as html_lib
+import importlib.util
 import re
 import subprocess
 import tempfile
@@ -23,6 +24,7 @@ from openstudio.core.probe import probe_browser
 CHROMIUM_DETERMINISTIC_FLAGS: tuple[str, ...] = (
     "--headless=new",
     "--disable-gpu",
+    "--default-background-color=00000000",
     "--font-render-hinting=none",
     "--disable-skia-runtime-opts",
     "--force-device-scale-factor=1",
@@ -138,13 +140,14 @@ def _render_html_offline_fallback(
     fg_hex: str = "#F8FAFC",
     accent_hex: str = "#38BDF8",
 ) -> tuple[Image.Image, list[dict[str, Any]]]:
-    """Render a deterministic offline RGBA card when no headless browser is invoked."""
-    img = Image.new("RGBA", (width, height), parse_hex_color(bg_hex))
+    """Render a deterministic offline RGBA card with transparent outer corners."""
+    img = Image.new("RGBA", (width, height), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
     pad = max(16, min(36, width // 20))
     draw.rounded_rectangle(
-        [(8, 8), (width - 9, height - 9)],
-        radius=14,
+        [(0, 0), (width - 1, height - 1)],
+        radius=16,
+        fill=parse_hex_color(bg_hex),
         outline=parse_hex_color(accent_hex),
         width=2,
     )
@@ -201,16 +204,79 @@ class BrowserPool:
         self,
         policy: BrowserSandboxPolicy | None = None,
         *,
-        prefer_host_browser: bool = False,
+        prefer_host_browser: bool = True,
     ) -> None:
         self._policy = policy if policy is not None else BrowserSandboxPolicy()
         self._prefer_host_browser = prefer_host_browser
         self._browser_status = probe_browser()
+        self.last_render_backend: str = "fallback"
 
     @property
     def policy(self) -> BrowserSandboxPolicy:
         """Return the active ``BrowserSandboxPolicy``."""
         return self._policy
+
+    @property
+    def prefer_host_browser(self) -> bool:
+        """Return whether host Chromium/Playwright rendering is enabled."""
+        return self._prefer_host_browser
+
+    def _run_playwright_shot(
+        self,
+        full_html: str,
+        width: int,
+        height: int,
+    ) -> Image.Image | None:
+        """Capture a transparent screenshot via Playwright Chromium if installed."""
+        if importlib.util.find_spec("playwright") is None:
+            return None
+        try:
+            from playwright.sync_api import sync_playwright  # type: ignore[import-not-found]
+
+            launch_kwargs: dict[str, Any] = {
+                "headless": True,
+                "args": [
+                    "--disable-gpu",
+                    "--font-render-hinting=none",
+                    "--disable-skia-runtime-opts",
+                    "--force-device-scale-factor=1",
+                ],
+            }
+            if self._browser_status.path:
+                launch_kwargs["executable_path"] = self._browser_status.path
+
+            with tempfile.TemporaryDirectory(prefix="os_pw_") as tmpdir:
+                html_path = Path(tmpdir) / "frame.html"
+                png_path = Path(tmpdir) / "frame.png"
+                html_path.write_text(full_html, encoding="utf-8")
+                with sync_playwright() as pw:
+                    browser = pw.chromium.launch(**launch_kwargs)
+                    try:
+                        page = browser.new_page(viewport={"width": width, "height": height})
+
+                        def _route_guard(route: Any) -> None:
+                            url = str(route.request.url)
+                            if (
+                                url == html_path.resolve().as_uri()
+                                or self._policy.is_request_url_allowed(url)
+                            ):
+                                route.continue_()
+                            else:
+                                route.abort()
+
+                        page.route("**/*", _route_guard)
+                        page.goto(html_path.resolve().as_uri(), wait_until="load")
+                        page.screenshot(path=str(png_path), omit_background=True)
+                    finally:
+                        browser.close()
+                if png_path.is_file():
+                    with Image.open(png_path) as shot:
+                        return shot.convert("RGBA").resize(
+                            (width, height), Image.Resampling.LANCZOS
+                        )
+        except Exception:  # noqa: BLE001
+            return None
+        return None
 
     def _run_host_browser_shot(
         self,
@@ -218,7 +284,7 @@ class BrowserPool:
         width: int,
         height: int,
     ) -> Image.Image | None:
-        """Capture a screenshot via host Chromium with isolated stdio pipes."""
+        """Capture a transparent screenshot via host Chromium/Edge CLI with isolated pipes."""
         if not self._browser_status.path:
             return None
         with tempfile.TemporaryDirectory(prefix="os_html_") as tmpdir:
@@ -244,6 +310,18 @@ class BrowserPool:
                     return shot.convert("RGBA").resize((width, height), Image.Resampling.LANCZOS)
         return None
 
+    def _dispatch_browser_shot(
+        self,
+        full_html: str,
+        width: int,
+        height: int,
+    ) -> Image.Image | None:
+        """Try Playwright first, then host Chromium/Edge CLI."""
+        img = self._run_playwright_shot(full_html, width, height)
+        if img is not None:
+            return img
+        return self._run_host_browser_shot(full_html, width, height)
+
     def render_html(
         self,
         full_html: str,
@@ -259,12 +337,7 @@ class BrowserPool:
         w = max(1, int(width))
         h = max(1, int(height))
 
-        if (
-            self._prefer_host_browser
-            and self._browser_status.available
-            and self._browser_status.source == "host_binary"
-            and self._browser_status.path
-        ):
+        if self._prefer_host_browser and self._browser_status.available:
             try:
                 in_asyncio = False
                 try:
@@ -275,13 +348,14 @@ class BrowserPool:
 
                 if in_asyncio:
                     with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
-                        img = pool.submit(self._run_host_browser_shot, full_html, w, h).result(
+                        img = pool.submit(self._dispatch_browser_shot, full_html, w, h).result(
                             timeout=15.0
                         )
                 else:
-                    img = self._run_host_browser_shot(full_html, w, h)
+                    img = self._dispatch_browser_shot(full_html, w, h)
 
                 if img is not None:
+                    self.last_render_backend = "chromium"
                     _, dom_nodes = _render_html_offline_fallback(
                         full_html, w, h, bg_hex=bg_hex, fg_hex=fg_hex, accent_hex=accent_hex
                     )
@@ -289,6 +363,7 @@ class BrowserPool:
             except Exception:  # noqa: BLE001
                 pass
 
+        self.last_render_backend = "fallback"
         return _render_html_offline_fallback(
             full_html, w, h, bg_hex=bg_hex, fg_hex=fg_hex, accent_hex=accent_hex
         )

@@ -271,7 +271,7 @@ def _build_frame_image(
             overlay[:, :, 3] = int(round(255.0 * max(0.0, min(1.0, scrim_opacity))))
         else:
             ys = np.linspace(0.0, 1.0, num=height, dtype=np.float32)
-            ramp = np.clip((ys - 0.35) / 0.65, 0.0, 1.0) ** 1.4
+            ramp = np.clip((ys - 0.28) / 0.62, 0.0, 1.0) ** 1.15
             alpha_col = np.clip(np.round(ramp * 255.0 * scrim_opacity), 0, 255).astype(np.uint8)
             overlay[:, :, 3] = alpha_col[:, None]
         fitted.alpha_composite(Image.fromarray(overlay, mode="RGBA"))
@@ -478,6 +478,9 @@ def add_pill(
 ) -> GroupLayer:
     """Create a self-centering pill badge widget with automatic container sizing."""
     base_id = id if id is not None else f"pill_{uuid4().hex[:8]}"
+    exact_text_w = FontRegistry.measure_pil_text_width(
+        text, family=font_family, style=font_style, font_size=float(font_size)
+    )
     lbl = canvas.add_text(
         text,
         x=x + padding_x,
@@ -488,7 +491,9 @@ def add_pill(
         color=text_color,
         id=f"{base_id}_text",
     )
-    pill_w = lbl.width + 2.0 * padding_x
+    lbl.width = max(lbl.width, float(math.ceil(exact_text_w)))
+    safety_x = max(8.0, float(font_size) * 0.4)
+    pill_w = lbl.width + 2.0 * padding_x + safety_x
     pill_h = lbl.height + 2.0 * padding_y
     bg = canvas.add_shape(
         "rect",
