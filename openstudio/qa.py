@@ -70,9 +70,10 @@ def render_contact_sheet(
             frames.append((f"Page {idx:02d}", page_img.convert("RGBA")))
     elif isinstance(source, Timeline):
         dur = max(0.0, source.duration)
+        last_t = max(0.0, dur - 1.0 / float(max(1, source.fps)))
         count = max(1, int(num_keyframes))
         for idx in range(count):
-            t = 0.0 if count == 1 else (idx / float(count - 1)) * dur
+            t = 0.0 if count == 1 else (idx / float(count - 1)) * last_t
             frames.append((f"t={t:.2f}s", source.render_frame(t).convert("RGBA")))
     else:
         for idx, item in enumerate(source, start=1):
@@ -89,26 +90,35 @@ def render_contact_sheet(
     rows = int(math.ceil(len(frames) / float(cols)))
     tw = max(64, int(thumb_width))
     scaled: list[tuple[str, Image.Image]] = []
-    max_th = 64
     for lbl, im in frames:
         th = max(32, int(round(tw * (im.height / max(1, im.width)))))
         resized = im.resize((tw, th), Image.Resampling.LANCZOS)
-        max_th = max(max_th, th)
         scaled.append((lbl, resized))
 
     header_h = 26
-    cell_h = max_th + header_h
+    row_heights: list[int] = []
+    for r in range(rows):
+        row_items = scaled[r * cols : (r + 1) * cols]
+        row_max_h = max((im.height for _, im in row_items), default=64)
+        row_heights.append(row_max_h + header_h)
+
     sheet_w = padding + cols * (tw + padding)
-    sheet_h = padding + rows * (cell_h + padding)
+    sheet_h = padding + sum(h + padding for h in row_heights)
     sheet = Image.new("RGBA", (sheet_w, sheet_h), parse_hex_color(bg_color))
     draw = ImageDraw.Draw(sheet)
     font = FontRegistry.get_pil_font("mono", FontStyle.BOLD, 13)
+
+    row_y_offsets: list[int] = []
+    cursor_y = padding
+    for rh in row_heights:
+        row_y_offsets.append(cursor_y)
+        cursor_y += rh + padding
 
     for idx, (lbl, thumb) in enumerate(scaled):
         r = idx // cols
         c = idx % cols
         x0 = padding + c * (tw + padding)
-        y0 = padding + r * (cell_h + padding)
+        y0 = row_y_offsets[r]
         draw.text((x0 + 4, y0 + 4), lbl, font=font, fill=(248, 250, 252, 255))
         sheet.alpha_composite(thumb, dest=(x0, y0 + header_h))
 

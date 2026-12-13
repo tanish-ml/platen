@@ -1083,6 +1083,17 @@ class Document:
         from openstudio.canvas.project import Canvas
         from openstudio.core.geometry import Anchor
 
+        def _clean_inline_md(text: str) -> str:
+            out = re.sub(
+                r"\$([^$\n]+)\$",
+                lambda m: _tex_to_unicode_math(m.group(1)),
+                text,
+            )
+            out = re.sub(r"\*\*([^*]+)\*\*", r"\1", out)
+            out = re.sub(r"__([^_]+)__", r"\1", out)
+            out = re.sub(r"`([^`]+)`", r"\1", out)
+            return out
+
         added: list[Block] = []
         lines = md_text.splitlines()
         idx = 0
@@ -1181,7 +1192,7 @@ class Document:
                         )
                         rest = tag_m.group(2).strip()
                         quote_lines = ([rest] if rest else []) + quote_lines[1:]
-                body_text = " ".join(ln for ln in quote_lines if ln) or " "
+                body_text = _clean_inline_md(" ".join(ln for ln in quote_lines if ln)) or " "
                 added.append(self.add_callout(callout_title, body_text, variant=variant))
                 continue
 
@@ -1200,18 +1211,13 @@ class Document:
             if re.match(r"^[-*]\s+", stripped):
                 bullets: list[str] = []
                 while idx < len(lines) and re.match(r"^[-*]\s+", lines[idx].strip()):
-                    item_txt = re.sub(r"^[-*]\s+", "", lines[idx].strip())
-                    item_txt = re.sub(
-                        r"\$([^$\n]+)\$",
-                        lambda m: _tex_to_unicode_math(m.group(1)),
-                        item_txt,
-                    )
+                    item_txt = _clean_inline_md(re.sub(r"^[-*]\s+", "", lines[idx].strip()))
                     bullets.append(item_txt)
                     idx += 1
                 added.append(self.add_bullet_list(bullets))
                 continue
 
-            # 8. Paragraphs (normalizing inline $math$ cleanly)
+            # 8. Paragraphs (normalizing inline $math$ and Markdown emphasis cleanly)
             para_lines: list[str] = []
             while idx < len(lines):
                 cur = lines[idx].strip()
@@ -1226,13 +1232,7 @@ class Document:
                 para_lines.append(cur)
                 idx += 1
             if para_lines:
-                joined = " ".join(para_lines)
-                joined = re.sub(
-                    r"\$([^$\n]+)\$",
-                    lambda m: _tex_to_unicode_math(m.group(1)),
-                    joined,
-                )
-                added.append(self.add_paragraph(joined))
+                added.append(self.add_paragraph(_clean_inline_md(" ".join(para_lines))))
         return added
 
     @classmethod
