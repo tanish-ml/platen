@@ -1320,8 +1320,20 @@ class Document:
         """
         return run_preflight_audit(self)
 
-    def render_pdf_bytes(self) -> bytes:
-        """Solve layout and generate a complete vector PDF byte buffer in memory."""
+    def render_pdf_bytes(self, *, backend: str = "reportlab") -> bytes:
+        """Solve layout and generate a complete vector PDF byte buffer in memory.
+
+        Parameters
+        ----------
+        backend : str, default="reportlab"
+            PDF compilation engine: ``"typst"`` (byte-deterministic ``typst-py`` + offline
+            ``mitex``) or ``"reportlab"`` (legacy ReportLab backend).
+        """
+        if backend.strip().lower() == "typst":
+            from openstudio.document.typst_backend import compile_document_pdf
+
+            self.verify_layout()
+            return compile_document_pdf(self)
         solved_pages, backgrounds = DocumentLayoutSolver.solve_with_backgrounds(
             self._graph.state,
             self._size,
@@ -1340,11 +1352,11 @@ class Document:
             footer=self._footer,
         )
 
-    def export_pdf(self, path: str | Path) -> Path:
+    def export_pdf(self, path: str | Path, *, backend: str = "reportlab") -> Path:
         """Render the document and write the resulting vector PDF to ``path``."""
         out_path = Path(path)
         out_path.parent.mkdir(parents=True, exist_ok=True)
-        out_path.write_bytes(self.render_pdf_bytes())
+        out_path.write_bytes(self.render_pdf_bytes(backend=backend))
         return out_path.resolve()
 
     def export_docx(self, path: str | Path) -> Path:

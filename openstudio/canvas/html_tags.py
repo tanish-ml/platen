@@ -196,6 +196,22 @@ class _MotifTagRenderer:
                 html=wrap, width=w, height=h, kind="svg", metadata={"kind": kind}
             )
 
+        from openstudio.motifs.library import render_parametric_motif
+
+        parametric_svg = render_parametric_motif(
+            kind, width=w, height=h, style=style, color=color, seed=seed
+        )
+        if parametric_svg is not None:
+            wrap = (
+                f'<div class="os-motif {html_lib.escape(css_class)}" '
+                f'style="display:inline-block;width:{w}px;height:{h}px;'
+                f"opacity:{opacity:.3f};mix-blend-mode:{html_lib.escape(blend)};"
+                f'{extra_style}">{parametric_svg}</div>'
+            )
+            return TagRenderResult(
+                html=wrap, width=w, height=h, kind="svg", metadata={"kind": kind}
+            )
+
         from openstudio.canvas.project import Canvas
 
         canvas = Canvas(w, h, background="#00000000", id=f"motif_{kind}")
@@ -575,7 +591,7 @@ class _ChartTagRenderer:
 
 
 class _MathTagRenderer:
-    """Render ``<os-math display="block|inline">...</os-math>`` via ``LatexBlock``."""
+    """Render ``<os-math>`` via offline ``typst-py`` + vendored ``mitex`` SVG."""
 
     def render(
         self,
@@ -591,24 +607,49 @@ class _MathTagRenderer:
         color = attrs.get("color") or style.palette.text_primary
         css_class = attrs.get("class", "")
 
-        block = LatexBlock(tex=tex, font_size=font_size, color=color, style=style)
-        img = block.render_image()
-        uri = _img_to_data_uri(img)
-        if display == "inline":
-            style_css = "display:inline-block;vertical-align:middle;height:1.25em;width:auto;"
-        else:
-            style_css = "display:block;margin:8px auto;max-width:100%;height:auto;"
-        html_out = (
-            f'<img src="{uri}" width="{img.width}" height="{img.height}" alt="math equation" '
-            f'class="os-math {html_lib.escape(css_class)}" style="{style_css}" />'
-        )
-        return TagRenderResult(
-            html=html_out,
-            width=img.width,
-            height=img.height,
-            kind="png_data_uri",
-            metadata={"display": display, "backend": block.last_render_backend},
-        )
+        try:
+            from openstudio.document.typst_backend import compile_math_svg
+
+            svg_raw = compile_math_svg(
+                tex,
+                font_size_pt=float(font_size) * 0.75,
+                color=color,
+                display=(display != "inline"),
+            )
+            wrap_style = (
+                "display:inline-flex;vertical-align:middle;align-items:center;"
+                if display == "inline"
+                else "display:flex;justify-content:center;margin:8px auto;max-width:100%;"
+            )
+            html_out = (
+                f'<span class="os-math {html_lib.escape(css_class)}" '
+                f'data-math-backend="typst-mitex" style="{wrap_style}">{svg_raw}</span>'
+            )
+            return TagRenderResult(
+                html=html_out,
+                kind="svg",
+                metadata={"display": display, "backend": "typst-mitex"},
+            )
+        except Exception:  # noqa: BLE001
+            block = LatexBlock(tex=tex, font_size=font_size, color=color, style=style)
+            img = block.render_image()
+            uri = _img_to_data_uri(img)
+            style_css = (
+                "display:inline-block;vertical-align:middle;height:1.25em;width:auto;"
+                if display == "inline"
+                else "display:block;margin:8px auto;max-width:100%;height:auto;"
+            )
+            html_out = (
+                f'<img src="{uri}" width="{img.width}" height="{img.height}" alt="math equation" '
+                f'class="os-math {html_lib.escape(css_class)}" style="{style_css}" />'
+            )
+            return TagRenderResult(
+                html=html_out,
+                width=img.width,
+                height=img.height,
+                kind="png_data_uri",
+                metadata={"display": display, "backend": block.last_render_backend},
+            )
 
 
 class _ImageTagRenderer:

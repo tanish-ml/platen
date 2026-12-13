@@ -559,11 +559,20 @@ def create_mcp_server(*, runtime: WorkspaceRuntime | None = None) -> MCPServer:
         script: str,
         output_path: str | None = None,
         contact_sheet: bool = False,
+        auto_fix: bool = False,
         session_id: str = "default",
     ) -> str:
         """Run a script in an isolated subprocess, audit spatial invariants, and return summary."""
         rt = manager.get(session_id)
-        payload = rt.execute_script(script)
+        effective_script = script
+        if auto_fix and ".auto_fix(" not in script:
+            effective_script = (
+                f"{script}\n"
+                "for _v in list(locals().values()):\n"
+                "    if hasattr(_v, 'auto_fix') and callable(_v.auto_fix):\n"
+                "        _v.auto_fix()\n"
+            )
+        payload = rt.execute_script(effective_script)
         result: dict[str, Any] = {
             "ok": bool(payload.get("ok", False)),
             "session_id": session_id,

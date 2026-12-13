@@ -2895,6 +2895,12 @@ class Canvas:
                 ratios[layer.id] = self.assert_contrast(layer.id, min_ratio=min_ratio)
         return ratios
 
+    def auto_fix(self, *, max_passes: int = 3, padding: float = 16.0) -> Any:
+        """Transactionally self-heal ``OS-E001``..``OS-E003`` violations and return a ``FixLog``."""
+        from openstudio.compiler.autofix import auto_fix_canvas
+
+        return auto_fix_canvas(self, max_passes=max_passes, padding=padding)
+
     def assert_glyphs_supported(self) -> None:
         """Assert that every text layer glyph exists in its active font.
 

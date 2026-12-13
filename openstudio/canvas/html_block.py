@@ -171,6 +171,7 @@ class HtmlBlock:
     style: Style | str | None = None
     css_vars: dict[str, str] = field(default_factory=dict)
     datasets: dict[str, Any] = field(default_factory=dict)
+    autofix_css: str = ""
     audit_dom: bool = True
     use_cache: bool = True
     last_render_backend: str = field(default="unrendered", init=False)
@@ -196,13 +197,18 @@ class HtmlBlock:
         )
         extra_vars = "\n".join(f"  {k}: {v};" for k, v in sorted(self.css_vars.items()))
         extra_block = f":root {{\n{extra_vars}\n}}\n" if extra_vars else ""
+        autofix_tag = (
+            f"\n<style data-os-autofix>\n{self.autofix_css}\n</style>"
+            if self.autofix_css.strip()
+            else ""
+        )
         return (
             "<!DOCTYPE html>\n<html>\n<head>\n<meta charset='utf-8'>\n<style>\n"
             f"{FontRegistry.css_font_face_rules()}\n"
             f"{st.to_css_vars()}\n"
             f"{extra_block}"
             f"{TAILWIND_LITE_CSS}\n"
-            "</style>\n</head>\n<body>\n"
+            f"</style>{autofix_tag}\n</head>\n<body>\n"
             f"{expanded_markup}\n"
             "</body>\n</html>\n"
         )
@@ -230,6 +236,7 @@ class HtmlBlock:
                     "width": self.width,
                     "height": self.height,
                     "css_vars": self.css_vars,
+                    "autofix_css": self.autofix_css,
                     "prefer_host_browser": active_pool.prefer_host_browser,
                 }
             )

@@ -130,6 +130,10 @@ class VersionedStateGraph(Generic[StateT]):
         """Return the active state instance."""
         return self._state
 
+    def restore_state(self, snapshot: StateT) -> None:
+        """Restore the active state directly from a cloned snapshot."""
+        self._state = self._clone(snapshot)
+
     @property
     def version(self) -> int:
         """Return the current committed state version counter."""

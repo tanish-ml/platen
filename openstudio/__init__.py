@@ -12,6 +12,7 @@ import inspect
 from typing import Any
 
 from openstudio import advanced as _advanced
+from openstudio.blocks import Scene
 from openstudio.canvas import (
     Canvas,
     HtmlBlock,
@@ -54,6 +55,7 @@ GOLDEN_API: tuple[str, ...] = (
     "diff_visual",
     "plan_design",
     "icon",
+    "Scene",
 )
 
 
@@ -111,6 +113,7 @@ __all__ = [
     "LatexBlock",
     "LineChart",
     "MeshGradient",
+    "Scene",
     "Style",
     "SurfaceShader",
     "Timeline",

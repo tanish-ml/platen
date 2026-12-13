@@ -1118,6 +1118,14 @@
             "required": true,
             "default": null,
             "description": ""
+          },
+          {
+            "name": "backend",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "reportlab",
+            "description": ""
           }
         ],
         "return_type": "Path",
@@ -1388,7 +1396,16 @@
       {
         "name": "render_pdf_bytes",
         "summary": "Solve layout and generate a complete vector PDF byte buffer in memory.",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "backend",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "reportlab",
+            "description": "PDF compilation engine: ``\"typst\"`` (byte-deterministic ``typst-py`` + offline ``mitex``) or ``\"reportlab\"`` (legacy ReportLab backend)."
+          }
+        ],
         "return_type": "bytes",
         "returns": [],
         "raises": [],

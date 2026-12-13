@@ -3274,6 +3274,32 @@
         "examples": []
       },
       {
+        "name": "auto_fix",
+        "summary": "Transactionally self-heal ``OS-E001``..``OS-E003`` violations and return a ``FixLog``.",
+        "parameters": [
+          {
+            "name": "max_passes",
+            "annotation": "int",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 3,
+            "description": ""
+          },
+          {
+            "name": "padding",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 16.0,
+            "description": ""
+          }
+        ],
+        "return_type": "Any",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      {
         "name": "diff_versions",
         "summary": "Compute added, modified, and removed layer IDs between versions ``v1`` and ``v2``.",
         "parameters": [
