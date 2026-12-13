@@ -307,6 +307,7 @@ class Callout(Block):
     title: str = ""
     body: str = ""
     variant: str = "info"
+    font_family: str = "sans"
     font_size: float = 10.5
     padding: float = 12.0
     link_url: str | None = None

@@ -2869,6 +2869,16 @@ class Canvas:
             )
         return ratio
 
+    def assert_all_contrast(self, *, min_ratio: float = 4.5) -> dict[str, float]:
+        """Verify WCAG contrast on every visible text layer against actual composited pixels."""
+        ratios: dict[str, float] = {}
+        for layer in self.layers:
+            if not layer.visible or layer.opacity <= 0.0:
+                continue
+            if isinstance(layer, (TextLayer, RichTextLayer)):
+                ratios[layer.id] = self.assert_contrast(layer.id, min_ratio=min_ratio)
+        return ratios
+
     def assert_glyphs_supported(self) -> None:
         """Assert that every text layer glyph exists in its active font.
 

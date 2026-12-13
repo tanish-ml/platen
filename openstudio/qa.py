@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -28,7 +28,12 @@ def _to_rgba_image(item: Image.Image | Canvas | Path | str) -> Image.Image:
 
 
 def render_contact_sheet(
-    source: Document | Timeline | Sequence[Image.Image | Canvas | Path | str],
+    source: (
+        Document
+        | Timeline
+        | Mapping[str, Image.Image | Canvas | Document | Path | str]
+        | Sequence[Image.Image | Canvas | Path | str]
+    ),
     *,
     columns: int = 2,
     thumb_width: int = 480,
@@ -36,34 +41,10 @@ def render_contact_sheet(
     bg_color: str = "#0F172A",
     num_keyframes: int = 6,
     dpi: int = 96,
+    labels: Sequence[str] | None = None,
     output_path: str | Path | None = None,
 ) -> Image.Image:
-    """Tile multi-page PDFs, Timeline keyframes, or Canvas lists into a single QA contact sheet.
-
-    Parameters
-    ----------
-    source : Document, Timeline, or Sequence[Image.Image | Canvas | Path | str]
-        Source artifact or collection of frames to tile.
-    columns : int, default=2
-        Number of grid columns.
-    thumb_width : int, default=480
-        Width of each scaled thumbnail cell in pixels.
-    padding : int, default=16
-        Outer and inter-cell padding in pixels.
-    bg_color : str, default="#0F172A"
-        Background hex color of the contact sheet.
-    num_keyframes : int, default=6
-        Number of evenly spaced keyframes sampled when ``source`` is a ``Timeline``.
-    dpi : int, default=96
-        Rasterization DPI when ``source`` is a ``Document``.
-    output_path : str or Path or None, default=None
-        Optional destination PNG path to save the contact sheet.
-
-    Returns
-    -------
-    Image.Image
-        Composite RGBA contact-sheet image.
-    """
+    """Tile multi-page PDFs, Timeline keyframes, reformat dicts, or Canvas lists into a QA grid."""
     frames: list[tuple[str, Image.Image]] = []
     if isinstance(source, Document):
         for idx, page_img in enumerate(source.render_pages_images(dpi=dpi), start=1):
@@ -75,9 +56,22 @@ def render_contact_sheet(
         for idx in range(count):
             t = 0.0 if count == 1 else (idx / float(count - 1)) * last_t
             frames.append((f"t={t:.2f}s", source.render_frame(t).convert("RGBA")))
+    elif isinstance(source, Mapping):
+        for key, item in source.items():
+            if isinstance(item, Document):
+                pages = item.render_pages_images(dpi=dpi)
+                if pages:
+                    frames.append((str(key), pages[0].convert("RGBA")))
+            else:
+                frames.append((str(key), _to_rgba_image(item)))
     else:
         for idx, item in enumerate(source, start=1):
-            frames.append((f"Frame {idx:02d}", _to_rgba_image(item)))
+            lbl = (
+                str(labels[idx - 1])
+                if labels is not None and (idx - 1) < len(labels)
+                else f"Frame {idx:02d}"
+            )
+            frames.append((lbl, _to_rgba_image(item)))
 
     if not frames:
         sheet = Image.new("RGBA", (max(64, thumb_width), 120), parse_hex_color(bg_color))

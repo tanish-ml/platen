@@ -3048,6 +3048,24 @@
         "examples": []
       },
       {
+        "name": "assert_all_contrast",
+        "summary": "Verify WCAG contrast on every visible text layer against actual composited pixels.",
+        "parameters": [
+          {
+            "name": "min_ratio",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 4.5,
+            "description": ""
+          }
+        ],
+        "return_type": "dict[str, float]",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      {
         "name": "assert_contrast",
         "summary": "Verify that a text, equation, or group layer meets WCAG contrast over its backdrop.",
         "parameters": [

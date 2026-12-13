@@ -316,10 +316,10 @@ def _draw_callout(pdf: rl_canvas.Canvas, box: LayoutBox, page_height: float) -> 
         cursor_y += th + 4.0
 
     if block.body:
-        reg_font = FontRegistry.resolve_reportlab_name("sans", FontStyle.REGULAR)
+        reg_font = FontRegistry.resolve_reportlab_name(block.font_family, FontStyle.REGULAR)
         b_lines, _, _ = FontRegistry.wrap_and_measure_text(
             block.body,
-            family="sans",
+            family=block.font_family,
             style=FontStyle.REGULAR,
             font_size=block.font_size,
             max_width=inner_w,

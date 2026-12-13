@@ -41,10 +41,15 @@ class LaunchPoster:
         eyebrow: str = "RELEASE 2.0",
         subtitle: str = "Deterministic headless design runtime for AI agents.",
         cta: str = "Get Started ->",
+        features: list[tuple[str, str]] | None = None,
         style: Style | str | None = None,
     ) -> Canvas:
         """Build a verified 1080x1350 ``Canvas`` launch poster styled with ``style``."""
         st = _resolve_style(style)
+        highlights = features or [
+            ("DETERMINISTIC ENGINE", "Sub-100ms compositing with atomic rollback & WCAG locks."),
+            ("HYBRID RENDERER", "Chromium HtmlBlock, XeLaTeX math, charts & ManimClip MP4."),
+        ]
         c = Canvas(1080, 1350, background=st.palette.bg_primary, id="launch_poster")
         with c.transaction("build_launch_poster", validate_bounds=True, forbid_text_overlap=True):
             pill = c.add_pill(
@@ -82,7 +87,7 @@ class LaunchPoster:
             card = c.add_shape(
                 "rect",
                 width=880.0,
-                height=420.0,
+                height=360.0,
                 fill=st.palette.surface,
                 stroke=st.palette.border_subtle,
                 stroke_width=2.0,
@@ -90,6 +95,50 @@ class LaunchPoster:
                 id="poster_card",
             )
             c.place_below(card.id, sub.id, gap=56.0, align="center")
+
+            # Populate the hero card with structured feature highlights (never an empty box).
+            inner_pad = 32.0
+            col_gap = 24.0
+            n_cols = min(2, max(1, len(highlights)))
+            col_w = (card.width - 2.0 * inner_pad - col_gap * (n_cols - 1)) / float(n_cols)
+            for idx, (feat_title, feat_desc) in enumerate(highlights[:2]):
+                fx = card.x + inner_pad + idx * (col_w + col_gap)
+                fy = card.y + inner_pad
+                c.add_shape(
+                    "rect",
+                    x=fx,
+                    y=fy,
+                    width=col_w,
+                    height=card.height - 2.0 * inner_pad,
+                    fill=st.palette.bg_elevated,
+                    stroke=st.palette.border_subtle,
+                    stroke_width=1.5,
+                    corner_radius=16.0,
+                    id=f"poster_feat_bg_{idx}",
+                )
+                ft = c.add_text(
+                    feat_title,
+                    x=fx + 24.0,
+                    y=fy + 28.0,
+                    font_family="mono",
+                    font_style=FontStyle.BOLD,
+                    font_size=16,
+                    color=st.palette.accent_bright,
+                    max_width=col_w - 48.0,
+                    id=f"poster_feat_title_{idx}",
+                )
+                fd = c.add_text(
+                    feat_desc,
+                    x=fx + 24.0,
+                    y=ft.bounds.bottom + 18.0,
+                    font_family="sans",
+                    font_size=22,
+                    color=st.palette.text_primary,
+                    max_width=col_w - 48.0,
+                    line_height=1.35,
+                    id=f"poster_feat_desc_{idx}",
+                )
+                _ = fd
 
             btn = c.add_cta_button(
                 cta,

@@ -28,6 +28,36 @@ if TYPE_CHECKING:
     from openstudio.canvas.project import Canvas
 
 
+def _hex_luminance(hex_color: str) -> float:
+    """Compute WCAG 2.1 relative luminance for a hex RGB string in ``[0.0, 1.0]``."""
+    r, g, b, _ = parse_hex_color(hex_color)
+
+    def _lin(ch: int) -> float:
+        c = ch / 255.0
+        return c / 12.92 if c <= 0.03928 else float(((c + 0.055) / 1.055) ** 2.4)
+
+    return 0.2126 * _lin(r) + 0.7152 * _lin(g) + 0.0722 * _lin(b)
+
+
+def clamp_dark_luminance(hex_color: str, *, max_luminance: float = 0.075) -> str:
+    """Clamp a hex color's WCAG luminance to ``<= max_luminance`` while preserving hue."""
+    if _hex_luminance(hex_color) <= max_luminance:
+        return hex_color
+    r, g, b, _ = parse_hex_color(hex_color)
+    lo, hi = 0.0, 1.0
+    best = (0, 0, 0)
+    for _ in range(18):
+        mid = (lo + hi) / 2.0
+        cand = (int(round(r * mid)), int(round(g * mid)), int(round(b * mid)))
+        cand_hex = f"#{cand[0]:02X}{cand[1]:02X}{cand[2]:02X}"
+        if _hex_luminance(cand_hex) <= max_luminance:
+            best = cand
+            lo = mid
+        else:
+            hi = mid
+    return f"#{best[0]:02X}{best[1]:02X}{best[2]:02X}"
+
+
 @dataclass(frozen=True, slots=True)
 class MeshGradient:
     """Specify a multi-point smooth color-field gradient with ambient radial glows.
@@ -68,6 +98,32 @@ class MeshGradient:
             "base_color": self.base_color,
             "power": self.power,
         }
+
+    @classmethod
+    def from_style(cls, style: Any, *, power: float = 2.2) -> MeshGradient:
+        """Build a contrast-safe ``MeshGradient`` from a ``Style`` or preset name.
+
+        For dark-mode palettes (``bg_primary`` luminance < 0.18), clamps all background anchor
+        colors to ``L <= 0.075`` so ``text_primary`` (>= 7.0:1) and ``text_secondary`` (>= 4.5:1)
+        remain legible over every pixel of the gradient.
+        """
+        from openstudio.styles.core import Style as _Style
+
+        st = style if isinstance(style, _Style) else _Style.get(str(style))
+        p = st.palette
+        is_dark = _hex_luminance(p.bg_primary) < 0.18
+        if is_dark:
+            a1 = clamp_dark_luminance(p.accent_bright, max_luminance=0.075)
+            a2 = clamp_dark_luminance(p.accent, max_luminance=0.065)
+            a3 = clamp_dark_luminance(p.surface, max_luminance=0.060)
+            base = clamp_dark_luminance(p.bg_primary, max_luminance=0.045)
+        else:
+            a1, a2, a3, base = p.bg_elevated, p.surface, p.bg_primary, p.bg_primary
+        return cls(
+            points=((0.15, 0.2, a1), (0.85, 0.25, a2), (0.5, 0.85, a3)),
+            base_color=base,
+            power=power,
+        )
 
 
 def render_mesh_gradient(width: int, height: int, mesh: MeshGradient) -> Image.Image:

@@ -204,6 +204,14 @@
             "description": "Semantic color variant (``\"info\"``, ``\"success\"``, ``\"warning\"``, or ``\"accent\"``)."
           },
           {
+            "name": "font_family",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "sans",
+            "description": ""
+          },
+          {
             "name": "font_size",
             "annotation": "float",
             "kind": "keyword_only",
@@ -2994,6 +3002,14 @@
             "kind": "positional_or_keyword",
             "required": false,
             "default": "info",
+            "description": ""
+          },
+          {
+            "name": "font_family",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "sans",
             "description": ""
           },
           {

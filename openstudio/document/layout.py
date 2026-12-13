@@ -265,7 +265,7 @@ def _measure_block_height(block: Block, avail_width: float, page_index: int) -> 
         if block.body:
             _, _, bh = FontRegistry.wrap_and_measure_text(
                 block.body,
-                family="sans",
+                family=block.font_family,
                 style=FontStyle.REGULAR,
                 font_size=block.font_size,
                 max_width=inner_w,

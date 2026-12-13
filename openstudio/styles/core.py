@@ -202,6 +202,12 @@ class Style:
             "default_easing": self.motion_easing,
         }
 
+    def to_mesh_gradient(self, *, power: float = 2.2) -> Any:
+        """Build a contrast-clamped ``MeshGradient`` matching this ``Style`` palette."""
+        from openstudio.canvas.creative import MeshGradient
+
+        return MeshGradient.from_style(self, power=power)
+
     def to_brand_theme(self) -> BrandTheme:
         """Return a V1-compatible ``BrandTheme`` derived from this ``Style``."""
         return BrandTheme(

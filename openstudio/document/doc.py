@@ -715,6 +715,7 @@ class Document:
         body: str,
         *,
         variant: str = "info",
+        font_family: str = "sans",
         font_size: float = 10.5,
         padding: float = 12.0,
         link_url: str | None = None,
@@ -751,6 +752,7 @@ class Document:
             title=title,
             body=body,
             variant=variant,
+            font_family=font_family,
             font_size=font_size,
             padding=padding,
             link_url=link_url,
@@ -1116,7 +1118,11 @@ class Document:
                     idx += 1
                 label = f"Code ({lang})" if lang else "Code"
                 body = "\n".join(code_lines).strip() or " "
-                added.append(self.add_callout(label, body, variant="accent"))
+                added.append(
+                    self.add_callout(
+                        label, body, variant="accent", font_family="mono", font_size=9.5
+                    )
+                )
                 continue
 
             # 2. Display math blocks: $$ ... $$
