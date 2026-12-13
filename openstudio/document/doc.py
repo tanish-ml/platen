@@ -1383,13 +1383,23 @@ class Document:
             footer=self._footer,
         )
 
-    def render_pages_images(self, *, dpi: int = 144) -> list[Image.Image]:
+    def render_pages_images(
+        self,
+        *,
+        dpi: int = 144,
+        backend: str = "reportlab",
+    ) -> list[Image.Image]:
         """Render all document pages into RGBA ``PIL.Image.Image`` previews via ``pypdfium2``."""
-        return DocumentExporter.render_pages_images(self.render_pdf_bytes(), dpi=dpi)
+        return DocumentExporter.render_pages_images(self.render_pdf_bytes(backend=backend), dpi=dpi)
 
-    def render_pages_arrays(self, *, dpi: int = 144) -> list[NDArray[np.uint8]]:
+    def render_pages_arrays(
+        self,
+        *,
+        dpi: int = 144,
+        backend: str = "reportlab",
+    ) -> list[NDArray[np.uint8]]:
         """Render all document pages into ``(H, W, 4)`` RGBA ``uint8`` NumPy arrays."""
-        return DocumentExporter.render_pages_arrays(self.render_pdf_bytes(), dpi=dpi)
+        return DocumentExporter.render_pages_arrays(self.render_pdf_bytes(backend=backend), dpi=dpi)
 
     def export_pages_png(
         self,
@@ -1397,11 +1407,12 @@ class Document:
         *,
         prefix: str = "page",
         dpi: int = 144,
+        backend: str = "reportlab",
     ) -> list[Path]:
         """Rasterize and save every page of the document as a numbered PNG file."""
         out_dir = Path(output_dir)
         out_dir.mkdir(parents=True, exist_ok=True)
-        images = self.render_pages_images(dpi=dpi)
+        images = self.render_pages_images(dpi=dpi, backend=backend)
         written: list[Path] = []
         for idx, img in enumerate(images, start=1):
             target = out_dir / f"{prefix}_{idx:02d}.png"

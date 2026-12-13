@@ -11,6 +11,7 @@ def stagger_children(
     t: float,
     count: int,
     *,
+    start: float = 0.0,
     delay: float = 0.08,
     duration: float = 0.45,
     y_offset: float = 24.0,
@@ -25,6 +26,8 @@ def stagger_children(
         Clip-local timestamp in seconds.
     count : int
         Number of staggered child elements (indexed ``0..count-1``).
+    start : float, default=0.0
+        Start time offset in seconds before child 0 begins animating.
     delay : float, default=0.08
         Delay in seconds between successive children.
     duration : float, default=0.45
@@ -45,7 +48,7 @@ def stagger_children(
     dur = max(1e-4, float(duration))
     out: dict[str, str] = {}
     for idx in range(max(0, int(count))):
-        local = (float(t) - idx * float(delay)) / dur
+        local = (float(t) - float(start) - idx * float(delay)) / dur
         prog = max(0.0, min(1.0, local))
         eased = fn(prog)
         opacity = max(0.0, min(1.0, prog * 1.6))
@@ -59,6 +62,7 @@ def reveal_lines(
     t: float,
     line_count: int,
     *,
+    start: float = 0.0,
     delay: float = 0.07,
     duration: float = 0.40,
     line_height_px: float = 64.0,
@@ -70,7 +74,7 @@ def reveal_lines(
     dur = max(1e-4, float(duration))
     out: dict[str, str] = {}
     for idx in range(max(0, int(line_count))):
-        prog = max(0.0, min(1.0, (float(t) - idx * float(delay)) / dur))
+        prog = max(0.0, min(1.0, (float(t) - float(start) - idx * float(delay)) / dur))
         eased = fn(prog)
         dy = float(line_height_px) * (1.0 - eased)
         out[f"--{prefix}-{idx}-y"] = f"{dy:.2f}px"

@@ -1100,6 +1100,14 @@
             "required": false,
             "default": 144,
             "description": ""
+          },
+          {
+            "name": "backend",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "reportlab",
+            "description": ""
           }
         ],
         "return_type": "list[Path]",
@@ -1368,6 +1376,14 @@
             "required": false,
             "default": 144,
             "description": ""
+          },
+          {
+            "name": "backend",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "reportlab",
+            "description": ""
           }
         ],
         "return_type": "list[NDArray[np.uint8]]",
@@ -1385,6 +1401,14 @@
             "kind": "keyword_only",
             "required": false,
             "default": 144,
+            "description": ""
+          },
+          {
+            "name": "backend",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "reportlab",
             "description": ""
           }
         ],

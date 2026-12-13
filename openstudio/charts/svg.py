@@ -201,11 +201,11 @@ def render_line_chart_svg(chart: Any) -> str:
             f'<rect x="0" y="0" width="{w}" height="{h}" rx="12" fill="{st.palette.bg_primary}"/>'
         )
     if chart.title:
-        avail_w = max(120.0, float(w) - pad_l - 24.0)
+        avail_w = max(120.0, float(w) - pad_l - max(36.0, pad_r))
         title_fs = 20
-        est_w = len(chart.title) * title_fs * 0.58
+        est_w = len(chart.title) * title_fs * 0.68
         if est_w > avail_w:
-            title_fs = max(13, int(title_fs * (avail_w / est_w)))
+            title_fs = max(12, int(title_fs * (avail_w / est_w)))
         parts.append(
             f'<text x="{pad_l:.1f}" y="34" font-family="Inter, sans-serif" '
             f'font-size="{title_fs}" font-weight="700" fill="{st.palette.text_primary}">'
@@ -249,7 +249,9 @@ def render_line_chart_svg(chart: Any) -> str:
             for i in range(n_b - 1, -1, -1)
         ]
         parts.append(
-            f'<polygon points="{" ".join(upper + lower)}" fill="{palette[0]}" opacity="0.18"/>'
+            f'<polygon points="{" ".join(upper + lower)}" fill="{palette[0]}" opacity="0.24" '
+            f'stroke="{palette[0]}" stroke-opacity="0.38" stroke-width="1" '
+            f'stroke-dasharray="3 3"/>'
         )
 
     # Primary series lines, areas, and markers
@@ -402,11 +404,11 @@ def render_bar_chart_svg(chart: Any) -> str:
             f'<rect x="0" y="0" width="{w}" height="{h}" rx="12" fill="{st.palette.bg_primary}"/>'
         )
     if chart.title:
-        avail_w = max(120.0, float(w) - pad_l - 24.0)
+        avail_w = max(120.0, float(w) - pad_l - max(36.0, pad_r))
         title_fs = 20
-        est_w = len(chart.title) * title_fs * 0.58
+        est_w = len(chart.title) * title_fs * 0.68
         if est_w > avail_w:
-            title_fs = max(13, int(title_fs * (avail_w / est_w)))
+            title_fs = max(12, int(title_fs * (avail_w / est_w)))
         parts.append(
             f'<text x="{pad_l:.1f}" y="34" font-family="Inter, sans-serif" '
             f'font-size="{title_fs}" font-weight="700" fill="{st.palette.text_primary}">'

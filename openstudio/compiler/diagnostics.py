@@ -245,7 +245,11 @@ def analyze_spatial_ast(
             else min_contrast_normal
         )
         if ratio < required:
-            target_hex = suggest_wcag_color(node.fg_color, node.bg_color, min_ratio=required + 0.5)
+            is_primary = node.role in {"headline", "title", "cta"} or (
+                node.font_size is not None and node.font_size >= 24.0
+            )
+            repair_target = max(required + 0.5, 7.2 if is_primary else 5.6)
+            target_hex = suggest_wcag_color(node.fg_color, node.bg_color, min_ratio=repair_target)
             patch = RepairPatch(
                 action="set_color",
                 target_id=node.node_id,

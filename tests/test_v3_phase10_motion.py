@@ -101,3 +101,40 @@ def test_choreographed_timeline_with_animated_chart_and_audio_exports_mp4(tmp_pa
     out_mp4 = tl.export_mp4(tmp_path / "choreographed_test.mp4")
     assert out_mp4.is_file()
     assert out_mp4.stat().st_size > 2000
+
+
+def test_staggered_animated_html_clip_frames_visibly_differ_across_time() -> None:
+    """Assert t=0.15, t=0.75, and t=1.60 produce distinct frames (catches frozen choreography)."""
+    from openstudio import diff_visual
+
+    clip = AnimatedHtmlClip(
+        (
+            "<div style='width:640px;height:360px;padding:32px;background:#0B1120;"
+            "color:#F8FAFC;box-sizing:border-box;'>"
+            "<div style='font-size:36px;font-weight:800;opacity:var(--line-0-opacity);"
+            "transform:translateY(var(--line-0-y));'>Kinetic Title</div>"
+            "<div style='display:grid;grid-template-columns:repeat(3,1fr);gap:16px;"
+            "margin-top:24px;'>"
+            "<div style='background:#38BDF8;height:120px;border-radius:12px;"
+            "opacity:var(--item-0-opacity);transform:translateY(var(--item-0-y));'>1</div>"
+            "<div style='background:#34D399;height:120px;border-radius:12px;"
+            "opacity:var(--item-1-opacity);transform:translateY(var(--item-1-y));'>2</div>"
+            "<div style='background:#A78BFA;height:120px;border-radius:12px;"
+            "opacity:var(--item-2-opacity);transform:translateY(var(--item-2-y));'>3</div>"
+            "</div></div>"
+        ),
+        duration=2.2,
+        style="MidnightPro",
+        css_vars_fn=lambda t, _p, _b: compose_motion_vars(
+            reveal_lines(t, 1, start=0.05, duration=0.55),
+            stagger_children(t, 3, start=0.45, delay=0.25, duration=0.55, y_offset=48.0),
+        ),
+        quantize_steps=20,
+    )
+    f_early = clip.render_at(0.15, 640, 360)
+    f_mid = clip.render_at(0.75, 640, 360)
+    f_late = clip.render_at(1.60, 640, 360)
+
+    assert diff_visual(f_early, f_mid).diff_ratio > 0.01
+    assert diff_visual(f_mid, f_late).diff_ratio > 0.01
+    assert diff_visual(f_early, f_late).diff_ratio > 0.02

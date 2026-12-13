@@ -174,8 +174,9 @@ def _inline_md_to_typst(text: str, *, wrap_code: bool = False) -> str:
         elif m.group(4) is not None:
             raw_code = m.group(4)
             if wrap_code:
-                # Insert zero-width break points after punctuation so table code never overflows.
-                raw_code = re.sub(r"([._(,/])", "\\1\u200b", raw_code)
+                # Insert zero-width break points after punctuation and glue closing ')' with WJ.
+                raw_code = re.sub(r"([._(,/])(?!\)|$)", "\\1\u200b", raw_code)
+                raw_code = re.sub(r"(?=\))", "\u2060", raw_code)
             escaped_code = raw_code.replace("\\", "\\\\").replace('"', '\\"')
             parts.append(f'#raw("{escaped_code}")')
         pos = m.end()
@@ -538,7 +539,14 @@ def compile_document_pdf(doc: Document) -> bytes:
                     for r_idx, row in enumerate(blk.rows):
                         bg_c = f'rgb("{blk.zebra_bg}")' if r_idx % 2 == 1 else "white"
                         for cell in list(row)[:ncols]:
-                            cells.append(f"table.cell(fill: {bg_c})[{_typst_escape(cell)}]")
+                            cell_txt = str(cell)
+                            if "`" not in cell_txt and len(cell_txt) > 18:
+                                cell_txt = re.sub(r"([._(,/])(?!\)|$)", "\\1\u200b", cell_txt)
+                                cell_txt = re.sub(r"(?=\))", "\u2060", cell_txt)
+                            cells.append(
+                                f"table.cell(fill: {bg_c})"
+                                f"[{_inline_md_to_typst(cell_txt, wrap_code=True)}]"
+                            )
                     lines_out.append(
                         f"#table(columns: ({', '.join(['1fr'] * ncols)}), "
                         f"inset: {blk.cell_padding:.1f}pt, "
@@ -561,13 +569,25 @@ def compile_document_pdf(doc: Document) -> bytes:
                     )
                 elif isinstance(blk, CanvasEmbed) and blk.canvas is not None:
                     embed_counter += 1
-                    fname = f"canvas_{embed_counter}.png"
-                    blk.canvas.render_image().convert("RGBA").save(root_dir / fname, format="PNG")
+                    if hasattr(blk.canvas, "to_svg") and callable(blk.canvas.to_svg):
+                        fname = f"canvas_{embed_counter}.svg"
+                        (root_dir / fname).write_text(str(blk.canvas.to_svg()), encoding="utf-8")
+                    else:
+                        fname = f"canvas_{embed_counter}.png"
+                        blk.canvas.render_image().convert("RGBA").save(
+                            root_dir / fname, format="PNG"
+                        )
                     w_expr = f"{blk.width:.1f}pt" if blk.width else "92%"
                     if blk.caption:
+                        clean_cap = re.sub(
+                            r"^(?:Figure|Fig\.?)\s*\d+\s*[:.\-\u2014]\s*",
+                            "",
+                            blk.caption.strip(),
+                            flags=re.IGNORECASE,
+                        )
                         lines_out.append(
                             f'#figure(image("{fname}", width: {w_expr}), '
-                            f"caption: [{_typst_escape(blk.caption)}])"
+                            f"caption: [{_typst_escape(clean_cap)}])"
                         )
                     else:
                         lines_out.append(f'#align(center, image("{fname}", width: {w_expr}))')
