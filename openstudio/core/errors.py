@@ -27,6 +27,7 @@ class OpenStudioError(Exception):
         message: str,
         *,
         code: str = "OS-E000",
+        slug: str = "OpenStudioError",
         remediation: str | None = None,
         suggestion: str | None = None,
         details: dict[str, Any] | None = None,
@@ -35,6 +36,7 @@ class OpenStudioError(Exception):
         resolved_remediation = remediation if remediation is not None else suggestion
         self.message: str = message
         self.code: str = code
+        self.slug: str = slug
         self.remediation: str | None = resolved_remediation
         self.details: dict[str, Any] = details if details is not None else {}
 
@@ -44,8 +46,8 @@ class OpenStudioError(Exception):
         return self.remediation
 
     def __str__(self) -> str:
-        """Render a compiler-style diagnostic string with optional remediation."""
-        text = f"[{self.code}] {type(self).__name__}: {self.message}"
+        """Render a compiler-style diagnostic string with code, slug, and optional remediation."""
+        text = f"[{self.code}] [{self.slug}] {type(self).__name__}: {self.message}"
         if self.remediation:
             text += f"\n  Remediation: {self.remediation}"
         return text
@@ -56,11 +58,13 @@ class OpenStudioError(Exception):
         Returns
         -------
         dict[str, Any]
-            Mapping with ``error_type``, ``code``, ``message``, ``remediation``, ``details``.
+            Mapping with ``error_type``, ``code``, ``slug``, ``message``, ``remediation``,
+            ``details``.
         """
         return {
             "error_type": type(self).__name__,
             "code": self.code,
+            "slug": self.slug,
             "message": self.message,
             "remediation": self.remediation,
             "details": self.details,
@@ -93,6 +97,7 @@ class SpatialBoundsError(OpenStudioError):
         super().__init__(
             message,
             code="OS-E001",
+            slug="BoundsOverflow",
             remediation=remediation,
             suggestion=suggestion,
             details=details,
@@ -125,6 +130,7 @@ class LayerOverlapError(OpenStudioError):
         super().__init__(
             message,
             code="OS-E002",
+            slug="ElementOverlap",
             remediation=remediation,
             suggestion=suggestion,
             details=details,
@@ -157,6 +163,7 @@ class ContrastError(OpenStudioError):
         super().__init__(
             message,
             code="OS-E003",
+            slug="LowContrast",
             remediation=remediation,
             suggestion=suggestion,
             details=details,
@@ -189,6 +196,7 @@ class LayerNotFoundError(OpenStudioError):
         super().__init__(
             message,
             code="OS-E004",
+            slug="LayerNotFound",
             remediation=remediation,
             suggestion=suggestion,
             details=details,
@@ -221,6 +229,108 @@ class UnsupportedGlyphError(OpenStudioError):
         super().__init__(
             message,
             code="OS-E005",
+            slug="UnsupportedGlyph",
+            remediation=remediation,
+            suggestion=suggestion,
+            details=details,
+        )
+
+
+class CanvasOcclusionError(LayerOverlapError):
+    """Signal that an opaque layer covers >= 85% of the canvas on top of earlier content.
+
+    Parameters
+    ----------
+    message : str
+        Diagnostic message naming the occluder layer, coverage percentage, and hidden layers.
+    remediation : str or None, default=None
+        Suggested ``canvas.reorder_layer(id, 0)`` or ``z_index=0`` fix.
+    suggestion : str or None, default=None
+        Optional alias for ``remediation``.
+    details : dict[str, Any] or None, default=None
+        Structured occlusion payload with ``occluder_id``, ``coverage_ratio``, and
+        ``occluded_layer_ids``.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        remediation: str | None = None,
+        suggestion: str | None = None,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        OpenStudioError.__init__(
+            self,
+            message,
+            code="OS-E006",
+            slug="CanvasOcclusion",
+            remediation=remediation,
+            suggestion=suggestion,
+            details=details,
+        )
+
+
+class SparseLayoutError(OpenStudioError):
+    """Signal that foreground content covers < 15% of the canvas when ``strict_layout=True``.
+
+    Parameters
+    ----------
+    message : str
+        Diagnostic message reporting measured foreground coverage versus required minimum.
+    remediation : str or None, default=None
+        Suggested scaling, card expansion, or typography hierarchy remediation.
+    suggestion : str or None, default=None
+        Optional alias for ``remediation``.
+    details : dict[str, Any] or None, default=None
+        Structured payload containing ``coverage_ratio`` and ``min_coverage``.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        remediation: str | None = None,
+        suggestion: str | None = None,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(
+            message,
+            code="OS-E007",
+            slug="SparseLayout",
+            remediation=remediation,
+            suggestion=suggestion,
+            details=details,
+        )
+
+
+class InvalidAssetError(OpenStudioError):
+    """Signal a corrupt, missing, unreadable, or unsupported image/media asset.
+
+    Parameters
+    ----------
+    message : str
+        Diagnostic message explaining why the asset failed to load.
+    remediation : str or None, default=None
+        Suggested path or format verification step.
+    suggestion : str or None, default=None
+        Optional alias for ``remediation``.
+    details : dict[str, Any] or None, default=None
+        Structured payload containing ``source`` and underlying error details.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        remediation: str | None = None,
+        suggestion: str | None = None,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(
+            message,
+            code="OS-E008",
+            slug="InvalidAsset",
             remediation=remediation,
             suggestion=suggestion,
             details=details,
@@ -253,6 +363,7 @@ class LayoutOverflowError(OpenStudioError):
         super().__init__(
             message,
             code="OS-E101",
+            slug="LayoutOverflow",
             remediation=remediation,
             suggestion=suggestion,
             details=details,
@@ -285,6 +396,7 @@ class InvalidTransactionError(OpenStudioError):
         super().__init__(
             message,
             code="OS-E201",
+            slug="InvalidTransaction",
             remediation=remediation,
             suggestion=suggestion,
             details=details,
@@ -317,6 +429,7 @@ class TimelineOverlapError(OpenStudioError):
         super().__init__(
             message,
             code="OS-E301",
+            slug="TimelineOverlap",
             remediation=remediation,
             suggestion=suggestion,
             details=details,
@@ -349,6 +462,7 @@ class TimelineSyncError(OpenStudioError):
         super().__init__(
             message,
             code="OS-E302",
+            slug="TimelineSync",
             remediation=remediation,
             suggestion=suggestion,
             details=details,
@@ -381,6 +495,7 @@ class SandboxSecurityError(OpenStudioError):
         super().__init__(
             message,
             code="OS-E601",
+            slug="SandboxSecurity",
             remediation=remediation,
             suggestion=suggestion,
             details=details,
@@ -388,13 +503,16 @@ class SandboxSecurityError(OpenStudioError):
 
 
 __all__ = [
+    "CanvasOcclusionError",
     "ContrastError",
+    "InvalidAssetError",
     "InvalidTransactionError",
     "LayerNotFoundError",
     "LayerOverlapError",
     "LayoutOverflowError",
     "OpenStudioError",
     "SandboxSecurityError",
+    "SparseLayoutError",
     "SpatialBoundsError",
     "TimelineOverlapError",
     "TimelineSyncError",

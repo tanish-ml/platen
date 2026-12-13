@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "openstudio-ai"
-version = "1.0.0"
-description = "AI-native headless creative & productivity suite (Canvas, Document, Timeline SDK, MCP server, and optional live PySide6 Studio Workstation)."
+version = "2.0.0a1"
+description = "AI-native headless deterministic design runtime (Canvas, Document, Timeline, Styles, HtmlBlock, LatexBlock, MCP server, and optional live Studio)."
 readme = "README.md"
 license = { text = "Apache-2.0" }
 requires-python = ">=3.11"
@@ -52,6 +52,19 @@ Issues = "https://github.com/openstudio-ai/openstudio/issues"
 openstudio = "openstudio.cli:main"
 
 [project.optional-dependencies]
+web = [
+    "playwright>=1.48.0",
+]
+latex = [
+    "matplotlib>=3.9.0",
+]
+ml = [
+    "pandas>=2.2.0",
+    "scikit-learn>=1.5.0",
+]
+manim = [
+    "manim>=0.18.1",
+]
 desktop = [
     "PySide6>=6.7.0",
 ]
@@ -68,6 +81,9 @@ dev = [
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["openstudio*", "desktop_app*", "agent_kit*"]
+
+[tool.setuptools.package-data]
+openstudio = ["assets/fonts/*.ttf", "assets/fonts/*.txt"]
 
 [tool.ruff]
 line-length = 100
@@ -86,7 +102,7 @@ strict = true
 warn_unreachable = true
 
 [[tool.mypy.overrides]]
-module = ["reportlab.*", "pypdfium2.*", "docx.*", "imageio.*", "imageio_ffmpeg.*"]
+module = ["reportlab.*", "pypdfium2.*", "docx.*", "imageio.*", "imageio_ffmpeg.*", "matplotlib.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

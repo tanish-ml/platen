@@ -13,6 +13,7 @@ from reportlab.pdfbase.ttfonts import TTFont, TTFOpenFile
 
 from openstudio.core.errors import UnsupportedGlyphError
 
+_BUNDLED_FONTS_DIR = Path(__file__).resolve().parent.parent / "assets" / "fonts"
 _FONTS_DIR = Path(reportlab.__file__).resolve().parent / "fonts"
 _SYSTEM_FONT_DIRS: tuple[Path, ...] = (
     Path("C:/Windows/Fonts"),
@@ -54,33 +55,55 @@ class FontStyle(StrEnum):
     """Enumerate logical font weight and posture variants."""
 
     REGULAR = "regular"
+    MEDIUM = "medium"
+    SEMIBOLD = "semibold"
     BOLD = "bold"
     ITALIC = "italic"
     BOLD_ITALIC = "bold_italic"
 
 
-# Ordered candidate file names per family/style; the first existing file wins.
-# ReportLab bundles only Bitstream Vera Sans, so serif/mono deterministically fall back to it.
-_SANS: dict[FontStyle, str] = {
-    FontStyle.REGULAR: "Vera.ttf",
-    FontStyle.BOLD: "VeraBd.ttf",
-    FontStyle.ITALIC: "VeraIt.ttf",
-    FontStyle.BOLD_ITALIC: "VeraBI.ttf",
+# Ordered candidate file names per family/style; bundled SIL OFL triad in
+# openstudio/assets/fonts/ takes priority, with ReportLab Vera as a last-resort fallback.
+_INTER_MAP: dict[FontStyle, tuple[str, ...]] = {
+    FontStyle.REGULAR: ("Inter-Regular.ttf", "Vera.ttf"),
+    FontStyle.MEDIUM: ("Inter-Medium.ttf", "Inter-Regular.ttf", "Vera.ttf"),
+    FontStyle.SEMIBOLD: ("Inter-SemiBold.ttf", "Inter-Bold.ttf", "VeraBd.ttf"),
+    FontStyle.BOLD: ("Inter-Bold.ttf", "VeraBd.ttf"),
+    FontStyle.ITALIC: ("Inter-Regular.ttf", "VeraIt.ttf"),
+    FontStyle.BOLD_ITALIC: ("Inter-Bold.ttf", "VeraBI.ttf"),
 }
+_SERIF_MAP: dict[FontStyle, tuple[str, ...]] = {
+    FontStyle.REGULAR: ("SourceSerif4-Regular.ttf", "VeraSe.ttf", "Vera.ttf"),
+    FontStyle.MEDIUM: ("SourceSerif4-Regular.ttf", "Vera.ttf"),
+    FontStyle.SEMIBOLD: ("SourceSerif4-SemiBold.ttf", "SourceSerif4-Bold.ttf", "VeraBd.ttf"),
+    FontStyle.BOLD: ("SourceSerif4-Bold.ttf", "VeraSeBd.ttf", "VeraBd.ttf"),
+    FontStyle.ITALIC: ("SourceSerif4-Italic.ttf", "VeraSeIt.ttf", "VeraIt.ttf"),
+    FontStyle.BOLD_ITALIC: ("SourceSerif4-Bold.ttf", "SourceSerif4-Italic.ttf", "VeraBI.ttf"),
+}
+_MONO_MAP: dict[FontStyle, tuple[str, ...]] = {
+    FontStyle.REGULAR: ("JetBrainsMono-Regular.ttf", "VeraMono.ttf", "Vera.ttf"),
+    FontStyle.MEDIUM: ("JetBrainsMono-Medium.ttf", "JetBrainsMono-Regular.ttf", "Vera.ttf"),
+    FontStyle.SEMIBOLD: ("JetBrainsMono-Bold.ttf", "JetBrainsMono-Medium.ttf", "VeraBd.ttf"),
+    FontStyle.BOLD: ("JetBrainsMono-Bold.ttf", "VeraMoBd.ttf", "VeraBd.ttf"),
+    FontStyle.ITALIC: ("JetBrainsMono-Regular.ttf", "VeraMoIt.ttf", "VeraIt.ttf"),
+    FontStyle.BOLD_ITALIC: ("JetBrainsMono-Bold.ttf", "VeraMoBI.ttf", "VeraBI.ttf"),
+}
+_SYMBOL_MAP: dict[FontStyle, tuple[str, ...]] = {
+    style: ("DejaVuSans.ttf", "Vera.ttf") for style in FontStyle
+}
+
 _FAMILY_CANDIDATES: dict[str, dict[FontStyle, tuple[str, ...]]] = {
-    "sans": {style: (name,) for style, name in _SANS.items()},
-    "mono": {
-        FontStyle.REGULAR: ("VeraMono.ttf", "VeraMo.ttf", "Vera.ttf"),
-        FontStyle.BOLD: ("VeraMoBd.ttf", "VeraBd.ttf"),
-        FontStyle.ITALIC: ("VeraMoIt.ttf", "VeraIt.ttf"),
-        FontStyle.BOLD_ITALIC: ("VeraMoBI.ttf", "VeraBI.ttf"),
-    },
-    "serif": {
-        FontStyle.REGULAR: ("VeraSe.ttf", "Vera.ttf"),
-        FontStyle.BOLD: ("VeraSeBd.ttf", "VeraSe.ttf", "VeraBd.ttf"),
-        FontStyle.ITALIC: ("VeraSeIt.ttf", "VeraSe.ttf", "VeraIt.ttf"),
-        FontStyle.BOLD_ITALIC: ("VeraSeBI.ttf", "VeraSeBd.ttf", "VeraBI.ttf"),
-    },
+    "sans": _INTER_MAP,
+    "inter": _INTER_MAP,
+    "serif": _SERIF_MAP,
+    "source serif 4": _SERIF_MAP,
+    "source_serif_4": _SERIF_MAP,
+    "mono": _MONO_MAP,
+    "jetbrains mono": _MONO_MAP,
+    "jetbrains_mono": _MONO_MAP,
+    "symbol": _SYMBOL_MAP,
+    "dejavu": _SYMBOL_MAP,
+    "dejavu sans": _SYMBOL_MAP,
 }
 
 
@@ -201,7 +224,7 @@ class FontRegistry:
             try:
                 from reportlab.pdfbase.ttfonts import TTFontFile
 
-                ttf = TTFontFile(file_obj, validate=0, subsplit=0)
+                ttf = TTFontFile(file_obj, validate=0)
                 codepoints.update(int(cp) for cp in ttf.charToGlyph)
             finally:
                 file_obj.close()
@@ -213,11 +236,19 @@ class FontRegistry:
         return result
 
     @classmethod
+    def resolve_symbol_fallback_path(cls) -> Path | None:
+        """Return the bundled ``DejaVuSans.ttf`` symbol fallback font path when present."""
+        candidate = _BUNDLED_FONTS_DIR / "DejaVuSans.ttf"
+        return candidate if candidate.is_file() else None
+
+    @classmethod
     def check_glyph_coverage(
         cls,
         text: str,
         family: str = "sans",
         style: FontStyle | str = FontStyle.REGULAR,
+        *,
+        use_fallback: bool = True,
     ) -> list[str]:
         """Return a sorted list of unique non-whitespace characters lacking glyphs in ``family``.
 
@@ -229,6 +260,8 @@ class FontRegistry:
             Logical font family or registered custom font name.
         style : FontStyle or str, default=FontStyle.REGULAR
             Font weight/posture variant.
+        use_fallback : bool, default=True
+            Include the bundled ``DejaVuSans.ttf`` symbol fallback at the end of the chain.
 
         Returns
         -------
@@ -236,7 +269,11 @@ class FontRegistry:
             Unique unsupported characters (empty list means 100% glyph coverage).
         """
         font_path = cls.resolve_ttf_path(family, style)
-        supported = cls._load_font_codepoints(font_path)
+        supported = set(cls._load_font_codepoints(font_path))
+        if use_fallback:
+            fb_path = cls.resolve_symbol_fallback_path()
+            if fb_path is not None and fb_path != font_path:
+                supported.update(cls._load_font_codepoints(fb_path))
         missing: list[str] = []
         seen: set[str] = set()
         for ch in text:
@@ -322,9 +359,10 @@ class FontRegistry:
             return cls._custom_fonts[(key, FontStyle.REGULAR)]
         if key in _FAMILY_CANDIDATES:
             for name in _FAMILY_CANDIDATES[key][font_style]:
-                candidate = _FONTS_DIR / name
-                if candidate.is_file():
-                    return candidate
+                for base_dir in (_BUNDLED_FONTS_DIR, _FONTS_DIR):
+                    candidate = base_dir / name
+                    if candidate.is_file():
+                        return candidate
             raise ValueError(f"No bundled TrueType file found for {family!r}/{font_style.value}.")
         path = Path(family)
         if path.suffix.lower() in {".ttf", ".otf"} and path.is_file():
@@ -416,10 +454,55 @@ class FontRegistry:
             Registered ReportLab font name backed by the identical ``.ttf`` binary.
         """
         path = cls.resolve_ttf_path(family, style)
-        font_key = f"OS-{path.stem}" if path.parent == _FONTS_DIR else f"OS-{path.resolve()}"
+        font_key = (
+            f"OS-{path.stem}"
+            if path.parent in {_BUNDLED_FONTS_DIR, _FONTS_DIR}
+            else f"OS-{path.resolve()}"
+        )
         if font_key not in pdfmetrics.getRegisteredFontNames():
             pdfmetrics.registerFont(TTFont(font_key, str(path)))
         return font_key
+
+    @classmethod
+    def css_font_face_rules(cls) -> str:
+        """Generate ``@font-face`` CSS rules pointing to all bundled triad ``.ttf`` fonts.
+
+        Returns
+        -------
+        str
+            CSS stylesheet declaring ``Inter``, ``Source Serif 4``, ``JetBrains Mono``,
+            and ``DejaVu Sans`` using local ``file://`` URIs for offline ``HtmlBlock`` rendering.
+        """
+        entries: list[tuple[str, str, int, str]] = [
+            ("Inter", "Inter-Regular.ttf", 400, "normal"),
+            ("Inter", "Inter-Medium.ttf", 500, "normal"),
+            ("Inter", "Inter-SemiBold.ttf", 600, "normal"),
+            ("Inter", "Inter-Bold.ttf", 700, "normal"),
+            ("Source Serif 4", "SourceSerif4-Regular.ttf", 400, "normal"),
+            ("Source Serif 4", "SourceSerif4-Italic.ttf", 400, "italic"),
+            ("Source Serif 4", "SourceSerif4-SemiBold.ttf", 600, "normal"),
+            ("Source Serif 4", "SourceSerif4-Bold.ttf", 700, "normal"),
+            ("JetBrains Mono", "JetBrainsMono-Regular.ttf", 400, "normal"),
+            ("JetBrains Mono", "JetBrainsMono-Medium.ttf", 500, "normal"),
+            ("JetBrains Mono", "JetBrainsMono-Bold.ttf", 700, "normal"),
+            ("DejaVu Sans", "DejaVuSans.ttf", 400, "normal"),
+        ]
+        blocks: list[str] = []
+        for css_family, filename, weight, fstyle in entries:
+            fpath = _BUNDLED_FONTS_DIR / filename
+            if not fpath.is_file():
+                continue
+            uri = fpath.resolve().as_uri()
+            blocks.append(
+                "@font-face {\n"
+                f"  font-family: '{css_family}';\n"
+                f"  src: url('{uri}') format('truetype');\n"
+                f"  font-weight: {weight};\n"
+                f"  font-style: {fstyle};\n"
+                "  font-display: block;\n"
+                "}"
+            )
+        return "\n".join(blocks)
 
     @classmethod
     def measure_text(

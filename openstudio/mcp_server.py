@@ -217,13 +217,14 @@ class WorkspaceRuntime:
                         return {
                             "ok": False,
                             "error": (
-                                f"[OS-E002] Render sanity check failed for canvas {artifact_id!r}: "
-                                f"0 visible foreground pixels across {len(visible_fg)} visible "
-                                "layer(s) (image matches pure background). Check z-order, "
-                                "clip_to masks, and layer colors."
+                                f"[OS-E006] [CanvasOcclusion] Render sanity check failed for "
+                                f"canvas {artifact_id!r}: 0 visible foreground pixels across "
+                                f"{len(visible_fg)} visible layer(s) (image matches pure "
+                                "background). Check z-order, clip_to masks, and layer colors."
                             ),
                             "diagnostics": {
-                                "code": "OS-E002",
+                                "code": "OS-E006",
+                                "slug": "CanvasOcclusion",
                                 "artifact_id": artifact_id,
                                 "visible_layers": len(visible_fg),
                             },

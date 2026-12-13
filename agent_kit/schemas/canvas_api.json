@@ -58,6 +58,14 @@
           "description": ""
         },
         {
+          "name": "strict_layout",
+          "annotation": "bool",
+          "kind": "keyword_only",
+          "required": false,
+          "default": false,
+          "description": ""
+        },
+        {
           "name": "theme",
           "annotation": "BrandTheme | str | None",
           "kind": "keyword_only",
@@ -262,6 +270,104 @@
         ]
       },
       {
+        "name": "add_cta_button",
+        "summary": "Add a self-centering CTA button widget with automatic text centering.",
+        "parameters": [
+          {
+            "name": "label",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "x",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 0.0,
+            "description": ""
+          },
+          {
+            "name": "y",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 0.0,
+            "description": ""
+          },
+          {
+            "name": "bg_color",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "#38BDF8",
+            "description": ""
+          },
+          {
+            "name": "text_color",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "#0F172A",
+            "description": ""
+          },
+          {
+            "name": "font_size",
+            "annotation": "int",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 22,
+            "description": ""
+          },
+          {
+            "name": "padding_x",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 32.0,
+            "description": ""
+          },
+          {
+            "name": "padding_y",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 16.0,
+            "description": ""
+          },
+          {
+            "name": "corner_radius",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 12.0,
+            "description": ""
+          },
+          {
+            "name": "shadow",
+            "annotation": "DropShadow | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "id",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": ""
+          }
+        ],
+        "return_type": "GroupLayer",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      {
         "name": "add_flex_container",
         "summary": "Create an auto-layout ``FlexContainer`` that manages child layer coordinates.",
         "parameters": [
@@ -370,6 +476,202 @@
             "description": "Registered auto-layout flex container."
           }
         ],
+        "raises": [],
+        "examples": []
+      },
+      {
+        "name": "add_header_block",
+        "summary": "Add a stacked eyebrow + headline + subtitle header block.",
+        "parameters": [
+          {
+            "name": "title",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "eyebrow",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "subtitle",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "x",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 0.0,
+            "description": ""
+          },
+          {
+            "name": "y",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 0.0,
+            "description": ""
+          },
+          {
+            "name": "max_width",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 800.0,
+            "description": ""
+          },
+          {
+            "name": "align",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "center",
+            "description": ""
+          },
+          {
+            "name": "eyebrow_color",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "#38BDF8",
+            "description": ""
+          },
+          {
+            "name": "title_color",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "#F8FAFC",
+            "description": ""
+          },
+          {
+            "name": "subtitle_color",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "#CBD5E1",
+            "description": ""
+          },
+          {
+            "name": "title_size",
+            "annotation": "int",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 56,
+            "description": ""
+          },
+          {
+            "name": "subtitle_size",
+            "annotation": "int",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 24,
+            "description": ""
+          },
+          {
+            "name": "id",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": ""
+          }
+        ],
+        "return_type": "GroupLayer",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      {
+        "name": "add_html_block",
+        "summary": "Mount a sandboxed, ``RenderCache``-backed ``HtmlBlock`` onto the RGBA backplane.",
+        "parameters": [
+          {
+            "name": "markup",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "x",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 0.0,
+            "description": ""
+          },
+          {
+            "name": "y",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 0.0,
+            "description": ""
+          },
+          {
+            "name": "width",
+            "annotation": "int",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 800,
+            "description": ""
+          },
+          {
+            "name": "height",
+            "annotation": "int",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 450,
+            "description": ""
+          },
+          {
+            "name": "style",
+            "annotation": "Any",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "css_vars",
+            "annotation": "dict[str, str] | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "audit_dom",
+            "annotation": "bool",
+            "kind": "keyword_only",
+            "required": false,
+            "default": true,
+            "description": ""
+          },
+          {
+            "name": "id",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": ""
+          }
+        ],
+        "return_type": "ImageLayer",
+        "returns": [],
         "raises": [],
         "examples": []
       },
@@ -558,6 +860,128 @@
         "examples": []
       },
       {
+        "name": "add_image_frame",
+        "summary": "Add an aspect-ratio-safe clipped ``ImageFrame`` with optional WCAG contrast scrim.",
+        "parameters": [
+          {
+            "name": "source",
+            "annotation": "Image.Image | NDArray[np.uint8] | Path | str",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "x",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 0.0,
+            "description": ""
+          },
+          {
+            "name": "y",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 0.0,
+            "description": ""
+          },
+          {
+            "name": "width",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 400.0,
+            "description": ""
+          },
+          {
+            "name": "height",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 300.0,
+            "description": ""
+          },
+          {
+            "name": "fit",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "cover",
+            "description": ""
+          },
+          {
+            "name": "clip_shape",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "rounded",
+            "description": ""
+          },
+          {
+            "name": "corner_radius",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 16.0,
+            "description": ""
+          },
+          {
+            "name": "scrim",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "scrim_color",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "#0F172A",
+            "description": ""
+          },
+          {
+            "name": "scrim_opacity",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 0.72,
+            "description": ""
+          },
+          {
+            "name": "focal_point",
+            "annotation": "tuple[float, float]",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "(0.5, 0.5)",
+            "description": ""
+          },
+          {
+            "name": "shadow",
+            "annotation": "DropShadow | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "id",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": ""
+          }
+        ],
+        "return_type": "ImageLayer",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      {
         "name": "add_implicit_contour",
         "summary": "Extract and draw Marching Squares level-set contours of ``f(x, y) = level``.",
         "parameters": [
@@ -664,6 +1088,276 @@
         ]
       },
       {
+        "name": "add_jitter_path",
+        "summary": "Draw a hand-drawn jittered/wobbly vector path (Rubberhose / Doodle style).",
+        "parameters": [
+          {
+            "name": "points",
+            "annotation": "Sequence[tuple[float, float]]",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "jitter",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 0.4,
+            "description": ""
+          },
+          {
+            "name": "step",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 14.0,
+            "description": ""
+          },
+          {
+            "name": "seed",
+            "annotation": "int",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 42,
+            "description": ""
+          },
+          {
+            "name": "closed",
+            "annotation": "bool",
+            "kind": "keyword_only",
+            "required": false,
+            "default": false,
+            "description": ""
+          },
+          {
+            "name": "fill",
+            "annotation": "FillSpec | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "stroke",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "#0F172A",
+            "description": ""
+          },
+          {
+            "name": "stroke_width",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 3.0,
+            "description": ""
+          },
+          {
+            "name": "id",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": ""
+          }
+        ],
+        "return_type": "PathLayer",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      {
+        "name": "add_kpi_card",
+        "summary": "Add a structured KPI metric card widget with automatic internal spacing.",
+        "parameters": [
+          {
+            "name": "label",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "value",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "delta",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "x",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 0.0,
+            "description": ""
+          },
+          {
+            "name": "y",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 0.0,
+            "description": ""
+          },
+          {
+            "name": "width",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 280.0,
+            "description": ""
+          },
+          {
+            "name": "height",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 148.0,
+            "description": ""
+          },
+          {
+            "name": "bg_color",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "#1E293B",
+            "description": ""
+          },
+          {
+            "name": "border_color",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "#334155",
+            "description": ""
+          },
+          {
+            "name": "label_color",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "#94A3B8",
+            "description": ""
+          },
+          {
+            "name": "value_color",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "#F8FAFC",
+            "description": ""
+          },
+          {
+            "name": "delta_color",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "#22C55E",
+            "description": ""
+          },
+          {
+            "name": "corner_radius",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 16.0,
+            "description": ""
+          },
+          {
+            "name": "id",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": ""
+          }
+        ],
+        "return_type": "GroupLayer",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      {
+        "name": "add_latex_block",
+        "summary": "Mount a sandboxed, offline-safe ``LatexBlock`` onto the RGBA backplane.",
+        "parameters": [
+          {
+            "name": "tex",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "x",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 0.0,
+            "description": ""
+          },
+          {
+            "name": "y",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 0.0,
+            "description": ""
+          },
+          {
+            "name": "font_size",
+            "annotation": "int",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 36,
+            "description": ""
+          },
+          {
+            "name": "color",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "style",
+            "annotation": "Any",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "id",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": ""
+          }
+        ],
+        "return_type": "ImageLayer",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      {
         "name": "add_lsystem",
         "summary": "Generate and draw an L-system fractal or botanical structure on the canvas.",
         "parameters": [
@@ -768,6 +1462,38 @@
         "examples": [
           ">>> layers = canvas.add_lsystem(\"F\", {\"F\": \"F[+F]F[-F]F\"}, iterations=3)"
         ]
+      },
+      {
+        "name": "add_mesh_background",
+        "summary": "Render a ``MeshGradient`` color field as a full-canvas background layer at ``z_index=0``.",
+        "parameters": [
+          {
+            "name": "mesh",
+            "annotation": "_creative.MeshGradient",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "Multi-point color-field gradient specification."
+          },
+          {
+            "name": "id",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": "Optional deterministic layer ID."
+          }
+        ],
+        "return_type": "ImageLayer",
+        "returns": [
+          {
+            "name": "ImageLayer",
+            "type": "",
+            "description": "Registered background ``ImageLayer`` at the bottom of the layer stack."
+          }
+        ],
+        "raises": [],
+        "examples": []
       },
       {
         "name": "add_parametric_curve",
@@ -1016,6 +1742,112 @@
             "description": "Created vector path layer with computed bounding box."
           }
         ],
+        "raises": [],
+        "examples": []
+      },
+      {
+        "name": "add_pill",
+        "summary": "Add a self-centering pill badge widget with automatic container sizing.",
+        "parameters": [
+          {
+            "name": "text",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "x",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 0.0,
+            "description": ""
+          },
+          {
+            "name": "y",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 0.0,
+            "description": ""
+          },
+          {
+            "name": "bg_color",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "#1E293B",
+            "description": ""
+          },
+          {
+            "name": "text_color",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "#38BDF8",
+            "description": ""
+          },
+          {
+            "name": "border_color",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "#38BDF8",
+            "description": ""
+          },
+          {
+            "name": "font_family",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "mono",
+            "description": ""
+          },
+          {
+            "name": "font_style",
+            "annotation": "FontStyle | str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "bold",
+            "description": ""
+          },
+          {
+            "name": "font_size",
+            "annotation": "int",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 16,
+            "description": ""
+          },
+          {
+            "name": "padding_x",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 20.0,
+            "description": ""
+          },
+          {
+            "name": "padding_y",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 10.0,
+            "description": ""
+          },
+          {
+            "name": "id",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": ""
+          }
+        ],
+        "return_type": "GroupLayer",
+        "returns": [],
         "raises": [],
         "examples": []
       },
@@ -1458,6 +2290,138 @@
             "description": "Newly created and registered ``ShapeLayer``."
           }
         ],
+        "raises": [],
+        "examples": []
+      },
+      {
+        "name": "add_sticker",
+        "summary": "Add a recolorable vector sticker/stamp with optional white die-cut outline.",
+        "parameters": [
+          {
+            "name": "kind",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "star",
+            "description": ""
+          },
+          {
+            "name": "x",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 0.0,
+            "description": ""
+          },
+          {
+            "name": "y",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 0.0,
+            "description": ""
+          },
+          {
+            "name": "size",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 96.0,
+            "description": ""
+          },
+          {
+            "name": "fill",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "#F59E0B",
+            "description": ""
+          },
+          {
+            "name": "stroke",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "stroke_width",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 0.0,
+            "description": ""
+          },
+          {
+            "name": "die_cut",
+            "annotation": "bool",
+            "kind": "keyword_only",
+            "required": false,
+            "default": true,
+            "description": ""
+          },
+          {
+            "name": "die_cut_width",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 6.0,
+            "description": ""
+          },
+          {
+            "name": "die_cut_color",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "#FFFFFF",
+            "description": ""
+          },
+          {
+            "name": "shadow",
+            "annotation": "DropShadow | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "id",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": ""
+          }
+        ],
+        "return_type": "PathLayer",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      {
+        "name": "add_surface_shader",
+        "summary": "Add a procedural surface overlay shader (grain, scanlines, halftone, ASCII grid).",
+        "parameters": [
+          {
+            "name": "shader",
+            "annotation": "_creative.SurfaceShader",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "id",
+            "annotation": "str | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": ""
+          }
+        ],
+        "return_type": "ImageLayer",
+        "returns": [],
         "raises": [],
         "examples": []
       },
@@ -2109,6 +3073,36 @@
         "examples": []
       },
       {
+        "name": "assert_layout_density",
+        "summary": "Verify foreground content occupies at least ``min_coverage`` of the canvas area.",
+        "parameters": [
+          {
+            "name": "min_coverage",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 0.15,
+            "description": "Minimum union coverage fraction (``0.0..1.0``) required for foreground layers."
+          }
+        ],
+        "return_type": "float",
+        "returns": [
+          {
+            "name": "float",
+            "type": "",
+            "description": "Measured foreground coverage fraction in ``[0.0, 1.0]``."
+          }
+        ],
+        "raises": [
+          {
+            "name": "SparseLayoutError",
+            "type": "",
+            "description": "Raised (``OS-E007 [SparseLayout]``) when coverage is below ``min_coverage``."
+          }
+        ],
+        "examples": []
+      },
+      {
         "name": "assert_no_full_occlusion",
         "summary": "Verify no opaque layer covering >= ``coverage_threshold`` occludes layers below.",
         "parameters": [
@@ -2117,7 +3111,7 @@
             "annotation": "float",
             "kind": "keyword_only",
             "required": false,
-            "default": 0.9,
+            "default": 0.85,
             "description": "Fraction of total canvas area (``0.0..1.0``) above which an opaque normal-blend layer is treated as a full-canvas background occluder."
           }
         ],
@@ -2125,9 +3119,9 @@
         "returns": [],
         "raises": [
           {
-            "name": "LayerOverlapError",
+            "name": "CanvasOcclusionError",
             "type": "",
-            "description": "Raised (``OS-E002``) when a full-canvas opaque layer sits above visible sibling layers in z-order and hides them."
+            "description": "Raised (``OS-E006 [CanvasOcclusion]``) when a full-canvas opaque layer sits above visible sibling layers in z-order and hides them."
           }
         ],
         "examples": []
@@ -2159,6 +3153,44 @@
         "examples": []
       },
       {
+        "name": "assert_stroke_contrast",
+        "summary": "Verify that a ``ShapeLayer`` or ``PathLayer`` stroke meets WCAG 2.1 non-text contrast.",
+        "parameters": [
+          {
+            "name": "layer_id",
+            "annotation": "str",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": "Identifier of the target ``ShapeLayer`` or ``PathLayer``."
+          },
+          {
+            "name": "min_ratio",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 3.0,
+            "description": "Minimum WCAG 2.1 non-text contrast ratio (``>= 3.0:1``)."
+          }
+        ],
+        "return_type": "float",
+        "returns": [
+          {
+            "name": "float",
+            "type": "",
+            "description": "Measured contrast ratio in ``[1.0, 21.0]``."
+          }
+        ],
+        "raises": [
+          {
+            "name": "ContrastError",
+            "type": "",
+            "description": "Raised (``OS-E003 [LowContrast]``) when stroke contrast falls below ``min_ratio``."
+          }
+        ],
+        "examples": []
+      },
+      {
         "name": "assert_within_bounds",
         "summary": "Verify that every visible layer fits inside the canvas inset by ``padding``.",
         "parameters": [
@@ -2173,6 +3205,21 @@
         ],
         "return_type": "None",
         "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      {
+        "name": "audit_proportions",
+        "summary": "Run zero-latency visual balance, margin rhythm, and typographic hierarchy heuristics.",
+        "parameters": [],
+        "return_type": "dict[str, Any]",
+        "returns": [
+          {
+            "name": "dict[str, Any]",
+            "type": "",
+            "description": "Structured proportion report containing ``score`` (``0..100``), ``balance``, ``margins``, ``typography_ratio``, and ``warnings``."
+          }
+        ],
         "raises": [],
         "examples": []
       },
@@ -2489,6 +3536,64 @@
         "examples": []
       },
       {
+        "name": "grid_layout",
+        "summary": "Arrange ``layer_ids`` in a deterministic row-major grid of ``columns`` columns.",
+        "parameters": [
+          {
+            "name": "layer_ids",
+            "annotation": "Sequence[str]",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "columns",
+            "annotation": "int",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 2,
+            "description": ""
+          },
+          {
+            "name": "x",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 0.0,
+            "description": ""
+          },
+          {
+            "name": "y",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 0.0,
+            "description": ""
+          },
+          {
+            "name": "gap_x",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 16.0,
+            "description": ""
+          },
+          {
+            "name": "gap_y",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 16.0,
+            "description": ""
+          }
+        ],
+        "return_type": "list[str]",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      {
         "name": "group_layers",
         "summary": "Group multiple existing layers into a hierarchical ``GroupLayer``.",
         "parameters": [
@@ -2532,6 +3637,56 @@
             "description": "Ordered list of committed ``TransactionRecord`` dictionaries."
           }
         ],
+        "raises": [],
+        "examples": []
+      },
+      {
+        "name": "hstack",
+        "summary": "Arrange ``layer_ids`` horizontally with uniform ``gap`` and cross-axis ``align``.",
+        "parameters": [
+          {
+            "name": "layer_ids",
+            "annotation": "Sequence[str]",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "x",
+            "annotation": "float | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "y",
+            "annotation": "float | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "gap",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 16.0,
+            "description": ""
+          },
+          {
+            "name": "align",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "top",
+            "description": ""
+          }
+        ],
+        "return_type": "list[str]",
+        "returns": [],
         "raises": [],
         "examples": []
       },
@@ -2971,6 +4126,56 @@
           }
         ],
         "return_type": "Layer",
+        "returns": [],
+        "raises": [],
+        "examples": []
+      },
+      {
+        "name": "vstack",
+        "summary": "Arrange ``layer_ids`` vertically with uniform ``gap`` and cross-axis ``align``.",
+        "parameters": [
+          {
+            "name": "layer_ids",
+            "annotation": "Sequence[str]",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "x",
+            "annotation": "float | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "y",
+            "annotation": "float | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "gap",
+            "annotation": "float",
+            "kind": "keyword_only",
+            "required": false,
+            "default": 16.0,
+            "description": ""
+          },
+          {
+            "name": "align",
+            "annotation": "str",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "left",
+            "description": ""
+          }
+        ],
+        "return_type": "list[str]",
         "returns": [],
         "raises": [],
         "examples": []

@@ -46,6 +46,7 @@ from openstudio.canvas.layers import (
 )
 from openstudio.core.accel import blend_buffers as _accel_blend_buffers
 from openstudio.core.cache import GLOBAL_RENDER_CACHE, RenderCache, compute_content_key
+from openstudio.core.errors import InvalidAssetError
 from openstudio.core.fonts import FontRegistry, FontStyle
 
 
@@ -73,9 +74,29 @@ def _load_source_image(source: Image.Image | NDArray[np.uint8] | Path | str) -> 
     if isinstance(source, Image.Image):
         return source.convert("RGBA")
     if isinstance(source, np.ndarray):
+        if source.ndim < 2 or source.size == 0:
+            raise InvalidAssetError(
+                f"Invalid NumPy image array with shape {source.shape}.",
+                remediation="Pass a non-empty 2D (H, W) or 3D (H, W, 3|4) uint8 NumPy array.",
+                details={"source": f"ndarray{tuple(source.shape)}"},
+            )
         return Image.fromarray(source).convert("RGBA")
-    with Image.open(Path(source)) as opened:
-        return opened.convert("RGBA")
+    path = Path(source)
+    if not path.is_file():
+        raise InvalidAssetError(
+            f"Image asset file not found: {str(path)!r}.",
+            remediation="Verify the file exists inside workspace/ or pass a PIL.Image / ndarray.",
+            details={"source": str(path)},
+        )
+    try:
+        with Image.open(path) as opened:
+            return opened.convert("RGBA")
+    except Exception as exc:  # noqa: BLE001
+        raise InvalidAssetError(
+            f"Corrupt or unsupported image asset {str(path)!r}: {exc}",
+            remediation="Provide a valid PNG, JPEG, or WebP image file.",
+            details={"source": str(path), "reason": str(exc)},
+        ) from exc
 
 
 def _fit_image(
@@ -277,7 +298,12 @@ def _rasterize_text(layer: TextLayer) -> tuple[Image.Image, int, int]:
         max_width=effective_max_w,
         line_height=layer.line_height,
     )
-    box_w = max(1, int(np.ceil(max(layer.width, measured_w)))) + 4
+    align_width = (
+        max(layer.width, effective_max_w, measured_w)
+        if effective_max_w is not None and layer.text_align in {"center", "right"}
+        else max(layer.width, measured_w)
+    )
+    box_w = max(1, int(np.ceil(align_width))) + 4
     box_h = max(1, int(np.ceil(max(layer.height, measured_h)))) + 4
     patch = Image.new("RGBA", (box_w, box_h), (0, 0, 0, 0))
     draw = ImageDraw.Draw(patch)
@@ -288,7 +314,6 @@ def _rasterize_text(layer: TextLayer) -> tuple[Image.Image, int, int]:
     )
     fill_rgba = parse_hex_color(layer.color)
     step_y = float(layer.font_size) * layer.line_height
-    align_width = max(layer.width, measured_w)
 
     cursor_y = 0.0
     for line in lines:

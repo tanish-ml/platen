@@ -295,10 +295,11 @@ def test_error_subclasses(cls: type[OpenStudioError], code: str) -> None:
     assert err.message == "boom"
     assert err.remediation == "fix it"
     assert err.suggestion == "fix it"
-    assert str(err) == f"[{code}] {cls.__name__}: boom\n  Remediation: fix it"
+    assert str(err) == f"[{code}] [{err.slug}] {cls.__name__}: boom\n  Remediation: fix it"
     assert err.to_dict() == {
         "error_type": cls.__name__,
         "code": code,
+        "slug": err.slug,
         "message": "boom",
         "remediation": "fix it",
         "details": {"k": 1},
@@ -312,7 +313,7 @@ def test_base_error_defaults() -> None:
     assert err.code == "OS-E000"
     assert err.details == {}
     assert err.remediation is None
-    assert str(err) == "[OS-E000] OpenStudioError: plain"
+    assert str(err) == "[OS-E000] [OpenStudioError] OpenStudioError: plain"
     assert err.to_dict()["remediation"] is None
     assert OpenStudioError("x", remediation="r", suggestion="s").remediation == "r"
 

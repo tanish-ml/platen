@@ -18,6 +18,7 @@ import numpy as np
 from numpy.typing import NDArray
 from PIL import Image
 
+from openstudio.canvas import creative as _creative
 from openstudio.canvas.adjustments import AdjustmentSpec
 from openstudio.canvas.effects import (
     BlendMode,
@@ -33,6 +34,9 @@ from openstudio.canvas.effects import (
     parse_hex_color,
     serialize_fill,
 )
+from openstudio.canvas.heuristics import evaluate_layout_heuristics
+from openstudio.canvas.html_block import HtmlBlock
+from openstudio.canvas.latex_block import LatexBlock
 from openstudio.canvas.layers import (
     AdjustmentLayer,
     ArrowHead,
@@ -54,15 +58,23 @@ from openstudio.canvas.math_art import (
     extract_marching_squares_segments,
     lsystem_to_polylines,
 )
-from openstudio.canvas.renderer import CanvasRenderer, _load_source_image, layout_rich_text
+from openstudio.canvas.renderer import (
+    CanvasRenderer,
+    _contrast_ratio,
+    _load_source_image,
+    layout_rich_text,
+)
 from openstudio.canvas.smart_design import compute_collage_rects
 from openstudio.canvas.vector import VectorPath
 from openstudio.core.errors import (
+    CanvasOcclusionError,
     ContrastError,
+    InvalidAssetError,
     InvalidTransactionError,
     LayerNotFoundError,
     LayerOverlapError,
     OpenStudioError,
+    SparseLayoutError,
     SpatialBoundsError,
 )
 from openstudio.core.fonts import FontRegistry, FontStyle
@@ -129,11 +141,29 @@ def _infer_image_dimensions(
     if isinstance(source, Image.Image):
         return (float(source.width), float(source.height))
     if isinstance(source, np.ndarray):
-        if source.ndim < 2:
-            raise ValueError(f"Expected 2D or 3D image array, got shape {source.shape}.")
+        if source.ndim < 2 or source.size == 0:
+            raise InvalidAssetError(
+                f"Expected non-empty 2D or 3D image array, got shape {source.shape}.",
+                remediation="Pass a non-empty (H, W, 3) or (H, W, 4) uint8 NumPy array.",
+                details={"source": f"ndarray{tuple(source.shape)}"},
+            )
         return (float(source.shape[1]), float(source.shape[0]))
-    with Image.open(Path(source)) as img:
-        return (float(img.width), float(img.height))
+    path = Path(source)
+    if not path.is_file():
+        raise InvalidAssetError(
+            f"Image asset file not found: {str(path)!r}.",
+            remediation="Verify the path exists inside workspace/ or pass a PIL.Image / ndarray.",
+            details={"source": str(path)},
+        )
+    try:
+        with Image.open(path) as img:
+            return (float(img.width), float(img.height))
+    except Exception as exc:  # noqa: BLE001
+        raise InvalidAssetError(
+            f"Corrupt or unsupported image asset {str(path)!r}: {exc}",
+            remediation="Provide a valid PNG, JPEG, or WebP image file.",
+            details={"source": str(path), "reason": str(exc)},
+        ) from exc
 
 
 def _encode_preview_png_b64(image: Image.Image, max_dim: int = 960) -> str:
@@ -291,6 +321,7 @@ class Canvas:
         id: str | None = None,
         session: Session | None = None,
         strict_bounds: bool = True,
+        strict_layout: bool = False,
         theme: BrandTheme | str | None = None,
     ) -> None:
         if width <= 0 or height <= 0:
@@ -309,6 +340,7 @@ class Canvas:
         self._background: FillSpec = resolved_bg
         self._session: Session | None = session
         self._strict_bounds: bool = strict_bounds
+        self._strict_layout: bool = strict_layout
         self._graph: VersionedStateGraph[dict[str, Layer]] = VersionedStateGraph(
             {},
             clone_fn=_clone_layer_map,
@@ -458,6 +490,8 @@ class Canvas:
                 self.assert_no_full_occlusion()
             if forbid_text_overlap:
                 self.assert_no_overlaps(only_text=True)
+            if self._strict_layout:
+                self.assert_layout_density()
 
         with self._graph.transaction(
             label=label,
@@ -709,11 +743,16 @@ class Canvas:
             max_width=max_width,
             line_height=line_height,
         )
+        resolved_w = (
+            max(float(measured_w), float(max_width))
+            if max_width is not None and text_align in {"center", "right"}
+            else float(measured_w)
+        )
         layer = TextLayer(
             id=layer_id,
             x=float(x),
             y=float(y),
-            width=float(measured_w),
+            width=resolved_w,
             height=float(measured_h),
             opacity=float(opacity),
             blend_mode=BlendMode(str(blend_mode)),
@@ -1550,6 +1589,375 @@ class Canvas:
             )
         return created
 
+    def add_mesh_background(
+        self,
+        mesh: _creative.MeshGradient,
+        *,
+        id: str | None = None,
+    ) -> ImageLayer:
+        """Render a ``MeshGradient`` color field as a full-canvas background layer at ``z_index=0``.
+
+        Parameters
+        ----------
+        mesh : MeshGradient
+            Multi-point color-field gradient specification.
+        id : str or None, default=None
+            Optional deterministic layer ID.
+
+        Returns
+        -------
+        ImageLayer
+            Registered background ``ImageLayer`` at the bottom of the layer stack.
+        """
+        img = _creative.render_mesh_gradient(self._width, self._height, mesh)
+        min_z = min((layer.z_index for layer in self.layers), default=1)
+        return self.add_image(
+            img,
+            x=0.0,
+            y=0.0,
+            width=float(self._width),
+            height=float(self._height),
+            fit="fill",
+            z_index=min(0, min_z - 1),
+            id=id if id is not None else f"mesh_bg_{uuid4().hex[:8]}",
+        )
+
+    def add_image_frame(
+        self,
+        source: Image.Image | NDArray[np.uint8] | Path | str,
+        *,
+        x: float = 0.0,
+        y: float = 0.0,
+        width: float = 400.0,
+        height: float = 300.0,
+        fit: str = "cover",
+        clip_shape: str = "rounded",
+        corner_radius: float = 16.0,
+        scrim: str | None = None,
+        scrim_color: str = "#0F172A",
+        scrim_opacity: float = 0.72,
+        focal_point: tuple[float, float] = (0.5, 0.5),
+        shadow: DropShadow | None = None,
+        id: str | None = None,
+    ) -> ImageLayer:
+        """Add an aspect-ratio-safe clipped ``ImageFrame`` with optional WCAG contrast scrim."""
+        return _creative.add_image_frame(
+            self,
+            source,
+            x=x,
+            y=y,
+            width=width,
+            height=height,
+            fit=fit,
+            clip_shape=clip_shape,
+            corner_radius=corner_radius,
+            scrim=scrim,
+            scrim_color=scrim_color,
+            scrim_opacity=scrim_opacity,
+            focal_point=focal_point,
+            shadow=shadow,
+            id=id,
+        )
+
+    def add_sticker(
+        self,
+        kind: str = "star",
+        *,
+        x: float = 0.0,
+        y: float = 0.0,
+        size: float = 96.0,
+        fill: str = "#F59E0B",
+        stroke: str | None = None,
+        stroke_width: float = 0.0,
+        die_cut: bool = True,
+        die_cut_width: float = 6.0,
+        die_cut_color: str = "#FFFFFF",
+        shadow: DropShadow | None = None,
+        id: str | None = None,
+    ) -> PathLayer:
+        """Add a recolorable vector sticker/stamp with optional white die-cut outline."""
+        return _creative.add_sticker(
+            self,
+            kind,
+            x=x,
+            y=y,
+            size=size,
+            fill=fill,
+            stroke=stroke,
+            stroke_width=stroke_width,
+            die_cut=die_cut,
+            die_cut_width=die_cut_width,
+            die_cut_color=die_cut_color,
+            shadow=shadow,
+            id=id,
+        )
+
+    def add_surface_shader(
+        self,
+        shader: _creative.SurfaceShader,
+        *,
+        id: str | None = None,
+    ) -> ImageLayer:
+        """Add a procedural surface overlay shader (grain, scanlines, halftone, ASCII grid)."""
+        return _creative.add_surface_shader(self, shader, id=id)
+
+    def add_jitter_path(
+        self,
+        points: Sequence[tuple[float, float]],
+        *,
+        jitter: float = 0.4,
+        step: float = 14.0,
+        seed: int = 42,
+        closed: bool = False,
+        fill: FillSpec | None = None,
+        stroke: str | None = "#0F172A",
+        stroke_width: float = 3.0,
+        id: str | None = None,
+    ) -> PathLayer:
+        """Draw a hand-drawn jittered/wobbly vector path (Rubberhose / Doodle style)."""
+        pts = _creative.jitter_polyline(points, jitter=jitter, step=step, seed=seed)
+        vp = VectorPath.from_polygon(pts, closed=closed)
+        return self.add_vector_path(
+            vp,
+            closed=closed,
+            fill=fill,
+            stroke=stroke,
+            stroke_width=stroke_width,
+            id=id if id is not None else f"jitter_{uuid4().hex[:8]}",
+        )
+
+    def add_pill(
+        self,
+        text: str,
+        *,
+        x: float = 0.0,
+        y: float = 0.0,
+        bg_color: str = "#1E293B",
+        text_color: str = "#38BDF8",
+        border_color: str | None = "#38BDF8",
+        font_family: str = "mono",
+        font_style: FontStyle | str = FontStyle.BOLD,
+        font_size: int = 16,
+        padding_x: float = 20.0,
+        padding_y: float = 10.0,
+        id: str | None = None,
+    ) -> GroupLayer:
+        """Add a self-centering pill badge widget with automatic container sizing."""
+        return _creative.add_pill(
+            self,
+            text,
+            x=x,
+            y=y,
+            bg_color=bg_color,
+            text_color=text_color,
+            border_color=border_color,
+            font_family=font_family,
+            font_style=font_style,
+            font_size=font_size,
+            padding_x=padding_x,
+            padding_y=padding_y,
+            id=id,
+        )
+
+    def add_cta_button(
+        self,
+        label: str,
+        *,
+        x: float = 0.0,
+        y: float = 0.0,
+        bg_color: str = "#38BDF8",
+        text_color: str = "#0F172A",
+        font_size: int = 22,
+        padding_x: float = 32.0,
+        padding_y: float = 16.0,
+        corner_radius: float = 12.0,
+        shadow: DropShadow | None = None,
+        id: str | None = None,
+    ) -> GroupLayer:
+        """Add a self-centering CTA button widget with automatic text centering."""
+        return _creative.add_cta_button(
+            self,
+            label,
+            x=x,
+            y=y,
+            bg_color=bg_color,
+            text_color=text_color,
+            font_size=font_size,
+            padding_x=padding_x,
+            padding_y=padding_y,
+            corner_radius=corner_radius,
+            shadow=shadow,
+            id=id,
+        )
+
+    def add_header_block(
+        self,
+        title: str,
+        *,
+        eyebrow: str | None = None,
+        subtitle: str | None = None,
+        x: float = 0.0,
+        y: float = 0.0,
+        max_width: float = 800.0,
+        align: str = "center",
+        eyebrow_color: str = "#38BDF8",
+        title_color: str = "#F8FAFC",
+        subtitle_color: str = "#CBD5E1",
+        title_size: int = 56,
+        subtitle_size: int = 24,
+        id: str | None = None,
+    ) -> GroupLayer:
+        """Add a stacked eyebrow + headline + subtitle header block."""
+        return _creative.add_header_block(
+            self,
+            title,
+            eyebrow=eyebrow,
+            subtitle=subtitle,
+            x=x,
+            y=y,
+            max_width=max_width,
+            align=align,
+            eyebrow_color=eyebrow_color,
+            title_color=title_color,
+            subtitle_color=subtitle_color,
+            title_size=title_size,
+            subtitle_size=subtitle_size,
+            id=id,
+        )
+
+    def add_kpi_card(
+        self,
+        label: str,
+        value: str,
+        *,
+        delta: str | None = None,
+        x: float = 0.0,
+        y: float = 0.0,
+        width: float = 280.0,
+        height: float = 148.0,
+        bg_color: str = "#1E293B",
+        border_color: str = "#334155",
+        label_color: str = "#94A3B8",
+        value_color: str = "#F8FAFC",
+        delta_color: str = "#22C55E",
+        corner_radius: float = 16.0,
+        id: str | None = None,
+    ) -> GroupLayer:
+        """Add a structured KPI metric card widget with automatic internal spacing."""
+        return _creative.add_kpi_card(
+            self,
+            label,
+            value,
+            delta=delta,
+            x=x,
+            y=y,
+            width=width,
+            height=height,
+            bg_color=bg_color,
+            border_color=border_color,
+            label_color=label_color,
+            value_color=value_color,
+            delta_color=delta_color,
+            corner_radius=corner_radius,
+            id=id,
+        )
+
+    def vstack(
+        self,
+        layer_ids: Sequence[str],
+        *,
+        x: float | None = None,
+        y: float | None = None,
+        gap: float = 16.0,
+        align: str = "left",
+    ) -> list[str]:
+        """Arrange ``layer_ids`` vertically with uniform ``gap`` and cross-axis ``align``."""
+        return _creative.vstack(self, layer_ids, x=x, y=y, gap=gap, align=align)
+
+    def hstack(
+        self,
+        layer_ids: Sequence[str],
+        *,
+        x: float | None = None,
+        y: float | None = None,
+        gap: float = 16.0,
+        align: str = "top",
+    ) -> list[str]:
+        """Arrange ``layer_ids`` horizontally with uniform ``gap`` and cross-axis ``align``."""
+        return _creative.hstack(self, layer_ids, x=x, y=y, gap=gap, align=align)
+
+    def grid_layout(
+        self,
+        layer_ids: Sequence[str],
+        *,
+        columns: int = 2,
+        x: float = 0.0,
+        y: float = 0.0,
+        gap_x: float = 16.0,
+        gap_y: float = 16.0,
+    ) -> list[str]:
+        """Arrange ``layer_ids`` in a deterministic row-major grid of ``columns`` columns."""
+        return _creative.grid_layout(
+            self, layer_ids, columns=columns, x=x, y=y, gap_x=gap_x, gap_y=gap_y
+        )
+
+    def add_html_block(
+        self,
+        markup: str,
+        *,
+        x: float = 0.0,
+        y: float = 0.0,
+        width: int = 800,
+        height: int = 450,
+        style: Any = None,
+        css_vars: dict[str, str] | None = None,
+        audit_dom: bool = True,
+        id: str | None = None,
+    ) -> ImageLayer:
+        """Mount a sandboxed, ``RenderCache``-backed ``HtmlBlock`` onto the RGBA backplane."""
+        block = HtmlBlock(
+            markup=markup,
+            width=int(width),
+            height=int(height),
+            style=style,
+            css_vars=dict(css_vars or {}),
+            audit_dom=audit_dom,
+        )
+        img = block.render_image()
+        return self.add_image(
+            img,
+            x=x,
+            y=y,
+            width=float(width),
+            height=float(height),
+            fit="fill",
+            id=id if id is not None else f"html_{uuid4().hex[:8]}",
+        )
+
+    def add_latex_block(
+        self,
+        tex: str,
+        *,
+        x: float = 0.0,
+        y: float = 0.0,
+        font_size: int = 36,
+        color: str | None = None,
+        style: Any = None,
+        id: str | None = None,
+    ) -> ImageLayer:
+        """Mount a sandboxed, offline-safe ``LatexBlock`` onto the RGBA backplane."""
+        block = LatexBlock(tex=tex, font_size=int(font_size), color=color, style=style)
+        img = block.render_image()
+        return self.add_image(
+            img,
+            x=x,
+            y=y,
+            width=float(img.width),
+            height=float(img.height),
+            fit="fill",
+            id=id if id is not None else f"latex_{uuid4().hex[:8]}",
+        )
+
     def get_layer(self, layer_id: str) -> Layer:
         """Retrieve a layer from the scene graph by its ``layer_id``.
 
@@ -2073,7 +2481,11 @@ class Canvas:
                 max_width=effective_max_w,
                 line_height=layer.line_height,
             )
-            layer.width = float(measured_w)
+            layer.width = (
+                max(float(measured_w), float(effective_max_w))
+                if effective_max_w is not None and layer.text_align in {"center", "right"}
+                else float(measured_w)
+            )
             layer.height = float(measured_h)
         elif isinstance(layer, RichTextLayer):
             effective_max_w = layer.max_width
@@ -2122,20 +2534,20 @@ class Canvas:
                     },
                 )
 
-    def assert_no_full_occlusion(self, *, coverage_threshold: float = 0.90) -> None:
+    def assert_no_full_occlusion(self, *, coverage_threshold: float = 0.85) -> None:
         """Verify no opaque layer covering >= ``coverage_threshold`` occludes layers below.
 
         Parameters
         ----------
-        coverage_threshold : float, default=0.90
+        coverage_threshold : float, default=0.85
             Fraction of total canvas area (``0.0..1.0``) above which an opaque normal-blend
             layer is treated as a full-canvas background occluder.
 
         Raises
         ------
-        LayerOverlapError
-            Raised (``OS-E002``) when a full-canvas opaque layer sits above visible sibling
-            layers in z-order and hides them.
+        CanvasOcclusionError
+            Raised (``OS-E006 [CanvasOcclusion]``) when a full-canvas opaque layer sits above
+            visible sibling layers in z-order and hides them.
         """
         canvas_area = max(1.0, self.bounds.area)
         visible_layers = [
@@ -2171,7 +2583,7 @@ class Canvas:
                     occluded_ids.append(lower.id)
             if occluded_ids:
                 min_z = min(layer.z_index for layer in visible_layers)
-                raise LayerOverlapError(
+                raise CanvasOcclusionError(
                     f"Layer {occluder.id!r} covers {coverage * 100.0:.1f}% of the canvas "
                     f"at z_index={occluder.z_index} and fully occludes {len(occluded_ids)} "
                     f"underlying layer(s): {occluded_ids}.",
@@ -2187,6 +2599,139 @@ class Canvas:
                         "occluder_z_index": occluder.z_index,
                     },
                 )
+
+    def assert_stroke_contrast(self, layer_id: str, *, min_ratio: float = 3.0) -> float:
+        """Verify that a ``ShapeLayer`` or ``PathLayer`` stroke meets WCAG 2.1 non-text contrast.
+
+        Parameters
+        ----------
+        layer_id : str
+            Identifier of the target ``ShapeLayer`` or ``PathLayer``.
+        min_ratio : float, default=3.0
+            Minimum WCAG 2.1 non-text contrast ratio (``>= 3.0:1``).
+
+        Returns
+        -------
+        float
+            Measured contrast ratio in ``[1.0, 21.0]``.
+
+        Raises
+        ------
+        ContrastError
+            Raised (``OS-E003 [LowContrast]``) when stroke contrast falls below ``min_ratio``.
+        """
+        layer = self.get_layer(layer_id)
+        if not isinstance(layer, (ShapeLayer, PathLayer)) or layer.stroke is None:
+            raise TypeError(
+                f"assert_stroke_contrast requires a ShapeLayer/PathLayer with stroke, "
+                f"got {type(layer).__name__} ({layer_id!r})."
+            )
+        ordered = self.layers
+        target_pos = ordered.index(layer)
+        underneath = ordered[:target_pos]
+        backdrop = CanvasRenderer.render_array(
+            self._width, self._height, self._background, underneath
+        )
+        h, w = backdrop.shape[:2]
+        b = layer.bounds
+        x0 = max(0, min(w - 1, round(b.x)))
+        y0 = max(0, min(h - 1, round(b.y)))
+        x1 = max(x0 + 1, min(w, int(np.ceil(b.right))))
+        y1 = max(y0 + 1, min(h, int(np.ceil(b.bottom))))
+        mean_rgb = backdrop[y0:y1, x0:x1, :3].mean(axis=(0, 1))
+        bg_rgb = (int(round(mean_rgb[0])), int(round(mean_rgb[1])), int(round(mean_rgb[2])))
+        st_r, st_g, st_b, _ = parse_hex_color(layer.stroke)
+        ratio = _contrast_ratio(
+            (float(st_r), float(st_g), float(st_b)),
+            (float(bg_rgb[0]), float(bg_rgb[1]), float(bg_rgb[2])),
+        )
+        if ratio < min_ratio:
+            recommended = CanvasRenderer.recommended_text_color(bg_rgb)
+            bg_hex = f"#{bg_rgb[0]:02X}{bg_rgb[1]:02X}{bg_rgb[2]:02X}"
+            raise ContrastError(
+                f"{type(layer).__name__} {layer_id!r} stroke contrast {ratio:.2f}:1 is below "
+                f"minimum {min_ratio:.2f}:1 (stroke={layer.stroke}, bg={bg_hex}).",
+                remediation=(
+                    f"Update stroke with canvas.update_layer({layer_id!r}, stroke={recommended!r})."
+                ),
+                details={
+                    "layer_id": layer_id,
+                    "measured_ratio": round(ratio, 3),
+                    "min_ratio": min_ratio,
+                    "stroke_color": layer.stroke,
+                    "background_color": bg_hex,
+                    "recommended_color": recommended,
+                },
+            )
+        return ratio
+
+    def assert_layout_density(self, *, min_coverage: float = 0.15) -> float:
+        """Verify foreground content occupies at least ``min_coverage`` of the canvas area.
+
+        Parameters
+        ----------
+        min_coverage : float, default=0.15
+            Minimum union coverage fraction (``0.0..1.0``) required for foreground layers.
+
+        Returns
+        -------
+        float
+            Measured foreground coverage fraction in ``[0.0, 1.0]``.
+
+        Raises
+        ------
+        SparseLayoutError
+            Raised (``OS-E007 [SparseLayout]``) when coverage is below ``min_coverage``.
+        """
+        canvas_area = max(1.0, self.bounds.area)
+        fg_layers = [
+            layer
+            for layer in self.layers
+            if layer.visible
+            and not isinstance(layer, (GroupLayer, AdjustmentLayer))
+            and (layer.bounds.area / canvas_area) < 0.85
+        ]
+        # Compute exact union area on a 64x64 coverage grid (zero double-counting).
+        grid_n = 64
+        covered = np.zeros((grid_n, grid_n), dtype=bool)
+        for layer in fg_layers:
+            inter = layer.bounds.intersection(self.bounds)
+            if inter is None or inter.area <= 0.0:
+                continue
+            gx0 = max(0, min(grid_n, int((inter.left / self._width) * grid_n)))
+            gx1 = max(gx0 + 1, min(grid_n, int(np.ceil((inter.right / self._width) * grid_n))))
+            gy0 = max(0, min(grid_n, int((inter.top / self._height) * grid_n)))
+            gy1 = max(gy0 + 1, min(grid_n, int(np.ceil((inter.bottom / self._height) * grid_n))))
+            covered[gy0:gy1, gx0:gx1] = True
+
+        ratio = float(covered.mean())
+        if ratio < min_coverage:
+            raise SparseLayoutError(
+                f"Canvas {self._id!r} foreground coverage {ratio * 100.0:.1f}% is below "
+                f"minimum {min_coverage * 100.0:.1f}% (dead-space layout).",
+                remediation=(
+                    "Increase headline/card scale, add visual focal elements (charts, frames, "
+                    "KPI cards), or disable strict_layout=False for minimalist wireframes."
+                ),
+                details={
+                    "canvas_id": self._id,
+                    "coverage_ratio": round(ratio, 4),
+                    "min_coverage": min_coverage,
+                    "foreground_layer_count": len(fg_layers),
+                },
+            )
+        return ratio
+
+    def audit_proportions(self) -> dict[str, Any]:
+        """Run zero-latency visual balance, margin rhythm, and typographic hierarchy heuristics.
+
+        Returns
+        -------
+        dict[str, Any]
+            Structured proportion report containing ``score`` (``0..100``), ``balance``,
+            ``margins``, ``typography_ratio``, and ``warnings``.
+        """
+        return evaluate_layout_heuristics(self).to_dict()
 
     def assert_no_overlaps(
         self,

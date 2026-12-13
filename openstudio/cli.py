@@ -12,6 +12,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from openstudio import Canvas, Document, FontRegistry, FontStyle
+from openstudio.core.probe import probe_host_environment
 
 
 def _cmd_run(script: str) -> int:
@@ -57,7 +58,9 @@ def _cmd_viewport(*, host: str, port: int) -> int:
 def _cmd_doctor() -> int:
     """Run headless environment diagnostics and print a JSON health report."""
     ttf_sans = FontRegistry.resolve_ttf_path("sans", FontStyle.REGULAR)
+    ttf_serif = FontRegistry.resolve_ttf_path("serif", FontStyle.REGULAR)
     ttf_mono = FontRegistry.resolve_ttf_path("mono", FontStyle.REGULAR)
+    ttf_symbol = FontRegistry.resolve_symbol_fallback_path()
     canvas = Canvas(128, 64, background="#0F172A", id="doctor_canvas")
     with canvas.transaction("smoke"):
         canvas.add_text("OK", font_size=18, color="#FFFFFF")
@@ -74,14 +77,18 @@ def _cmd_doctor() -> int:
         capture_output=True,
     )
     headless_isolated = proc.returncode == 0
+    host_env = probe_host_environment()
     report = {
         "python": sys.version.split()[0],
         "headless_isolated": headless_isolated,
         "ttf_sans": str(ttf_sans),
+        "ttf_serif": str(ttf_serif),
         "ttf_mono": str(ttf_mono),
+        "ttf_symbol_fallback": str(ttf_symbol) if ttf_symbol is not None else None,
         "canvas_smoke_shape": list(arr.shape),
         "document_pdf_ok": pdf_ok,
-        "status": "OK" if (headless_isolated and pdf_ok) else "WARN",
+        "host_environment": host_env.to_dict(),
+        "status": "OK" if (headless_isolated and pdf_ok and host_env.within_2gb_budget) else "WARN",
     }
     print(json.dumps(report, indent=2))
     return 0 if report["status"] == "OK" else 1

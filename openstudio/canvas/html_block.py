@@ -1,0 +1,191 @@
+"""Pluggable ``HtmlBlock`` with offline Tailwind-Lite CSS, DOM auditor, and ``RenderCache``."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any
+
+from PIL import Image
+
+from openstudio.canvas.browser_pool import GLOBAL_BROWSER_POOL, BrowserPool
+from openstudio.canvas.effects import parse_hex_color
+from openstudio.canvas.renderer import _contrast_ratio
+from openstudio.core.cache import GLOBAL_RENDER_CACHE, RenderCache, compute_content_key
+from openstudio.core.errors import ContrastError, SpatialBoundsError
+from openstudio.core.fonts import FontRegistry
+from openstudio.styles.core import Style
+
+TAILWIND_LITE_CSS: str = """
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  background: var(--os-bg-primary, #0B1120);
+  color: var(--os-text-primary, #F8FAFC);
+  font-family: var(--os-font-body, 'Inter', sans-serif);
+  font-size: var(--os-base-size, 18px);
+  overflow: hidden;
+}
+.flex { display: flex; }
+.flex-col { flex-direction: column; }
+.items-center { align-items: center; }
+.justify-center { justify-content: center; }
+.justify-between { justify-content: space-between; }
+.grid { display: grid; }
+.grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.grid-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.gap-4 { gap: 16px; }
+.gap-6 { gap: 24px; }
+.p-6 { padding: 24px; }
+.p-8 { padding: 32px; }
+.bg-primary { background: var(--os-bg-primary, #0B1120); }
+.bg-elevated { background: var(--os-bg-elevated, #111C33); }
+.bg-surface { background: var(--os-surface, #1E293B); }
+.text-primary { color: var(--os-text-primary, #F8FAFC); }
+.text-secondary { color: var(--os-text-secondary, #CBD5E1); }
+.text-accent { color: var(--os-accent-bright, #38BDF8); }
+.font-heading { font-family: var(--os-font-heading, 'Inter', sans-serif); font-weight: 700; }
+.font-body { font-family: var(--os-font-body, 'Inter', sans-serif); }
+.font-mono { font-family: var(--os-font-mono, 'JetBrains Mono', monospace); }
+.rounded-card { border-radius: var(--os-radius, 16px); }
+.rounded-pill { border-radius: 9999px; }
+.border-subtle { border: var(--os-border-width, 1.5px) solid var(--os-border-subtle, #334155); }
+.shadow-card { box-shadow: var(--os-shadow-card, 0 10px 24px rgba(0, 0, 0, 0.3)); }
+""".strip()
+
+
+def audit_dom_nodes(
+    dom_nodes: list[dict[str, Any]],
+    *,
+    width: int,
+    height: int,
+    min_contrast: float = 4.5,
+) -> None:
+    """Bridge extracted DOM rects & computed colors into ``OS-E001`` and ``OS-E003``."""
+    for node in dom_nodes:
+        rect = node.get("rect", {})
+        x = float(rect.get("x", 0.0))
+        y = float(rect.get("y", 0.0))
+        w = float(rect.get("width", 0.0))
+        h = float(rect.get("height", 0.0))
+        if x < -1.0 or y < -1.0 or (x + w) > width + 2.0 or (y + h) > height + 2.0:
+            raise SpatialBoundsError(
+                f"HtmlBlock DOM node {node.get('id')!r} overflows block bounds "
+                f"({width}x{height}px): rect=({x:.1f}, {y:.1f}, {w:.1f}, {h:.1f}).",
+                remediation="Increase HtmlBlock width/height or shorten text inside the markup.",
+                details={"node_id": node.get("id"), "rect": rect, "width": width, "height": height},
+            )
+        fg = node.get("color")
+        bg = node.get("background")
+        if isinstance(fg, str) and isinstance(bg, str):
+            fr, fg_c, fb, _ = parse_hex_color(fg)
+            br, bg_c, bb, _ = parse_hex_color(bg)
+            ratio = _contrast_ratio(
+                (float(fr), float(fg_c), float(fb)),
+                (float(br), float(bg_c), float(bb)),
+            )
+            if ratio < min_contrast:
+                raise ContrastError(
+                    f"HtmlBlock DOM node {node.get('id')!r} contrast {ratio:.2f}:1 is below "
+                    f"{min_contrast:.2f}:1 (fg={fg}, bg={bg}).",
+                    remediation="Use Style CSS tokens (.text-primary / .bg-surface) for WCAG AA.",
+                    details={"node_id": node.get("id"), "ratio": round(ratio, 2)},
+                )
+
+
+@dataclass(slots=True)
+class HtmlBlock:
+    """Render sandboxed HTML/CSS + Tailwind-Lite markup into a cached transparent RGBA image.
+
+    Parameters
+    ----------
+    markup : str
+        HTML fragment or document body markup.
+    width : int, default=800
+        Block width in pixels.
+    height : int, default=450
+        Block height in pixels.
+    style : Style or str or None, default=None
+        Optional ``Style`` (or preset name) injecting CSS variables and typography.
+    css_vars : dict[str, str] or None, default=None
+        Optional per-frame CSS custom properties (``--frame``, ``--progress``, ``--scale``).
+    audit_dom : bool, default=True
+        Run the DOM-to-Auditor bridge for ``OS-E001`` and ``OS-E003``.
+    use_cache : bool, default=True
+        Memoize rendered RGBA images in ``GLOBAL_RENDER_CACHE``.
+    """
+
+    markup: str
+    width: int = 800
+    height: int = 450
+    style: Style | str | None = None
+    css_vars: dict[str, str] = field(default_factory=dict)
+    audit_dom: bool = True
+    use_cache: bool = True
+
+    def _resolved_style(self) -> Style:
+        if isinstance(self.style, Style):
+            return self.style
+        if isinstance(self.style, str):
+            return Style.get(self.style)
+        return Style.get("MidnightPro")
+
+    def build_document(self) -> str:
+        """Assemble the complete offline HTML document with ``@font-face`` and Tailwind-Lite."""
+        st = self._resolved_style()
+        extra_vars = "\n".join(f"  {k}: {v};" for k, v in sorted(self.css_vars.items()))
+        extra_block = f":root {{\n{extra_vars}\n}}\n" if extra_vars else ""
+        return (
+            "<!DOCTYPE html>\n<html>\n<head>\n<meta charset='utf-8'>\n<style>\n"
+            f"{FontRegistry.css_font_face_rules()}\n"
+            f"{st.to_css_vars()}\n"
+            f"{extra_block}"
+            f"{TAILWIND_LITE_CSS}\n"
+            "</style>\n</head>\n<body>\n"
+            f"{self.markup}\n"
+            "</body>\n</html>\n"
+        )
+
+    def render_image(
+        self,
+        *,
+        pool: BrowserPool | None = None,
+        cache: RenderCache | None = GLOBAL_RENDER_CACHE,
+    ) -> Image.Image:
+        """Render this ``HtmlBlock`` into an RGBA Pillow image with ``RenderCache`` memoization."""
+        st = self._resolved_style()
+        active_pool = pool if pool is not None else GLOBAL_BROWSER_POOL
+        full_html = self.build_document()
+        # Always enforce OS-E601 sandbox validation before cache lookup.
+        active_pool.policy.validate_html_markup(full_html)
+
+        cache_key: str | None = None
+        if self.use_cache and cache is not None:
+            cache_key = compute_content_key(
+                {
+                    "kind": "html_block",
+                    "markup": self.markup,
+                    "style_hash": st.style_hash(),
+                    "width": self.width,
+                    "height": self.height,
+                    "css_vars": self.css_vars,
+                }
+            )
+            cached = cache.get(cache_key)
+            if isinstance(cached, Image.Image):
+                return cached.copy()
+
+        img, dom_nodes = active_pool.render_html(
+            full_html,
+            width=self.width,
+            height=self.height,
+            bg_hex=st.palette.bg_primary,
+            fg_hex=st.palette.text_primary,
+            accent_hex=st.palette.accent_bright,
+        )
+        if self.audit_dom:
+            audit_dom_nodes(dom_nodes, width=self.width, height=self.height)
+        if self.use_cache and cache is not None and cache_key is not None:
+            cache.put(cache_key, img)
+        return img.copy()
+
+
+__all__ = ["HtmlBlock", "TAILWIND_LITE_CSS", "audit_dom_nodes"]

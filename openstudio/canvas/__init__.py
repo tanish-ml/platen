@@ -9,6 +9,13 @@ from openstudio.canvas.adjustments import (
     HSLAdjustment,
     LevelsAdjustment,
 )
+from openstudio.canvas.browser_pool import (
+    CHROMIUM_DETERMINISTIC_FLAGS,
+    GLOBAL_BROWSER_POOL,
+    BrowserPool,
+    BrowserSandboxPolicy,
+)
+from openstudio.canvas.creative import MeshGradient, SurfaceShader, jitter_polyline
 from openstudio.canvas.effects import (
     BlendMode,
     ColorAdjustment,
@@ -24,6 +31,9 @@ from openstudio.canvas.effects import (
     RadialGradient,
     StrokeOutline,
 )
+from openstudio.canvas.heuristics import LayoutHeuristicsReport, evaluate_layout_heuristics
+from openstudio.canvas.html_block import TAILWIND_LITE_CSS, HtmlBlock, audit_dom_nodes
+from openstudio.canvas.latex_block import LatexBlock, validate_latex_source
 from openstudio.canvas.layers import (
     AdjustmentLayer,
     ArrowHead,
@@ -49,6 +59,9 @@ __all__ = [
     "AdjustmentSpec",
     "ArrowHead",
     "BlendMode",
+    "BrowserPool",
+    "BrowserSandboxPolicy",
+    "CHROMIUM_DETERMINISTIC_FLAGS",
     "Canvas",
     "CanvasRenderer",
     "ColorAdjustment",
@@ -57,16 +70,21 @@ __all__ = [
     "DropShadow",
     "FillSpec",
     "FlexContainer",
+    "GLOBAL_BROWSER_POOL",
     "GradientMapAdjustment",
     "GroupLayer",
     "HSLAdjustment",
+    "HtmlBlock",
     "ImageLayer",
     "InnerShadow",
+    "LatexBlock",
     "Layer",
     "LayerFilter",
     "LayerStyle",
+    "LayoutHeuristicsReport",
     "LevelsAdjustment",
     "LinearGradient",
+    "MeshGradient",
     "OuterGlow",
     "PathLayer",
     "PatternFill",
@@ -76,8 +94,14 @@ __all__ = [
     "ShapeLayer",
     "SmartPalette",
     "StrokeOutline",
+    "SurfaceShader",
+    "TAILWIND_LITE_CSS",
     "TextLayer",
     "TextOnPathLayer",
     "TextSpan",
     "VectorPath",
+    "audit_dom_nodes",
+    "evaluate_layout_heuristics",
+    "jitter_polyline",
+    "validate_latex_source",
 ]
