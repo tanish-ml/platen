@@ -601,8 +601,8 @@ class Document:
 
     def add_table(
         self,
-        headers: list[str],
-        rows: list[list[str]],
+        headers: list[str] | Any,
+        rows: list[list[str]] | None = None,
         *,
         col_widths: list[float] | None = None,
         header_bg: str = "#1E293B",
@@ -614,10 +614,37 @@ class Document:
         space_after: float = 14.0,
         id: str | None = None,
     ) -> Table:
-        """Append a formatted ``Table`` block with header styling and zebra rows."""
+        """Append a formatted ``Table`` block from ``(headers, rows)``, a DataFrame, or ndarray."""
+        resolved_headers: list[str]
+        resolved_rows: list[list[str]]
+        if rows is None:
+            if hasattr(headers, "columns") and hasattr(headers, "values"):
+                resolved_headers = [str(c) for c in list(headers.columns)]
+                raw_vals = (
+                    headers.values.tolist()
+                    if hasattr(headers.values, "tolist")
+                    else list(headers.values)
+                )
+                resolved_rows = [[str(cell) for cell in r] for r in raw_vals]
+            elif isinstance(headers, np.ndarray):
+                arr = np.asarray(headers)
+                if arr.ndim == 1:
+                    resolved_headers = ["Value"]
+                    resolved_rows = [[str(v)] for v in arr.tolist()]
+                else:
+                    resolved_headers = [f"Col {i + 1}" for i in range(arr.shape[1])]
+                    resolved_rows = [[str(cell) for cell in row] for row in arr.tolist()]
+            else:
+                raise TypeError(
+                    "add_table(data) with rows=None requires a DataFrame or numpy.ndarray."
+                )
+        else:
+            resolved_headers = [str(h) for h in headers]
+            resolved_rows = [[str(cell) for cell in row] for row in rows]
+
         block = Table(
-            headers=list(headers),
-            rows=[list(row) for row in rows],
+            headers=resolved_headers,
+            rows=resolved_rows,
             col_widths=list(col_widths) if col_widths is not None else None,
             header_bg=header_bg,
             header_fg=header_fg,

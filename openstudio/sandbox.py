@@ -42,6 +42,8 @@ _BANNED_DUNDER_ATTRS: frozenset[str] = frozenset(
     {"__subclasses__", "__globals__", "__builtins__", "__code__", "__import__", "__loader__"}
 )
 
+SCIENTIFIC_WHITELIST: frozenset[str] = frozenset({"numpy", "pandas", "scipy", "sklearn"})
+
 
 @dataclass(frozen=True, slots=True)
 class SandboxPolicy:

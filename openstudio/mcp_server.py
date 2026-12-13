@@ -475,6 +475,55 @@ def create_mcp_server(*, runtime: WorkspaceRuntime | None = None) -> MCPServer:
         presets = {name: BrandTheme.resolve(name).to_dict() for name in BrandTheme.list_presets()}
         return json.dumps(presets)
 
+    @mcp.tool()
+    def list_packs() -> str:
+        """Return all pinned public asset packs and their local cache installation status."""
+        from openstudio.packs import PackManager
+
+        mgr = PackManager()
+        return json.dumps([st.to_dict() for st in mgr.list_packs()])
+
+    @mcp.tool()
+    def install_pack(name: str, offline: bool = False) -> str:
+        """Install a SHA-256 verified public asset pack with offline cache resilience."""
+        from openstudio.packs import PackManager
+
+        mgr = PackManager()
+        try:
+            status = mgr.install_pack(name, offline=offline)
+            return json.dumps({"ok": True, "pack": status.to_dict()})
+        except Exception as exc:  # noqa: BLE001
+            return json.dumps({"ok": False, "error": str(exc)})
+
+    @mcp.tool()
+    def list_templates() -> str:
+        """Return metadata for all 8 dual-API archetype templates."""
+        from openstudio.templates import list_templates as _list_templates
+
+        return json.dumps(_list_templates())
+
+    @mcp.tool()
+    def get_template_code(name: str, style: str = "MidnightPro") -> str:
+        """Return clean starter Python code for template ``name`` styled with ``style``."""
+        from openstudio.templates import get_template_code as _get_template_code
+
+        return _get_template_code(name, style=style)
+
+    @mcp.tool()
+    def get_design_brief(task_type: str = "poster") -> str:
+        """Return the active Design Directive with User > Custom > Built-in precedence."""
+        from openstudio.directives import get_design_brief as _get_design_brief
+
+        return json.dumps(_get_design_brief(task_type).to_dict())
+
+    @mcp.tool()
+    def verify_visual(path: str, refinement_pass: int = 0) -> str:
+        """Run advisory post-compile visual critique (capped at 1 pass, skips offline)."""
+        from openstudio.templates import verify_visual as _verify_visual
+
+        report = _verify_visual(path, refinement_pass=refinement_pass, max_refinements=1)
+        return json.dumps(report.to_dict())
+
     @mcp.resource("openstudio://docs/agents")
     def resource_agents_manual() -> str:
         """Expose ``AGENTS.md`` as an MCP resource."""

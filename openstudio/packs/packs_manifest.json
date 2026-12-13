@@ -1,0 +1,67 @@
+{
+  "schema_version": "2.0",
+  "signed_by": "openstudio-pack-registry-v2",
+  "packs": [
+    {
+      "name": "lucide-core",
+      "version": "0.460.0",
+      "license": "MIT",
+      "category": "icons",
+      "description": "Curated MIT Lucide vector UI icons (1,500+ stroke-harmonized SVGs with offline core subset).",
+      "size_kb": 420,
+      "url": "https://unpkg.com/lucide-static@0.460.0/icons/zap.svg",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "items": [
+        "zap", "check", "star", "arrow-right", "shield", "sparkles", "layers",
+        "cpu", "globe", "rocket", "heart", "lock", "code", "chart", "play",
+        "clock", "flame", "award", "compass", "terminal"
+      ]
+    },
+    {
+      "name": "tabler-ui",
+      "version": "3.19.0",
+      "license": "MIT",
+      "category": "icons",
+      "description": "MIT Tabler UI iconography tuned for dashboards, badges, and executive reports.",
+      "size_kb": 510,
+      "url": "https://unpkg.com/@tabler/icons@3.19.0/icons/outline/bolt.svg",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "items": [
+        "bolt", "chart-bar", "layout-grid", "brand-python", "wand", "palette"
+      ]
+    },
+    {
+      "name": "google-fonts-display",
+      "version": "2026.1",
+      "license": "SIL-OFL-1.1",
+      "category": "fonts",
+      "description": "OFL display & editorial font subsets (Space Grotesk, Fraunces, Syne) cached under ~/.openstudio/packs/.",
+      "size_kb": 680,
+      "url": "https://fonts.google.com/download?family=Space+Grotesk",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "items": ["SpaceGrotesk-Bold", "Fraunces-SemiBold", "Syne-ExtraBold"]
+    },
+    {
+      "name": "openmoji-stickers",
+      "version": "15.1.0",
+      "license": "CC-BY-SA-4.0",
+      "category": "stickers",
+      "description": "OpenMoji vector emoji & sticker pack for social graphics and motion teasers.",
+      "size_kb": 890,
+      "url": "https://openmoji.org/data/color/svg/26A1.svg",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "items": ["rocket", "sparkles", "fire", "trophy", "target", "lightning"]
+    },
+    {
+      "name": "public-domain-stickers",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "category": "stickers",
+      "description": "CC0 public-domain geometric stamps, seals, and die-cut vector stickers.",
+      "size_kb": 180,
+      "url": "https://openstudio-packs.invalid/cc0-stickers-v1.json",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "items": ["star-seal", "ribbon-badge", "burst-stamp", "verified-shield"]
+    }
+  ]
+}

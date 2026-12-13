@@ -815,11 +815,11 @@
       },
       {
         "name": "add_table",
-        "summary": "Append a formatted ``Table`` block with header styling and zebra rows.",
+        "summary": "Append a formatted ``Table`` block from ``(headers, rows)``, a DataFrame, or ndarray.",
         "parameters": [
           {
             "name": "headers",
-            "annotation": "list[str]",
+            "annotation": "list[str] | Any",
             "kind": "positional_or_keyword",
             "required": true,
             "default": null,
@@ -827,9 +827,9 @@
           },
           {
             "name": "rows",
-            "annotation": "list[list[str]]",
+            "annotation": "list[list[str]] | None",
             "kind": "positional_or_keyword",
-            "required": true,
+            "required": false,
             "default": null,
             "description": ""
           },

@@ -180,7 +180,10 @@ class HtmlBlock:
 
     def build_document(self) -> str:
         """Assemble the complete offline HTML document with ``@font-face`` and Tailwind-Lite."""
+        from openstudio.packs.icons import expand_os_icons
+
         st = self._resolved_style()
+        expanded_markup = expand_os_icons(self.markup, style=st)
         extra_vars = "\n".join(f"  {k}: {v};" for k, v in sorted(self.css_vars.items()))
         extra_block = f":root {{\n{extra_vars}\n}}\n" if extra_vars else ""
         return (
@@ -190,7 +193,7 @@ class HtmlBlock:
             f"{extra_block}"
             f"{TAILWIND_LITE_CSS}\n"
             "</style>\n</head>\n<body>\n"
-            f"{self.markup}\n"
+            f"{expanded_markup}\n"
             "</body>\n</html>\n"
         )
 

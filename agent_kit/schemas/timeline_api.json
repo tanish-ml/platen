@@ -2047,6 +2047,80 @@
           "examples": []
         },
         {
+          "name": "pulse",
+          "summary": "Synthesize a rhythmic beat-locked kick/pulse track at ``bpm`` beats per minute.",
+          "parameters": [
+            {
+              "name": "bpm",
+              "annotation": "float",
+              "kind": "positional_or_keyword",
+              "required": false,
+              "default": 120.0,
+              "description": ""
+            },
+            {
+              "name": "duration",
+              "annotation": "float",
+              "kind": "positional_or_keyword",
+              "required": false,
+              "default": 2.0,
+              "description": ""
+            },
+            {
+              "name": "freq_hz",
+              "annotation": "float",
+              "kind": "keyword_only",
+              "required": false,
+              "default": 110.0,
+              "description": ""
+            },
+            {
+              "name": "start",
+              "annotation": "float",
+              "kind": "keyword_only",
+              "required": false,
+              "default": 0.0,
+              "description": ""
+            },
+            {
+              "name": "gain_db",
+              "annotation": "float",
+              "kind": "keyword_only",
+              "required": false,
+              "default": -6.0,
+              "description": ""
+            },
+            {
+              "name": "sample_rate",
+              "annotation": "int",
+              "kind": "keyword_only",
+              "required": false,
+              "default": 44100,
+              "description": ""
+            },
+            {
+              "name": "label",
+              "annotation": "str",
+              "kind": "keyword_only",
+              "required": false,
+              "default": "pulse",
+              "description": ""
+            },
+            {
+              "name": "id",
+              "annotation": "str | None",
+              "kind": "keyword_only",
+              "required": false,
+              "default": null,
+              "description": ""
+            }
+          ],
+          "return_type": "AudioClip",
+          "returns": [],
+          "raises": [],
+          "examples": []
+        },
+        {
           "name": "to_dict",
           "summary": "Serialize audio clip timing and gain metadata (excluding raw PCM bytes).",
           "parameters": [],
@@ -2148,6 +2222,72 @@
               "description": "Synthesized mono float32 ``AudioClip``."
             }
           ],
+          "raises": [],
+          "examples": []
+        },
+        {
+          "name": "whoosh",
+          "summary": "Synthesize a deterministic procedural transition whoosh in pure NumPy.",
+          "parameters": [
+            {
+              "name": "duration",
+              "annotation": "float",
+              "kind": "positional_or_keyword",
+              "required": false,
+              "default": 0.6,
+              "description": ""
+            },
+            {
+              "name": "start",
+              "annotation": "float",
+              "kind": "keyword_only",
+              "required": false,
+              "default": 0.0,
+              "description": ""
+            },
+            {
+              "name": "gain_db",
+              "annotation": "float",
+              "kind": "keyword_only",
+              "required": false,
+              "default": -8.0,
+              "description": ""
+            },
+            {
+              "name": "sample_rate",
+              "annotation": "int",
+              "kind": "keyword_only",
+              "required": false,
+              "default": 44100,
+              "description": ""
+            },
+            {
+              "name": "seed",
+              "annotation": "int",
+              "kind": "keyword_only",
+              "required": false,
+              "default": 42,
+              "description": ""
+            },
+            {
+              "name": "label",
+              "annotation": "str",
+              "kind": "keyword_only",
+              "required": false,
+              "default": "whoosh",
+              "description": ""
+            },
+            {
+              "name": "id",
+              "annotation": "str | None",
+              "kind": "keyword_only",
+              "required": false,
+              "default": null,
+              "description": ""
+            }
+          ],
+          "return_type": "AudioClip",
+          "returns": [],
           "raises": [],
           "examples": []
         }

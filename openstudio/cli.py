@@ -134,6 +134,31 @@ def _cmd_init_mcp(*, client: str, write: bool, output: str | None) -> int:
     return 0
 
 
+def _cmd_packs(
+    *,
+    action: str,
+    name: str | None = None,
+    offline: bool = False,
+    packs_dir: str | None = None,
+) -> int:
+    """List or install pinned public open-source asset packs."""
+    from openstudio.packs import PackManager
+
+    mgr = PackManager(packs_dir=Path(packs_dir) if packs_dir is not None else None)
+    if action == "list":
+        payload = [st.to_dict() for st in mgr.list_packs()]
+        print(json.dumps(payload, indent=2))
+        return 0
+    if action == "install":
+        if not name:
+            print("Error: pack name is required for `openstudio packs install`.", file=sys.stderr)
+            return 1
+        status = mgr.install_pack(name, offline=offline)
+        print(json.dumps(status.to_dict(), indent=2))
+        return 0
+    return 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Build the ``openstudio`` CLI argument parser.
 
@@ -186,6 +211,19 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Optional output file path when --write is specified.",
     )
+
+    packs_p = sub.add_parser("packs", help="List or install pinned public asset packs.")
+    packs_sub = packs_p.add_subparsers(dest="packs_action", required=True)
+    packs_list_p = packs_sub.add_parser("list", help="List available public asset packs.")
+    packs_list_p.add_argument("--packs-dir", default=None, help="Optional cache directory.")
+    packs_inst_p = packs_sub.add_parser("install", help="Install a pinned public asset pack.")
+    packs_inst_p.add_argument("name", help="Pack name from packs_manifest.json.")
+    packs_inst_p.add_argument(
+        "--offline",
+        action="store_true",
+        help="Use deterministic built-in offline cache without network access.",
+    )
+    packs_inst_p.add_argument("--packs-dir", default=None, help="Optional cache directory.")
     return parser
 
 
@@ -219,6 +257,15 @@ def main(argv: Sequence[str] | None = None) -> int:
             client=str(args.client),
             write=bool(args.write),
             output=str(args.output) if args.output is not None else None,
+        )
+    if args.command == "packs":
+        return _cmd_packs(
+            action=str(args.packs_action),
+            name=str(args.name) if getattr(args, "name", None) is not None else None,
+            offline=bool(getattr(args, "offline", False)),
+            packs_dir=(
+                str(args.packs_dir) if getattr(args, "packs_dir", None) is not None else None
+            ),
         )
     return 1
 

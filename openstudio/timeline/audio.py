@@ -149,6 +149,81 @@ class AudioClip:
         )
 
     @classmethod
+    def whoosh(
+        cls,
+        duration: float = 0.6,
+        *,
+        start: float = 0.0,
+        gain_db: float = -8.0,
+        sample_rate: int = DEFAULT_SAMPLE_RATE,
+        seed: int = 42,
+        label: str = "whoosh",
+        id: str | None = None,
+    ) -> AudioClip:
+        """Synthesize a deterministic procedural transition whoosh in pure NumPy."""
+        if duration <= 0.0:
+            raise ValueError(f"duration must be > 0.0, got {duration}.")
+        n_samples = max(1, round(duration * sample_rate))
+        rng = np.random.default_rng(seed)
+        noise = rng.uniform(-1.0, 1.0, size=n_samples).astype(np.float32)
+        # Smooth moving-average low-pass + Hann envelope for a soft cinematic sweep.
+        kernel = np.ones(15, dtype=np.float32) / 15.0
+        filtered = np.convolve(noise, kernel, mode="same").astype(np.float32)
+        env = np.hanning(n_samples).astype(np.float32)
+        return cls(
+            samples=(filtered * env).astype(np.float32),
+            sample_rate=sample_rate,
+            start=start,
+            gain_db=gain_db,
+            fade_in=0.02,
+            fade_out=0.04,
+            label=label,
+            id=id if id is not None else _default_audio_clip_id(),
+        )
+
+    @classmethod
+    def pulse(
+        cls,
+        bpm: float = 120.0,
+        duration: float = 2.0,
+        *,
+        freq_hz: float = 110.0,
+        start: float = 0.0,
+        gain_db: float = -6.0,
+        sample_rate: int = DEFAULT_SAMPLE_RATE,
+        label: str = "pulse",
+        id: str | None = None,
+    ) -> AudioClip:
+        """Synthesize a rhythmic beat-locked kick/pulse track at ``bpm`` beats per minute."""
+        if bpm <= 0.0 or duration <= 0.0:
+            raise ValueError("bpm and duration must be > 0.0.")
+        n_samples = max(1, round(duration * sample_rate))
+        sig = np.zeros(n_samples, dtype=np.float32)
+        interval_s = 60.0 / bpm
+        hit_len = max(1, round(0.12 * sample_rate))
+        t_hit = np.arange(hit_len, dtype=np.float32) / float(sample_rate)
+        hit_wave = (np.sin(2.0 * math.pi * freq_hz * t_hit) * np.exp(-22.0 * t_hit)).astype(
+            np.float32
+        )
+        beat_t = 0.0
+        while beat_t < duration:
+            idx = round(beat_t * sample_rate)
+            end = min(n_samples, idx + hit_len)
+            if idx < end:
+                sig[idx:end] += hit_wave[: end - idx]
+            beat_t += interval_s
+        return cls(
+            samples=np.clip(sig, -1.0, 1.0).astype(np.float32),
+            sample_rate=sample_rate,
+            start=start,
+            gain_db=gain_db,
+            fade_in=0.0,
+            fade_out=0.02,
+            label=label,
+            id=id if id is not None else _default_audio_clip_id(),
+        )
+
+    @classmethod
     def from_wav(
         cls,
         path: str | Path,
@@ -278,4 +353,74 @@ class AudioTrack:
         }
 
 
-__all__ = ["AudioClip", "AudioTrack", "DEFAULT_SAMPLE_RATE"]
+def detect_beats(
+    source: AudioClip | AudioTrack,
+    *,
+    threshold: float = 0.35,
+    min_interval: float = 0.2,
+    duration: float | None = None,
+) -> list[float]:
+    """Detect rhythmic energy onset timestamps (in seconds) from an ``AudioClip`` or track."""
+    if isinstance(source, AudioClip):
+        samples = np.asarray(source.samples, dtype=np.float32)
+        sr = source.sample_rate
+        offset = source.start
+    else:
+        track_dur = max((c.end for c in source.clips), default=0.1)
+        dur = duration if duration is not None else max(0.1, track_dur)
+        samples = source.mix_samples(dur)
+        sr = source.sample_rate
+        offset = 0.0
+
+    if samples.size == 0:
+        return []
+    win = max(1, round(0.02 * sr))
+    n_frames = samples.size // win
+    if n_frames == 0:
+        return []
+    reshaped = samples[: n_frames * win].reshape(n_frames, win)
+    rms = np.sqrt(np.mean(reshaped * reshaped, axis=1))
+    peak = float(np.max(rms))
+    if peak <= 1e-6:
+        return []
+    norm = rms / peak
+
+    beats: list[float] = []
+    last_t = -min_interval
+    for i in range(n_frames):
+        t_sec = offset + (i * win) / float(sr)
+        is_onset = bool(norm[i] >= threshold and (i == 0 or norm[i] >= norm[i - 1]))
+        if is_onset and (t_sec - last_t) >= min_interval:
+            beats.append(round(t_sec, 4))
+            last_t = t_sec
+    return beats
+
+
+def pulse_on_beats(
+    timeline: Any,
+    beats: list[float],
+    *,
+    base_zoom: float = 1.0,
+    zoom_boost: float = 0.06,
+    pulse_duration: float = 0.16,
+) -> list[float]:
+    """Snap ``Camera2D`` zoom-pulse keyframes onto each beat timestamp in ``beats``."""
+    applied: list[float] = []
+    for bt in beats:
+        t0 = max(0.0, float(bt))
+        t_peak = t0 + pulse_duration * 0.35
+        t_end = t0 + pulse_duration
+        timeline.camera.add_keyframe(t0, zoom=base_zoom, easing="ease_out")
+        timeline.camera.add_keyframe(t_peak, zoom=base_zoom + zoom_boost, easing="ease_in_out")
+        timeline.camera.add_keyframe(t_end, zoom=base_zoom, easing="ease_out")
+        applied.append(t0)
+    return applied
+
+
+__all__ = [
+    "DEFAULT_SAMPLE_RATE",
+    "AudioClip",
+    "AudioTrack",
+    "detect_beats",
+    "pulse_on_beats",
+]

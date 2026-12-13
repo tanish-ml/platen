@@ -502,6 +502,39 @@ class SandboxSecurityError(OpenStudioError):
         )
 
 
+class PackIntegrityError(OpenStudioError):
+    """Signal a SHA-256 hash mismatch or corrupt archive while installing an asset pack.
+
+    Parameters
+    ----------
+    message : str
+        Diagnostic message identifying the pack name and hash mismatch.
+    remediation : str or None, default=None
+        Suggested retry or offline fallback action.
+    suggestion : str or None, default=None
+        Optional alias for ``remediation``.
+    details : dict[str, Any] or None, default=None
+        Structured integrity payload (``pack_name``, ``expected_sha256``, ``actual_sha256``).
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        remediation: str | None = None,
+        suggestion: str | None = None,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(
+            message,
+            code="OS-E603",
+            slug="PackIntegrity",
+            remediation=remediation,
+            suggestion=suggestion,
+            details=details,
+        )
+
+
 __all__ = [
     "CanvasOcclusionError",
     "ContrastError",
@@ -511,6 +544,7 @@ __all__ = [
     "LayerOverlapError",
     "LayoutOverflowError",
     "OpenStudioError",
+    "PackIntegrityError",
     "SandboxSecurityError",
     "SparseLayoutError",
     "SpatialBoundsError",

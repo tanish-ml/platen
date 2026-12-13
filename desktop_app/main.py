@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import dataclasses
 import io
 import json
 import subprocess
@@ -16,6 +17,7 @@ from PySide6.QtCore import QObject, QPoint, Qt, QTimer, Signal
 from PySide6.QtGui import QCloseEvent, QMouseEvent, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
+    QCheckBox,
     QComboBox,
     QDoubleSpinBox,
     QFileDialog,
@@ -23,6 +25,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QListWidget,
     QMainWindow,
     QPlainTextEdit,
     QPushButton,
@@ -30,6 +33,7 @@ from PySide6.QtWidgets import (
     QSlider,
     QSpinBox,
     QSplitter,
+    QTabWidget,
     QTreeWidget,
     QTreeWidgetItem,
     QVBoxLayout,
@@ -40,10 +44,17 @@ from desktop_app.code_emitter import emit_python_code
 from desktop_app.ws_client import ViewportHubClient
 from openstudio.canvas.layers import TextLayer
 from openstudio.canvas.project import Canvas
+from openstudio.cli import build_mcp_client_config
 from openstudio.core.geometry import Rect
 from openstudio.core.ipc import ViewportEvent
+from openstudio.core.probe import probe_host_environment
 from openstudio.core.theme import BrandTheme
+from openstudio.directives import DirectiveEngine
 from openstudio.document.doc import Document
+from openstudio.packs import PackManager
+from openstudio.styles.core import Style
+from openstudio.styles.presets import SIGNATURE_STYLES
+from openstudio.templates import get_template_code, list_templates
 from openstudio.timeline.sequence import Timeline
 
 _REPO_ROOT: Path = Path(__file__).resolve().parents[1]
@@ -174,10 +185,61 @@ class OpenStudioViewportWindow(QMainWindow):
             on_event=self._bridge.event_received.emit,
         )
 
-        # Left pane: Scene / Document / Timeline Tree
+        # Left rail: Visual Catalog (15 Styles + 8 Templates), Scene Tree & Pack Manager
+        self._pack_manager = PackManager()
+        self._directive_engine = DirectiveEngine()
+        self._ai_mode: str = "Desktop App + MCP"
+        self._active_style: Style = Style.get("MidnightPro")
+
+        self.left_tabs = QTabWidget()
         self.tree_widget = QTreeWidget()
         self.tree_widget.setHeaderLabels(["Node / ID", "Type", "Geometry / Timing"])
         self.tree_widget.itemSelectionChanged.connect(self._on_tree_selection_changed)
+
+        catalog_panel = QWidget()
+        catalog_layout = QVBoxLayout(catalog_panel)
+        catalog_layout.addWidget(QLabel("Signature Styles (15):"))
+        self.style_catalog_list = QListWidget()
+        self.style_catalog_list.addItems(sorted(SIGNATURE_STYLES.keys()))
+        self.style_catalog_list.setCurrentRow(0)
+        catalog_layout.addWidget(self.style_catalog_list)
+
+        catalog_layout.addWidget(QLabel("Archetype Templates (8):"))
+        self.template_catalog_list = QListWidget()
+        self.template_catalog_list.addItems([t["name"] for t in list_templates()])
+        self.template_catalog_list.setCurrentRow(0)
+        catalog_layout.addWidget(self.template_catalog_list)
+
+        self.insert_template_btn = QPushButton("Insert Starter Code")
+        self.insert_template_btn.clicked.connect(self._on_insert_template_clicked)
+        catalog_layout.addWidget(self.insert_template_btn)
+
+        host_env = probe_host_environment()
+        host_tools = host_env.to_dict().get("tools", {})
+        tools_summary = ", ".join(
+            f"{k}: {'OK' if v.get('available') else 'off'}"
+            for k, v in host_tools.items()
+            if isinstance(v, dict)
+        )
+        self.host_tools_label = QLabel(
+            f"Host Tools: {tools_summary} | Core: {host_env.core_package_mb:.1f} MB (<= 2 GB)"
+        )
+        self.host_tools_label.setWordWrap(True)
+        catalog_layout.addWidget(self.host_tools_label)
+
+        pack_panel = QWidget()
+        pack_layout = QVBoxLayout(pack_panel)
+        self.pack_list = QListWidget()
+        self._refresh_pack_list()
+        self.install_pack_btn = QPushButton("Install Selected Pack (Offline-Safe)")
+        self.install_pack_btn.clicked.connect(self._on_install_pack_clicked)
+        pack_layout.addWidget(QLabel("Pinned Public Asset Packs:"))
+        pack_layout.addWidget(self.pack_list, 1)
+        pack_layout.addWidget(self.install_pack_btn)
+
+        self.left_tabs.addTab(self.tree_widget, "Scene Tree")
+        self.left_tabs.addTab(catalog_panel, "Catalog")
+        self.left_tabs.addTab(pack_panel, "Packs")
 
         # Center pane: Interactive Toolbar + Interactive Preview Stage + Scrubber
         center_container = QWidget()
@@ -260,8 +322,6 @@ class OpenStudioViewportWindow(QMainWindow):
         center_layout.addLayout(nav_row)
 
         # Right pane: Editable Properties + Copy Python Code + Self-Repair Diff Console
-        right_splitter = QSplitter(Qt.Orientation.Vertical)
-
         prop_panel = QWidget()
         prop_layout = QVBoxLayout(prop_panel)
         form = QFormLayout()
@@ -315,16 +375,90 @@ class OpenStudioViewportWindow(QMainWindow):
             "Self-Repair Diff Inspector: transaction commits, diffs, and caught exceptions..."
         )
 
-        right_splitter.addWidget(prop_panel)
-        right_splitter.addWidget(code_panel)
-        right_splitter.addWidget(self.diff_console)
-        right_splitter.setSizes([340, 260, 240])
+        # Right rail: Two-Mode Switcher + Live AI Trail + Directives + Properties + Code
+        right_container = QWidget()
+        right_outer = QVBoxLayout(right_container)
+
+        mode_row = QHBoxLayout()
+        mode_row.addWidget(QLabel("Mode:"))
+        self.ai_mode_combo = QComboBox()
+        self.ai_mode_combo.addItems(["Desktop App + MCP", "Desktop App + Local AI"])
+        self.ai_mode_combo.currentTextChanged.connect(self.set_ai_mode)
+        mode_row.addWidget(self.ai_mode_combo, 1)
+        right_outer.addLayout(mode_row)
+
+        # Mode 1: Desktop App + MCP auto-config sync panel
+        self.mcp_sync_panel = QWidget()
+        mcp_row = QHBoxLayout(self.mcp_sync_panel)
+        self.mcp_client_combo = QComboBox()
+        self.mcp_client_combo.addItems(["claude", "cursor", "antigravity"])
+        self.mcp_sync_btn = QPushButton("Sync MCP Config")
+        self.mcp_sync_btn.clicked.connect(self._on_sync_mcp_clicked)
+        mcp_row.addWidget(self.mcp_client_combo)
+        mcp_row.addWidget(self.mcp_sync_btn)
+        right_outer.addWidget(self.mcp_sync_panel)
+
+        # Mode 2: Desktop App + Local AI prompt bar (hidden in MCP mode)
+        self.local_ai_panel = QWidget()
+        local_layout = QVBoxLayout(self.local_ai_panel)
+        self.local_endpoint_input = QLineEdit("http://127.0.0.1:11434/v1")
+        self.local_prompt_input = QLineEdit()
+        self.local_prompt_input.setPlaceholderText("Prompt local Ollama / LM Studio...")
+        self.local_run_btn = QPushButton("Send Local AI Prompt")
+        self.local_run_btn.clicked.connect(self._on_local_prompt_clicked)
+        local_layout.addWidget(self.local_endpoint_input)
+        local_layout.addWidget(self.local_prompt_input)
+        local_layout.addWidget(self.local_run_btn)
+        self.local_ai_panel.setVisible(False)
+        right_outer.addWidget(self.local_ai_panel)
+
+        # Active Style Lineage + 1-click Save Custom Style
+        style_row = QHBoxLayout()
+        self.style_lineage_label = QLabel(f"Style: {self._active_style.name}")
+        self.save_custom_style_btn = QPushButton("Save Custom Style")
+        self.save_custom_style_btn.clicked.connect(self._on_save_custom_style_clicked)
+        style_row.addWidget(self.style_lineage_label, 1)
+        style_row.addWidget(self.save_custom_style_btn)
+        right_outer.addLayout(style_row)
+
+        self.right_tabs = QTabWidget()
+
+        # Tab 1: Live AI Trail + Code + Properties
+        trail_splitter = QSplitter(Qt.Orientation.Vertical)
+        trail_splitter.addWidget(prop_panel)
+        trail_splitter.addWidget(code_panel)
+        trail_splitter.addWidget(self.diff_console)
+        trail_splitter.setSizes([280, 220, 220])
+
+        # Tab 2: Design Rules / Directives Editor
+        dir_panel = QWidget()
+        dir_layout = QVBoxLayout(dir_panel)
+        dir_top = QHBoxLayout()
+        self.directive_task_combo = QComboBox()
+        self.directive_task_combo.addItems(list(self._directive_engine.list_task_types()))
+        self.directive_task_combo.currentTextChanged.connect(self.load_directive_into_editor)
+        self.directive_enabled_chk = QCheckBox("Active")
+        self.directive_enabled_chk.setChecked(True)
+        dir_top.addWidget(QLabel("Task:"))
+        dir_top.addWidget(self.directive_task_combo, 1)
+        dir_top.addWidget(self.directive_enabled_chk)
+        self.directive_editor = QPlainTextEdit()
+        self.save_directive_btn = QPushButton("Save Custom Directive")
+        self.save_directive_btn.clicked.connect(self._on_save_directive_clicked)
+        dir_layout.addLayout(dir_top)
+        dir_layout.addWidget(self.directive_editor, 1)
+        dir_layout.addWidget(self.save_directive_btn)
+        self.load_directive_into_editor(self.directive_task_combo.currentText() or "poster")
+
+        self.right_tabs.addTab(trail_splitter, "Live AI Trail & Inspector")
+        self.right_tabs.addTab(dir_panel, "Design Rules / Directives")
+        right_outer.addWidget(self.right_tabs, 1)
 
         splitter = QSplitter(Qt.Orientation.Horizontal)
-        splitter.addWidget(self.tree_widget)
+        splitter.addWidget(self.left_tabs)
         splitter.addWidget(center_container)
-        splitter.addWidget(right_splitter)
-        splitter.setSizes([280, 820, 460])
+        splitter.addWidget(right_container)
+        splitter.setSizes([300, 780, 480])
         self.setCentralWidget(splitter)
 
         self.apply_brand_theme(self._active_theme_name)
@@ -359,6 +493,166 @@ class OpenStudioViewportWindow(QMainWindow):
     def active_theme_name(self) -> str:
         """Return the active ``BrandTheme`` preset name applied to the workstation UI."""
         return self._active_theme_name
+
+    @property
+    def ai_mode(self) -> str:
+        """Return active Studio AI mode (``Desktop App + MCP`` or ``Desktop App + Local AI``)."""
+        return self._ai_mode
+
+    def set_ai_mode(self, mode: str) -> str:
+        """Switch between ``Desktop App + MCP`` and ``Desktop App + Local AI`` modes."""
+        normalized = (
+            "Desktop App + Local AI" if "local" in mode.strip().lower() else "Desktop App + MCP"
+        )
+        self._ai_mode = normalized
+        if self.ai_mode_combo.currentText() != normalized:
+            self.ai_mode_combo.setCurrentText(normalized)
+        is_local = normalized == "Desktop App + Local AI"
+        self.mcp_sync_panel.setVisible(not is_local)
+        self.local_ai_panel.setVisible(is_local)
+        self.diff_console.appendPlainText(f"[Studio] Switched mode -> {normalized}")
+        return normalized
+
+    def sync_mcp_config(self, client: str = "claude", output_path: Path | None = None) -> Path:
+        """Generate and write a 1-click MCP JSON config for Claude, Cursor, or Antigravity."""
+        key = client.strip().lower()
+        cli_client = "generic" if key == "antigravity" else key
+        payload = build_mcp_client_config(client=cli_client)
+        target = (
+            output_path
+            if output_path is not None
+            else Path.home() / ".openstudio" / f"mcp_{key}.json"
+        )
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+        self.diff_console.appendPlainText(f"[MCP Sync] Wrote {key} config -> {target}")
+        return target
+
+    def _on_sync_mcp_clicked(self) -> None:
+        self.sync_mcp_config(self.mcp_client_combo.currentText())
+
+    def build_local_ai_payload(self, prompt: str, *, task_type: str = "poster") -> dict[str, Any]:
+        """Build a Local AI request payload injecting the active Design Directive."""
+        active_task = task_type or self.directive_task_combo.currentText() or "poster"
+        brief = (
+            self._directive_engine.get_design_brief(active_task).to_dict()
+            if self.directive_enabled_chk.isChecked()
+            else None
+        )
+        if brief is not None:
+            self.diff_console.appendPlainText(
+                f"[Local AI] Active Directive: {brief['task_type']} ({brief['source']})"
+            )
+        return {
+            "endpoint": self.local_endpoint_input.text().strip(),
+            "prompt": prompt,
+            "design_brief": brief,
+            "active_style": self._active_style.name,
+        }
+
+    def _on_local_prompt_clicked(self) -> None:
+        text = self.local_prompt_input.text().strip()
+        if text:
+            self.build_local_ai_payload(text)
+
+    def insert_template_starter(
+        self,
+        template_name: str | None = None,
+        style_name: str | None = None,
+    ) -> str:
+        """Populate the Code Inspector with starter code for ``template_name`` + ``style_name``."""
+        tpl = template_name or (
+            self.template_catalog_list.currentItem().text()
+            if self.template_catalog_list.currentItem() is not None
+            else "LaunchPoster"
+        )
+        st_name = style_name or (
+            self.style_catalog_list.currentItem().text()
+            if self.style_catalog_list.currentItem() is not None
+            else "MidnightPro"
+        )
+        self._active_style = Style.get(st_name)
+        self.style_lineage_label.setText(
+            f"Style: {self._active_style.name} ({self._active_style.lineage})"
+        )
+        code = get_template_code(tpl, style=st_name)
+        self.code_view.setPlainText(code)
+        self.diff_console.appendPlainText(f"[Catalog] Inserted starter: {tpl} x {st_name}")
+        return code
+
+    def _on_insert_template_clicked(self) -> None:
+        self.insert_template_starter()
+
+    def _refresh_pack_list(self) -> None:
+        self.pack_list.clear()
+        for status in self._pack_manager.list_packs():
+            tag = "installed" if status.installed else "available"
+            self.pack_list.addItem(f"{status.name} ({status.category}, {tag})")
+
+    def install_pack_from_gui(
+        self,
+        pack_name: str,
+        *,
+        offline: bool = True,
+        packs_dir: Path | None = None,
+    ) -> dict[str, Any]:
+        """Install a pinned public asset pack from the Studio GUI Pack Manager."""
+        mgr = PackManager(packs_dir=packs_dir) if packs_dir is not None else self._pack_manager
+        status = mgr.install_pack(pack_name, offline=offline)
+        self._refresh_pack_list()
+        self.diff_console.appendPlainText(f"[Packs] Installed {status.name} ({status.source})")
+        return status.to_dict()
+
+    def _on_install_pack_clicked(self) -> None:
+        item = self.pack_list.currentItem()
+        if item is not None:
+            pack_name = item.text().split(" ", 1)[0]
+            self.install_pack_from_gui(pack_name, offline=True)
+
+    def save_custom_style(
+        self,
+        style: Style | None = None,
+        *,
+        styles_dir: Path | None = None,
+    ) -> Path:
+        """Persist an active or synthesized ``Style`` JSON preset to ``~/.openstudio/styles/``."""
+        target_style = style if style is not None else self._active_style
+        out_dir = styles_dir if styles_dir is not None else Path.home() / ".openstudio" / "styles"
+        out_dir.mkdir(parents=True, exist_ok=True)
+        slug = target_style.name.strip().lower().replace(" ", "_")
+        out_path = out_dir / f"{slug}.json"
+        out_path.write_text(
+            json.dumps(dataclasses.asdict(target_style), indent=2) + "\n", encoding="utf-8"
+        )
+        self.style_lineage_label.setText(f"Style: {target_style.name} ({target_style.lineage})")
+        self.diff_console.appendPlainText(
+            f"[Style] Saved custom style '{target_style.name}' -> {out_path}"
+        )
+        return out_path
+
+    def _on_save_custom_style_clicked(self) -> None:
+        self.save_custom_style()
+
+    def load_directive_into_editor(self, task_type: str) -> str:
+        """Load the active directive for ``task_type`` into the Directives Editor tab."""
+        brief = self._directive_engine.get_design_brief(task_type)
+        self.directive_editor.setPlainText(brief.content)
+        return brief.content
+
+    def save_active_directive(self, *, custom_dir: Path | None = None) -> Path:
+        """Save edited directive Markdown to ``~/.openstudio/directives/<task>.md``."""
+        task = self.directive_task_combo.currentText() or "poster"
+        engine = (
+            DirectiveEngine(custom_dir=custom_dir)
+            if custom_dir is not None
+            else self._directive_engine
+        )
+        saved = engine.save_custom_directive(task, self.directive_editor.toPlainText())
+        self.diff_console.appendPlainText(f"[Directive] Saved custom '{task}' -> {saved}")
+        return saved
+
+    def _on_save_directive_clicked(self) -> None:
+        self.save_active_directive()
 
     @property
     def is_playing(self) -> bool:
