@@ -543,6 +543,51 @@ def create_mcp_server(*, runtime: WorkspaceRuntime | None = None) -> MCPServer:
         return json.dumps(_get_design_brief(task_type).to_dict())
 
     @mcp.tool()
+    def plan_design(
+        intent: str,
+        medium: str = "poster",
+        style: str | None = None,
+    ) -> str:
+        """Turn-1 discovery: return resolved Style, Directive, and top 3 Cookbook Idioms."""
+        from openstudio.cookbook import plan_design as _plan_design
+
+        plan = _plan_design(intent, medium=medium, style=style)
+        return json.dumps(plan.to_dict())
+
+    @mcp.tool()
+    def render_and_audit(
+        script: str,
+        output_path: str | None = None,
+        contact_sheet: bool = False,
+        session_id: str = "default",
+    ) -> str:
+        """Run a script in an isolated subprocess, audit spatial invariants, and return summary."""
+        rt = manager.get(session_id)
+        payload = rt.execute_script(script)
+        result: dict[str, Any] = {
+            "ok": bool(payload.get("ok", False)),
+            "session_id": session_id,
+            "stdout": payload.get("stdout", ""),
+            "error": payload.get("error"),
+            "rendered_files": payload.get("rendered_files", []),
+            "state": payload.get("state", {}),
+            "output_path": output_path,
+            "contact_sheet_path": None,
+        }
+        if result["ok"] and contact_sheet and output_path:
+            out_p = Path(output_path)
+            if out_p.is_file() and out_p.suffix.lower() == ".png":
+                from PIL import Image
+
+                from openstudio.qa import render_contact_sheet
+
+                sheet_p = out_p.with_name(f"{out_p.stem}_sheet.png")
+                with Image.open(out_p) as im:
+                    render_contact_sheet({out_p.stem: im.convert("RGBA")}, columns=1).save(sheet_p)
+                result["contact_sheet_path"] = str(sheet_p)
+        return json.dumps(result)
+
+    @mcp.tool()
     def verify_visual(path: str, refinement_pass: int = 0) -> str:
         """Run advisory post-compile visual critique (capped at 1 pass, skips offline)."""
         from openstudio.templates import verify_visual as _verify_visual
@@ -554,6 +599,13 @@ def create_mcp_server(*, runtime: WorkspaceRuntime | None = None) -> MCPServer:
     def resource_agents_manual() -> str:
         """Expose ``AGENTS.md`` as an MCP resource."""
         return read_agents_manual()
+
+    @mcp.resource("openstudio://schemas/golden")
+    def resource_golden_schema() -> str:
+        """Expose the curated 19-symbol Golden Surface manifest as an MCP resource."""
+        import openstudio
+
+        return json.dumps(openstudio.golden_surface_manifest(), indent=2)
 
     @mcp.resource("openstudio://schemas/canvas")
     def resource_canvas_schema() -> str:

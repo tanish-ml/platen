@@ -188,6 +188,8 @@ class BenchmarkRunner:
 
     def _base_namespace(self) -> dict[str, Any]:
         ns: dict[str, Any] = {"openstudio": openstudio}
+        for sym in openstudio.advanced.__all__:
+            ns[sym] = getattr(openstudio.advanced, sym)
         for sym in openstudio.__all__:
             ns[sym] = getattr(openstudio, sym)
         return ns

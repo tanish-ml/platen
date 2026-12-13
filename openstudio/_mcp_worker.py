@@ -59,6 +59,8 @@ class _InProcessWorkerRuntime:
 
     def _build_base_namespace(self) -> dict[str, Any]:
         ns: dict[str, Any] = {"openstudio": openstudio, "session": self._session}
+        for export_name in openstudio.advanced.__all__:
+            ns[export_name] = getattr(openstudio.advanced, export_name)
         for export_name in openstudio.__all__:
             ns[export_name] = getattr(openstudio, export_name)
         return ns

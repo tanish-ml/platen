@@ -1,0 +1,807 @@
+"""Pluggable ``<os-*>`` HTML-Native Bridge and ``TagRenderer`` Protocol for ``HtmlBlock``.
+
+Enables agents to author native Flexbox/CSS Grid layouts while invoking OpenStudio's
+procedural geometry, vector booleans, surface shaders, style-locked charts, LaTeX math,
+and tonal-graded images inline before Chromium rasterization.
+"""
+
+from __future__ import annotations
+
+import base64
+import html as html_lib
+import io
+import json
+import math
+import re
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Protocol, runtime_checkable
+
+import numpy as np
+from PIL import Image, ImageDraw
+
+from openstudio.canvas.creative import SurfaceShader, render_surface_shader
+from openstudio.canvas.effects import parse_hex_color
+from openstudio.canvas.latex_block import LatexBlock
+from openstudio.canvas.vector import VectorPath
+from openstudio.core.cache import GLOBAL_RENDER_CACHE, RenderCache, compute_content_key
+from openstudio.core.errors import SandboxSecurityError
+from openstudio.core.geometry import Rect
+from openstudio.packs.icons import icon as render_icon_svg
+from openstudio.styles.core import Style
+from openstudio.styles.synthesizer import harmonize_image
+
+_OS_TAG_RE = re.compile(
+    r"""<os-([a-z][a-z0-9_-]*)\b([^>]*?)(?:/>|>(.*?)</os-\1>)""",
+    flags=re.IGNORECASE | re.DOTALL,
+)
+_ATTR_RE = re.compile(
+    r"""([a-zA-Z_][a-zA-Z0-9_-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')""",
+    flags=re.DOTALL,
+)
+
+
+@dataclass(frozen=True, slots=True)
+class TagRenderContext:
+    """Contextual metadata passed into every ``TagRenderer.render(...)`` call."""
+
+    style: Style
+    width: int = 800
+    height: int = 450
+    workspace_root: Path = field(default_factory=lambda: (Path.cwd() / "workspace").resolve())
+    packs_root: Path = field(
+        default_factory=lambda: (Path.home() / ".openstudio" / "packs").resolve()
+    )
+    datasets: Mapping[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True, slots=True)
+class TagRenderResult:
+    """Structured output from a ``TagRenderer`` (inline SVG or transparent PNG data URI)."""
+
+    html: str
+    width: int | None = None
+    height: int | None = None
+    kind: str = "svg"
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+
+@runtime_checkable
+class TagRenderer(Protocol):
+    """Pluggable protocol implemented by every ``<os-*>`` custom HTML tag renderer."""
+
+    def render(
+        self,
+        attrs: Mapping[str, str],
+        inner_html: str,
+        style: Style,
+        context: TagRenderContext,
+    ) -> TagRenderResult:
+        """Compile an ``<os-*>`` tag into inline HTML/SVG or a base64 PNG ``<img>``."""
+        ...
+
+
+def _img_to_data_uri(img: Image.Image) -> str:
+    """Encode an RGBA Pillow image into a deterministic PNG ``data:`` URI."""
+    buf = io.BytesIO()
+    img.convert("RGBA").save(buf, format="PNG", optimize=False)
+    b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+    return f"data:image/png;base64,{b64}"
+
+
+def _parse_attrs(raw_attrs: str) -> dict[str, str]:
+    out: dict[str, str] = {}
+    for m in _ATTR_RE.finditer(raw_attrs):
+        key = m.group(1).strip().lower()
+        val = m.group(2) if m.group(2) is not None else (m.group(3) or "")
+        out[key] = html_lib.unescape(val)
+    return out
+
+
+def _as_int(
+    attrs: Mapping[str, str], key: str, default: int, *, lo: int = 1, hi: int = 4096
+) -> int:
+    try:
+        return max(lo, min(hi, int(float(attrs.get(key, default)))))
+    except (TypeError, ValueError):
+        return default
+
+
+def _as_float(
+    attrs: Mapping[str, str],
+    key: str,
+    default: float,
+    *,
+    lo: float = -1e6,
+    hi: float = 1e6,
+) -> float:
+    try:
+        return max(lo, min(hi, float(attrs.get(key, default))))
+    except (TypeError, ValueError):
+        return default
+
+
+def _as_bool(attrs: Mapping[str, str], key: str, default: bool = False) -> bool:
+    raw = attrs.get(key)
+    if raw is None:
+        return default
+    return raw.strip().lower() in {"1", "true", "yes", "on"}
+
+
+# ---------------------------------------------------------------------------
+# Built-in TagRenderers (all 7 V3.0-alpha tags)
+# ---------------------------------------------------------------------------
+
+
+class _IconTagRenderer:
+    """Render ``<os-icon name="..." size="..." color="..." />`` as harmonized inline SVG."""
+
+    def render(
+        self,
+        attrs: Mapping[str, str],
+        inner_html: str,
+        style: Style,
+        context: TagRenderContext,
+    ) -> TagRenderResult:
+        del inner_html, context
+        name = attrs.get("name", "sparkles")
+        size = _as_int(attrs, "size", 24, lo=8, hi=512)
+        stroke_width = _as_float(attrs, "stroke-width", 2.0, lo=0.5, hi=12.0)
+        color = attrs.get("color") or None
+        css_class = attrs.get("class", "")
+        svg = render_icon_svg(
+            name,
+            color=color,
+            size=size,
+            stroke_width=stroke_width,
+            style=style,
+            css_class=css_class,
+        )
+        return TagRenderResult(
+            html=svg, width=size, height=size, kind="svg", metadata={"name": name}
+        )
+
+
+class _MotifTagRenderer:
+    """Render ``<os-motif kind="voronoi|lsystem|contour|orbital|halftone" ... />``."""
+
+    def render(
+        self,
+        attrs: Mapping[str, str],
+        inner_html: str,
+        style: Style,
+        context: TagRenderContext,
+    ) -> TagRenderResult:
+        del inner_html
+        kind = attrs.get("kind", "orbital").strip().lower()
+        w = _as_int(attrs, "width", min(context.width, 480), lo=32, hi=2400)
+        h = _as_int(attrs, "height", min(context.height, 480), lo=32, hi=2400)
+        seed = _as_int(attrs, "seed", 42, lo=0, hi=999999)
+        opacity = _as_float(attrs, "opacity", 0.35, lo=0.0, hi=1.0)
+        blend = attrs.get("blend", "normal").strip().lower()
+        color = attrs.get("color") or style.palette.accent_bright
+        css_class = attrs.get("class", "")
+        extra_style = attrs.get("style", "")
+
+        if kind == "orbital":
+            svg = self._render_orbital_svg(w, h, color, style.palette.border_subtle, seed)
+            wrap = (
+                f'<div class="os-motif {html_lib.escape(css_class)}" '
+                f'style="display:inline-block;width:{w}px;height:{h}px;'
+                f"opacity:{opacity:.3f};mix-blend-mode:{html_lib.escape(blend)};"
+                f'{extra_style}">{svg}</div>'
+            )
+            return TagRenderResult(
+                html=wrap, width=w, height=h, kind="svg", metadata={"kind": kind}
+            )
+
+        from openstudio.canvas.project import Canvas
+
+        canvas = Canvas(w, h, background="#00000000", id=f"motif_{kind}")
+        with canvas.transaction(f"motif_{kind}", validate_bounds=False):
+            if kind == "voronoi":
+                pal = [
+                    style.palette.surface,
+                    style.palette.bg_elevated,
+                    style.palette.border_subtle,
+                    style.palette.accent,
+                ]
+                canvas.add_voronoi(
+                    18,
+                    palette=pal,
+                    bounds=Rect(0.0, 0.0, float(w), float(h)),
+                    seed=seed,
+                    stroke=color,
+                    stroke_width=1.5,
+                    id="voronoi_motif",
+                )
+            elif kind == "lsystem":
+                canvas.add_lsystem(
+                    axiom="F",
+                    rules={"F": "F[+F]F[-F][F]"},
+                    iterations=4,
+                    angle_deg=23.0 + (seed % 7),
+                    step=max(6.0, min(w, h) / 28.0),
+                    start=(w * 0.5, h * 0.94),
+                    initial_angle_deg=-90.0,
+                    stroke=color,
+                    stroke_width=max(1.5, min(w, h) / 220.0),
+                    id="lsystem_motif",
+                )
+            elif kind == "contour":
+                canvas.add_implicit_contour(
+                    "sin(x*2.2) * cos(y*2.2) + 0.35 * sin(x*y)",
+                    x_bounds=(-2.5, 2.5),
+                    y_bounds=(-2.5, 2.5),
+                    resolution=72,
+                    levels=[-0.5, 0.0, 0.5],
+                    bounds=Rect(0.0, 0.0, float(w), float(h)),
+                    stroke=color,
+                    stroke_width=1.8,
+                    id="contour_motif",
+                )
+            else:
+                # Default / halftone procedural pattern
+                shader = SurfaceShader(
+                    kind="halftone", intensity=0.85, color=color, scale=10.0, seed=seed
+                )
+                canvas.add_surface_shader(shader, id="halftone_motif")
+
+        uri = _img_to_data_uri(canvas.render_image())
+        img_html = (
+            f'<img src="{uri}" width="{w}" height="{h}" alt="{html_lib.escape(kind)} motif" '
+            f'class="os-motif {html_lib.escape(css_class)}" '
+            f'style="display:block;width:{w}px;height:{h}px;opacity:{opacity:.3f};'
+            f'mix-blend-mode:{html_lib.escape(blend)};{extra_style}" />'
+        )
+        return TagRenderResult(
+            html=img_html, width=w, height=h, kind="png_data_uri", metadata={"kind": kind}
+        )
+
+    @staticmethod
+    def _render_orbital_svg(w: int, h: int, accent: str, subtle: str, seed: int) -> str:
+        cx, cy = w / 2.0, h / 2.0
+        r_max = min(w, h) * 0.44
+        rng = np.random.default_rng(seed)
+        elems: list[str] = [
+            f'<line x1="0" y1="{cy:.1f}" x2="{w}" y2="{cy:.1f}" '
+            f'stroke="{subtle}" stroke-width="1" stroke-dasharray="4 6" opacity="0.6"/>',
+            f'<line x1="{cx:.1f}" y1="0" x2="{cx:.1f}" y2="{h}" '
+            f'stroke="{subtle}" stroke-width="1" stroke-dasharray="4 6" opacity="0.6"/>',
+        ]
+        for idx, frac in enumerate((0.35, 0.62, 0.88, 1.0)):
+            r = r_max * frac
+            dash = ' stroke-dasharray="8 6"' if idx % 2 == 1 else ""
+            col = accent if idx in (1, 3) else subtle
+            elems.append(
+                f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r:.1f}" fill="none" '
+                f'stroke="{col}" stroke-width="1.4"{dash}/>'
+            )
+            ang = float(rng.uniform(0.0, math.tau))
+            px = cx + r * math.cos(ang)
+            py = cy + r * math.sin(ang)
+            elems.append(f'<circle cx="{px:.1f}" cy="{py:.1f}" r="4.2" fill="{accent}"/>')
+        return (
+            f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" '
+            f'viewBox="0 0 {w} {h}">{"".join(elems)}</svg>'
+        )
+
+
+class _BooleanTagRenderer:
+    """Render ``<os-boolean op="subtract|intersect|union|xor" shapes="..." />`` as crisp SVG."""
+
+    def render(
+        self,
+        attrs: Mapping[str, str],
+        inner_html: str,
+        style: Style,
+        context: TagRenderContext,
+    ) -> TagRenderResult:
+        del inner_html, context
+        op = attrs.get("op", "subtract").strip().lower()
+        w = _as_int(attrs, "width", 240, lo=24, hi=2048)
+        h = _as_int(attrs, "height", 240, lo=24, hi=2048)
+        fill = attrs.get("fill") or style.palette.accent
+        stroke = attrs.get("stroke") or style.palette.text_primary
+        stroke_w = _as_float(
+            attrs, "stroke-width", style.stroke_finish.border_width, lo=0.0, hi=24.0
+        )
+        opacity = _as_float(attrs, "opacity", 1.0, lo=0.0, hi=1.0)
+        shapes_spec = attrs.get("shapes", "crescent").strip()
+        css_class = attrs.get("class", "")
+        extra_style = attrs.get("style", "")
+
+        paths = self._parse_shapes(shapes_spec, float(w), float(h))
+        result_path = paths[0]
+        for other in paths[1:]:
+            if op == "union":
+                result_path = result_path.union(other)
+            elif op == "intersect":
+                result_path = result_path.intersect(other)
+            elif op == "xor":
+                result_path = result_path.xor(other)
+            else:
+                result_path = result_path.subtract(other)
+
+        d_attr = result_path.to_svg_d()
+        svg = (
+            f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" '
+            f'viewBox="0 0 {w} {h}" class="os-boolean {html_lib.escape(css_class)}" '
+            f'style="display:block;opacity:{opacity:.3f};{extra_style}">'
+            f'<path d="{d_attr}" fill="{html_lib.escape(fill)}" '
+            f'stroke="{html_lib.escape(stroke)}" stroke-width="{stroke_w:.2f}" '
+            f'fill-rule="evenodd"/></svg>'
+        )
+        return TagRenderResult(html=svg, width=w, height=h, kind="svg", metadata={"op": op})
+
+    @staticmethod
+    def _parse_shapes(spec: str, w: float, h: float) -> list[VectorPath]:
+        low = spec.lower()
+        cx, cy, r = w * 0.5, h * 0.5, min(w, h) * 0.38
+        if low in {"crescent", "eclipse"}:
+            return [
+                VectorPath.circle(cx, cy, r),
+                VectorPath.circle(cx + r * 0.42, cy - r * 0.18, r * 0.78),
+            ]
+        if low in {"monolith", "arch", "swiss"}:
+            return [
+                VectorPath.rect(w * 0.12, h * 0.10, w * 0.76, h * 0.80),
+                VectorPath.circle(w * 0.68, h * 0.34, min(w, h) * 0.24),
+            ]
+        if low == "ring":
+            return [VectorPath.circle(cx, cy, r), VectorPath.circle(cx, cy, r * 0.56)]
+        if low == "lens":
+            return [
+                VectorPath.circle(cx - r * 0.35, cy, r * 0.78),
+                VectorPath.circle(cx + r * 0.35, cy, r * 0.78),
+            ]
+
+        parsed: list[VectorPath] = []
+        for token in spec.split(";"):
+            tok = token.strip()
+            m = re.match(r"^(circle|rect)\(([^)]+)\)$", tok, flags=re.IGNORECASE)
+            if not m:
+                continue
+            nums = [float(x.strip()) for x in m.group(2).split(",") if x.strip()]
+            if m.group(1).lower() == "circle" and len(nums) == 3:
+                parsed.append(VectorPath.circle(nums[0], nums[1], nums[2]))
+            elif m.group(1).lower() == "rect" and len(nums) == 4:
+                parsed.append(VectorPath.rect(nums[0], nums[1], nums[2], nums[3]))
+        return parsed or [
+            VectorPath.rect(w * 0.14, h * 0.14, w * 0.72, h * 0.72),
+            VectorPath.circle(w * 0.62, h * 0.42, min(w, h) * 0.22),
+        ]
+
+
+class _ShaderTagRenderer:
+    """Render ``<os-shader kind="grain|scanlines|risograph|halftone" ... />`` CSS overlay."""
+
+    def render(
+        self,
+        attrs: Mapping[str, str],
+        inner_html: str,
+        style: Style,
+        context: TagRenderContext,
+    ) -> TagRenderResult:
+        del inner_html
+        raw_kind = attrs.get("kind", "grain").strip().lower()
+        opacity = _as_float(attrs, "opacity", 0.28, lo=0.0, hi=1.0)
+        intensity = _as_float(attrs, "intensity", 0.35, lo=0.0, hi=1.0)
+        blend = attrs.get("blend", "multiply").strip().lower()
+        scale = _as_float(attrs, "scale", 6.0, lo=2.0, hi=64.0)
+        seed = _as_int(attrs, "seed", 42, lo=0, hi=999999)
+        color = attrs.get("color") or style.palette.border_subtle
+
+        # Render compact tileable texture (max 512px) for fast deterministic HTML compositing.
+        tw = min(context.width, 512)
+        th = min(context.height, 512)
+        if raw_kind == "risograph":
+            base = render_surface_shader(
+                tw,
+                th,
+                SurfaceShader("grain", intensity=intensity, color=color, scale=4.0, seed=seed),
+            )
+            dots = render_surface_shader(
+                tw,
+                th,
+                SurfaceShader(
+                    "halftone",
+                    intensity=intensity * 0.7,
+                    color=style.palette.accent,
+                    scale=8.0,
+                    seed=seed,
+                ),
+            )
+            base.alpha_composite(dots)
+            tex = base
+        else:
+            shader_kind = (
+                raw_kind
+                if raw_kind in {"grain", "scanlines", "halftone", "ascii_grid"}
+                else "grain"
+            )
+            tex = render_surface_shader(
+                tw,
+                th,
+                SurfaceShader(
+                    kind=shader_kind, intensity=intensity, color=color, scale=scale, seed=seed
+                ),
+            )
+
+        uri = _img_to_data_uri(tex)
+        overlay_html = (
+            f'<div class="os-shader-overlay" data-shader="{html_lib.escape(raw_kind)}" '
+            f'style="position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:20;'
+            f"opacity:{opacity:.3f};mix-blend-mode:{html_lib.escape(blend)};"
+            f'background-image:url({uri});background-size:cover;"></div>'
+        )
+        return TagRenderResult(
+            html=overlay_html, width=tw, height=th, kind="png_data_uri", metadata={"kind": raw_kind}
+        )
+
+
+class _ChartTagRenderer:
+    """Render ``<os-chart type="line|bar|area|donut|confusion" ... />`` inline."""
+
+    def render(
+        self,
+        attrs: Mapping[str, str],
+        inner_html: str,
+        style: Style,
+        context: TagRenderContext,
+    ) -> TagRenderResult:
+        from openstudio.charts.core import AreaChart, BarChart, DonutChart, LineChart
+        from openstudio.charts.ml import ConfusionMatrix
+
+        chart_type = attrs.get("type", "line").strip().lower()
+        w = _as_int(attrs, "width", 640, lo=160, hi=2400)
+        h = _as_int(attrs, "height", 320, lo=120, hi=1800)
+        title = attrs.get("title") or None
+        transparent = _as_bool(attrs, "transparent", True)
+        y_auto = _as_bool(attrs, "y-auto", True)
+        show_legend = _as_bool(attrs, "legend", True)
+        direct_labels = _as_bool(attrs, "direct-labels", False)
+        css_class = attrs.get("class", "")
+        extra_style = attrs.get("style", "")
+
+        raw_data = attrs.get("data") or inner_html.strip()
+        ds_key = attrs.get("dataset")
+        payload: Any = None
+        if ds_key and ds_key in context.datasets:
+            payload = context.datasets[ds_key]
+        elif raw_data:
+            payload = json.loads(raw_data)
+
+        if chart_type == "confusion":
+            if isinstance(payload, Mapping) and "y_true" in payload and "y_pred" in payload:
+                y_true = [int(x) for x in payload["y_true"]]
+                y_pred = [int(x) for x in payload["y_pred"]]
+                cnames = (
+                    [str(x) for x in payload["class_names"]] if "class_names" in payload else None
+                )
+            else:
+                y_true = [0, 0, 0, 0, 1, 1, 1, 1]
+                y_pred = [0, 0, 0, 1, 0, 1, 1, 1]
+                cnames = ["Neg", "Pos"]
+            cm = ConfusionMatrix(
+                y_true=y_true,
+                y_pred=y_pred,
+                class_names=cnames,
+                title=title or "Confusion Matrix",
+                width=w,
+                height=h,
+                style=style,
+            )
+            img = cm.render_image()
+        elif chart_type == "donut":
+            if isinstance(payload, Mapping) and "labels" in payload and "values" in payload:
+                labels = [str(x) for x in payload["labels"]]
+                values = [float(x) for x in payload["values"]]
+            else:
+                labels = ["Core", "Edge", "Cloud"]
+                values = [54.0, 28.0, 18.0]
+            img = DonutChart(
+                labels=labels, values=values, title=title, width=w, height=h, style=style
+            ).render_image()
+        else:
+            if isinstance(payload, Mapping):
+                df_like = payload
+            else:
+                df_like = {
+                    "x": ["T1", "T2", "T3", "T4", "T5"],
+                    "Series A": [72.0, 79.0, 85.0, 91.0, 95.0],
+                }
+            ann_raw = attrs.get("annotations")
+            anns = json.loads(ann_raw) if ann_raw else None
+            y_min = float(attrs["y-min"]) if "y-min" in attrs else None
+            y_max = float(attrs["y-max"]) if "y-max" in attrs else None
+            if chart_type == "bar":
+                chart_obj: Any = BarChart.from_df(
+                    df_like,
+                    title=title,
+                    width=w,
+                    height=h,
+                    style=style,
+                    y_min=y_min,
+                    y_max=y_max,
+                    y_auto_domain=y_auto,
+                    show_legend=show_legend,
+                    annotations=anns,
+                    direct_labels=direct_labels,
+                    transparent_bg=transparent,
+                )
+            elif chart_type == "area":
+                chart_obj = AreaChart.from_df(
+                    df_like,
+                    title=title,
+                    width=w,
+                    height=h,
+                    style=style,
+                    y_min=y_min,
+                    y_max=y_max,
+                    y_auto_domain=y_auto,
+                    show_legend=show_legend,
+                    annotations=anns,
+                    direct_labels=direct_labels,
+                    transparent_bg=transparent,
+                )
+            else:
+                chart_obj = LineChart.from_df(
+                    df_like,
+                    title=title,
+                    width=w,
+                    height=h,
+                    style=style,
+                    y_min=y_min,
+                    y_max=y_max,
+                    y_auto_domain=y_auto,
+                    show_legend=show_legend,
+                    annotations=anns,
+                    direct_labels=direct_labels,
+                    transparent_bg=transparent,
+                )
+            img = chart_obj.render_image()
+
+        uri = _img_to_data_uri(img)
+        html_out = (
+            f'<img src="{uri}" width="{w}" height="{h}" alt="{html_lib.escape(chart_type)} chart" '
+            f'class="os-chart {html_lib.escape(css_class)}" '
+            f'style="display:block;max-width:100%;height:auto;{extra_style}" />'
+        )
+        return TagRenderResult(
+            html=html_out, width=w, height=h, kind="png_data_uri", metadata={"type": chart_type}
+        )
+
+
+class _MathTagRenderer:
+    """Render ``<os-math display="block|inline">...</os-math>`` via ``LatexBlock``."""
+
+    def render(
+        self,
+        attrs: Mapping[str, str],
+        inner_html: str,
+        style: Style,
+        context: TagRenderContext,
+    ) -> TagRenderResult:
+        del context
+        tex = html_lib.unescape(inner_html).strip() or attrs.get("tex", "E = mc^2")
+        display = attrs.get("display", "block").strip().lower()
+        font_size = _as_int(attrs, "font-size", 32 if display == "block" else 20, lo=10, hi=120)
+        color = attrs.get("color") or style.palette.text_primary
+        css_class = attrs.get("class", "")
+
+        block = LatexBlock(tex=tex, font_size=font_size, color=color, style=style)
+        img = block.render_image()
+        uri = _img_to_data_uri(img)
+        if display == "inline":
+            style_css = "display:inline-block;vertical-align:middle;height:1.25em;width:auto;"
+        else:
+            style_css = "display:block;margin:8px auto;max-width:100%;height:auto;"
+        html_out = (
+            f'<img src="{uri}" width="{img.width}" height="{img.height}" alt="math equation" '
+            f'class="os-math {html_lib.escape(css_class)}" style="{style_css}" />'
+        )
+        return TagRenderResult(
+            html=html_out,
+            width=img.width,
+            height=img.height,
+            kind="png_data_uri",
+            metadata={"display": display, "backend": block.last_render_backend},
+        )
+
+
+class _ImageTagRenderer:
+    """Render jailed ``<os-image src="workspace/..." scrim="..." grade="..." />`` tags."""
+
+    def render(
+        self,
+        attrs: Mapping[str, str],
+        inner_html: str,
+        style: Style,
+        context: TagRenderContext,
+    ) -> TagRenderResult:
+        del inner_html
+        raw_src = attrs.get("src", "").strip()
+        if not raw_src:
+            raise SandboxSecurityError(
+                "<os-image> requires a local jailed 'src' attribute.",
+                remediation="Pass src='workspace/your_image.png' inside the workspace directory.",
+                details={"violation": "missing_src"},
+            )
+        low = raw_src.lower()
+        if low.startswith(("http://", "https://", "file://", "ftp://", "ws://", "wss://")):
+            raise SandboxSecurityError(
+                f"Blocked external or unjailed URL {raw_src!r} in <os-image>.",
+                remediation="Reference a local image inside workspace/ or ~/.openstudio/packs/.",
+                details={"src": raw_src, "violation": "disallowed_url"},
+            )
+        candidate = Path(raw_src)
+        resolved = (
+            candidate.resolve() if candidate.is_absolute() else (Path.cwd() / candidate).resolve()
+        )
+        allowed = (context.workspace_root.resolve(), context.packs_root.resolve())
+        if not any(resolved == root or root in resolved.parents for root in allowed):
+            raise SandboxSecurityError(
+                f"Blocked path traversal outside jailed roots in <os-image>: {raw_src!r}.",
+                remediation="Place image assets inside workspace/ or ~/.openstudio/packs/.",
+                details={"src": raw_src, "violation": "path_traversal"},
+            )
+        if not resolved.is_file():
+            raise SandboxSecurityError(
+                f"<os-image> file not found inside jailed workspace: {raw_src!r}.",
+                remediation="Verify the image path exists under workspace/ before rendering.",
+                details={"src": raw_src, "violation": "missing_file"},
+            )
+
+        with Image.open(resolved) as loaded:
+            img = loaded.convert("RGBA")
+
+        w = _as_int(attrs, "width", img.width, lo=16, hi=2400)
+        h = _as_int(attrs, "height", img.height, lo=16, hi=2400)
+        if (w, h) != img.size:
+            img = img.resize((w, h), Image.Resampling.LANCZOS)
+
+        grade = attrs.get("grade", "none").strip().lower()
+        if grade == "style":
+            img = harmonize_image(img, style, tint_strength=0.22)
+        elif grade == "duotone":
+            arr = np.asarray(img, dtype=np.float32)
+            lum = (0.299 * arr[:, :, 0] + 0.587 * arr[:, :, 1] + 0.114 * arr[:, :, 2]) / 255.0
+            sr, sg, sb, _ = parse_hex_color(style.palette.bg_primary)
+            hr, hg, hb, _ = parse_hex_color(style.palette.accent_bright)
+            out = np.zeros_like(arr)
+            out[:, :, 0] = sr + (hr - sr) * lum
+            out[:, :, 1] = sg + (hg - sg) * lum
+            out[:, :, 2] = sb + (hb - sb) * lum
+            out[:, :, 3] = arr[:, :, 3]
+            img = Image.fromarray(np.clip(np.round(out), 0, 255).astype(np.uint8), mode="RGBA")
+
+        scrim = attrs.get("scrim", "none").strip().lower()
+        if scrim in {"bottom", "full"}:
+            overlay = Image.new("RGBA", img.size, (0, 0, 0, 0))
+            draw = ImageDraw.Draw(overlay)
+            br, bg_c, bb, _ = parse_hex_color(style.palette.bg_primary)
+            if scrim == "full":
+                draw.rectangle([(0, 0), (img.width, img.height)], fill=(br, bg_c, bb, 128))
+            else:
+                start_y = int(img.height * 0.45)
+                span = max(1, img.height - start_y)
+                for y in range(start_y, img.height):
+                    alpha = int(round(205.0 * ((y - start_y) / span)))
+                    draw.line([(0, y), (img.width, y)], fill=(br, bg_c, bb, alpha))
+            img.alpha_composite(overlay)
+
+        fit = attrs.get("fit", "cover").strip().lower()
+        css_class = attrs.get("class", "")
+        extra_style = attrs.get("style", "")
+        uri = _img_to_data_uri(img)
+        html_out = (
+            f'<img src="{uri}" width="{img.width}" height="{img.height}" alt="graded image" '
+            f'class="os-image {html_lib.escape(css_class)}" '
+            f'style="display:block;width:100%;height:100%;object-fit:{html_lib.escape(fit)};'
+            f'{extra_style}" />'
+        )
+        return TagRenderResult(
+            html=html_out,
+            width=img.width,
+            height=img.height,
+            kind="png_data_uri",
+            metadata={"grade": grade, "scrim": scrim},
+        )
+
+
+# ---------------------------------------------------------------------------
+# Central Registry & Expansion Pipeline
+# ---------------------------------------------------------------------------
+
+_TAG_REGISTRY: dict[str, TagRenderer] = {
+    "icon": _IconTagRenderer(),
+    "motif": _MotifTagRenderer(),
+    "boolean": _BooleanTagRenderer(),
+    "shader": _ShaderTagRenderer(),
+    "chart": _ChartTagRenderer(),
+    "math": _MathTagRenderer(),
+    "image": _ImageTagRenderer(),
+}
+
+
+def register_tag(name: str, renderer: TagRenderer) -> None:
+    """Register or override a custom ``<os-{name}>`` ``TagRenderer``."""
+    slug = name.strip().lower().removeprefix("os-")
+    if not slug:
+        raise ValueError("Tag name must be non-empty.")
+    _TAG_REGISTRY[slug] = renderer
+
+
+def get_tag_renderer(name: str) -> TagRenderer | None:
+    """Return the registered ``TagRenderer`` for ``name`` (or ``None`` if unknown)."""
+    return _TAG_REGISTRY.get(name.strip().lower().removeprefix("os-"))
+
+
+def list_registered_tags() -> list[str]:
+    """Return sorted names of all registered ``<os-*>`` custom tags."""
+    return sorted(_TAG_REGISTRY)
+
+
+def expand_os_tags(
+    markup: str,
+    *,
+    style: Style | str | None = None,
+    width: int = 800,
+    height: int = 450,
+    datasets: Mapping[str, Any] | None = None,
+    cache: RenderCache | None = GLOBAL_RENDER_CACHE,
+) -> str:
+    """Expand all registered ``<os-*>`` tags inside ``markup`` with ``RenderCache`` memoization."""
+    if "<os-" not in markup.lower():
+        return markup
+    st = style if isinstance(style, Style) else Style.get(style or "MidnightPro")
+    ctx = TagRenderContext(
+        style=st,
+        width=max(1, int(width)),
+        height=max(1, int(height)),
+        datasets=dict(datasets) if datasets else {},
+    )
+
+    def _replace(match: re.Match[str]) -> str:
+        tag_name = match.group(1).strip().lower()
+        renderer = _TAG_REGISTRY.get(tag_name)
+        if renderer is None:
+            return match.group(0)
+        attrs = _parse_attrs(match.group(2) or "")
+        inner = match.group(3) or ""
+        cache_key: str | None = None
+        if cache is not None and tag_name != "image" and not ctx.datasets:
+            cache_key = compute_content_key(
+                {
+                    "kind": "os_tag",
+                    "tag": tag_name,
+                    "attrs": dict(sorted(attrs.items())),
+                    "inner": inner,
+                    "style_hash": st.style_hash(),
+                    "w": ctx.width,
+                    "h": ctx.height,
+                }
+            )
+            cached = cache.get(cache_key)
+            if isinstance(cached, str):
+                return cached
+
+        result = renderer.render(attrs, inner, st, ctx)
+        if cache is not None and cache_key is not None:
+            cache.put(cache_key, result.html)
+        return result.html
+
+    return _OS_TAG_RE.sub(_replace, markup)
+
+
+__all__ = [
+    "TagRenderContext",
+    "TagRenderResult",
+    "TagRenderer",
+    "expand_os_tags",
+    "get_tag_renderer",
+    "list_registered_tags",
+    "register_tag",
+]

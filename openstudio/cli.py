@@ -78,6 +78,9 @@ def _cmd_doctor() -> int:
     )
     headless_isolated = proc.returncode == 0
     host_env = probe_host_environment()
+    from openstudio.core.perf import benchmark_turn1_render
+
+    turn1_perf = benchmark_turn1_render()
     report = {
         "python": sys.version.split()[0],
         "headless_isolated": headless_isolated,
@@ -87,8 +90,18 @@ def _cmd_doctor() -> int:
         "ttf_symbol_fallback": str(ttf_symbol) if ttf_symbol is not None else None,
         "canvas_smoke_shape": list(arr.shape),
         "document_pdf_ok": pdf_ok,
+        "turn1_perf": turn1_perf,
         "host_environment": host_env.to_dict(),
-        "status": "OK" if (headless_isolated and pdf_ok and host_env.within_2gb_budget) else "WARN",
+        "status": (
+            "OK"
+            if (
+                headless_isolated
+                and pdf_ok
+                and host_env.within_2gb_budget
+                and bool(turn1_perf["within_1500ms_budget"])
+            )
+            else "WARN"
+        ),
     }
     print(json.dumps(report, indent=2))
     return 0 if report["status"] == "OK" else 1

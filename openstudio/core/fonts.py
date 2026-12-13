@@ -121,6 +121,7 @@ class FontRegistry:
     _pil_cache: ClassVar[dict[tuple[str, int], ImageFont.FreeTypeFont]] = {}
     _custom_fonts: ClassVar[dict[tuple[str, FontStyle], Path]] = {}
     _cmap_cache: ClassVar[dict[str, frozenset[int]]] = {}
+    _css_font_face_cache: ClassVar[dict[tuple[tuple[str, str, str], ...], str]] = {}
 
     @classmethod
     def register_font(
@@ -153,6 +154,7 @@ class FontRegistry:
         cls._custom_fonts[key] = font_path
         cls._pil_cache.clear()
         cls._cmap_cache.pop(str(font_path), None)
+        cls._css_font_face_cache.clear()
         return font_path
 
     @classmethod
@@ -473,6 +475,12 @@ class FontRegistry:
             CSS stylesheet declaring ``Inter``, ``Source Serif 4``, ``JetBrains Mono``,
             and ``DejaVu Sans`` using local ``file://`` URIs for offline ``HtmlBlock`` rendering.
         """
+        cache_sig = tuple(
+            (fam, st.value, str(p)) for (fam, st), p in sorted(cls._custom_fonts.items())
+        )
+        cached_css = cls._css_font_face_cache.get(cache_sig)
+        if cached_css is not None:
+            return cached_css
         entries: list[tuple[str, str, int, str]] = [
             ("Inter", "Inter-Regular.ttf", 400, "normal"),
             ("Inter", "Inter-Medium.ttf", 500, "normal"),
@@ -534,7 +542,9 @@ class FontRegistry:
                 "  font-display: block;\n"
                 "}"
             )
-        return "\n".join(blocks)
+        result_css = "\n".join(blocks)
+        cls._css_font_face_cache[cache_sig] = result_css
+        return result_css
 
     @classmethod
     def measure_text(

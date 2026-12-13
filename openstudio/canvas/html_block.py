@@ -31,6 +31,9 @@ html, body {
 }
 .w-full { width: 100%; }
 .h-full { height: 100%; }
+.relative { position: relative; }
+.absolute { position: absolute; }
+.overflow-hidden { overflow: hidden; }
 .flex { display: flex; }
 .flex-col { flex-direction: column; }
 .items-center { align-items: center; }
@@ -167,6 +170,7 @@ class HtmlBlock:
     height: int = 450
     style: Style | str | None = None
     css_vars: dict[str, str] = field(default_factory=dict)
+    datasets: dict[str, Any] = field(default_factory=dict)
     audit_dom: bool = True
     use_cache: bool = True
     last_render_backend: str = field(default="unrendered", init=False)
@@ -179,11 +183,17 @@ class HtmlBlock:
         return Style.get("MidnightPro")
 
     def build_document(self) -> str:
-        """Assemble the complete offline HTML document with ``@font-face`` and Tailwind-Lite."""
-        from openstudio.packs.icons import expand_os_icons
+        """Assemble the complete offline HTML document with ``@font-face`` and ``<os-*>`` tags."""
+        from openstudio.canvas.html_tags import expand_os_tags
 
         st = self._resolved_style()
-        expanded_markup = expand_os_icons(self.markup, style=st)
+        expanded_markup = expand_os_tags(
+            self.markup,
+            style=st,
+            width=self.width,
+            height=self.height,
+            datasets=self.datasets,
+        )
         extra_vars = "\n".join(f"  {k}: {v};" for k, v in sorted(self.css_vars.items()))
         extra_block = f":root {{\n{extra_vars}\n}}\n" if extra_vars else ""
         return (
