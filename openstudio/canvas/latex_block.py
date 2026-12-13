@@ -84,6 +84,12 @@ def _render_mathtext_matplotlib(tex: str, font_size: int, color: str) -> Image.I
     if importlib.util.find_spec("matplotlib") is None:
         return None
     try:
+        import os
+
+        os.environ.setdefault("MPLBACKEND", "Agg")
+        import matplotlib
+
+        matplotlib.use("Agg")
         import matplotlib.pyplot as plt
 
         fig = plt.figure(figsize=(0.1, 0.1), dpi=144)

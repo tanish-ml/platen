@@ -2,31 +2,38 @@
 
 from __future__ import annotations
 
+import os
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ.setdefault("MPLBACKEND", "Agg")
+
 import ast
+import collections
+import concurrent.futures
 import contextlib
-import io
 import json
-from collections import OrderedDict
+import subprocess
+import sys
+import threading
 from pathlib import Path
 from typing import Any
 
 from mcp.server.mcpserver import MCPServer
 
-import openstudio
-from openstudio.canvas.project import Canvas
-from openstudio.core.errors import OpenStudioError
-from openstudio.core.protocols import StatefulArtifact
-from openstudio.core.session import Session
 from openstudio.core.theme import BrandTheme
-from openstudio.document.doc import Document
-from openstudio.sandbox import SafeScriptExecutor, SandboxPolicy
-from openstudio.timeline.sequence import Timeline
+from openstudio.sandbox import SandboxPolicy
 
 _REPO_ROOT: Path = Path(__file__).resolve().parents[1]
 
 
 class WorkspaceRuntime:
-    """Manage a persistent or resettable Python execution namespace backed by ``Session``.
+    """Manage a crash-isolated, persistent child-process Python execution runtime.
+
+    Each runtime spawns a dedicated ``python -m openstudio._mcp_worker`` subprocess with
+    ``QT_QPA_PLATFORM=offscreen``, ``MPLBACKEND=Agg``, and strict ``stdout``/``stderr`` pipe
+    isolation. User scripts, Chromium, Tectonic, Matplotlib, or Rust output can never pollute
+    the parent MCP server's ``stdio`` JSON-RPC stream, and a native crash or ``os._exit``
+    inside a script cleanly resets the worker without terminating the MCP server.
 
     Parameters
     ----------
@@ -34,6 +41,8 @@ class WorkspaceRuntime:
         Directory where rendered preview PNGs are written after ``execute_script``.
     enable_ipc : bool, default=True
         Whether to enable live WebSocket IPC broadcasts on the underlying ``Session``.
+    sandbox_policy : SandboxPolicy or None, default=None
+        Optional sandbox policy controlling allowed file roots and script timeout.
     """
 
     def __init__(
@@ -47,9 +56,7 @@ class WorkspaceRuntime:
             preview_dir if preview_dir is not None else _REPO_ROOT / "workspace" / "mcp_previews"
         )
         self._enable_ipc: bool = enable_ipc
-        self._session: Session = Session(enable_ipc=enable_ipc)
-        self._namespace: dict[str, Any] = self._build_base_namespace()
-        policy = (
+        self._policy: SandboxPolicy = (
             sandbox_policy
             if sandbox_policy is not None
             else SandboxPolicy(
@@ -57,22 +64,155 @@ class WorkspaceRuntime:
                 extra_allowed_roots=(_REPO_ROOT / "agent_kit", self._preview_dir),
             )
         )
-        self._executor: SafeScriptExecutor = SafeScriptExecutor(policy)
+        self._lock: threading.Lock = threading.Lock()
+        self._proc: subprocess.Popen[str] | None = None
+        self._stderr_tail: collections.deque[str] = collections.deque(maxlen=64)
+        self._closed: bool = False
 
-    def _build_base_namespace(self) -> dict[str, Any]:
-        ns: dict[str, Any] = {"openstudio": openstudio, "session": self._session}
-        for export_name in openstudio.__all__:
-            ns[export_name] = getattr(openstudio, export_name)
-        return ns
+    def _drain_stderr(self, proc: subprocess.Popen[str]) -> None:
+        """Continuously drain child stderr so the OS pipe buffer never blocks."""
+        stream = proc.stderr
+        if stream is None:
+            return
+        try:
+            for line in stream:
+                self._stderr_tail.append(line.rstrip())
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _kill_worker_locked(self) -> None:
+        """Terminate and reap the active worker subprocess if present."""
+        proc = self._proc
+        self._proc = None
+        if proc is None:
+            return
+        try:
+            if proc.stdin is not None and not proc.stdin.closed:
+                proc.stdin.close()
+        except Exception:  # noqa: BLE001
+            pass
+        if proc.poll() is None:
+            try:
+                proc.terminate()
+                proc.wait(timeout=1.5)
+            except Exception:  # noqa: BLE001
+                try:
+                    proc.kill()
+                    proc.wait(timeout=1.5)
+                except Exception:  # noqa: BLE001
+                    pass
+        for pipe in (proc.stdout, proc.stderr):
+            if pipe is not None and not pipe.closed:
+                with contextlib.suppress(Exception):
+                    pipe.close()
+
+    def _ensure_worker_locked(self) -> subprocess.Popen[str]:
+        """Spawn and initialize the child worker subprocess if not already running."""
+        if self._proc is not None and self._proc.poll() is None:
+            return self._proc
+        self._kill_worker_locked()
+        self._stderr_tail.clear()
+        env = dict(os.environ)
+        env["QT_QPA_PLATFORM"] = "offscreen"
+        env["MPLBACKEND"] = "Agg"
+        env["PYTHONUNBUFFERED"] = "1"
+        proc = subprocess.Popen(
+            [sys.executable, "-m", "openstudio._mcp_worker"],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            bufsize=1,
+            env=env,
+            cwd=str(_REPO_ROOT),
+        )
+        self._proc = proc
+        threading.Thread(
+            target=self._drain_stderr,
+            args=(proc,),
+            daemon=True,
+            name="openstudio-mcp-stderr",
+        ).start()
+        init_payload = {
+            "op": "init",
+            "preview_dir": str(self._preview_dir),
+            "enable_ipc": self._enable_ipc,
+            "allowed_root": str(self._policy.allowed_root),
+            "extra_allowed_roots": [str(p) for p in self._policy.extra_allowed_roots],
+            "timeout_seconds": self._policy.timeout_seconds,
+            "max_memory_mb": self._policy.max_memory_mb,
+        }
+        init_res = self._rpc_raw_locked(proc, init_payload, timeout=15.0)
+        if not init_res.get("ok", False):
+            self._kill_worker_locked()
+            raise RuntimeError(f"Failed to initialize isolated MCP worker: {init_res}")
+        return proc
+
+    def _rpc_raw_locked(
+        self,
+        proc: subprocess.Popen[str],
+        payload: dict[str, Any],
+        *,
+        timeout: float,
+    ) -> dict[str, Any]:
+        """Send one JSON-line request to ``proc`` and wait for one JSON-line response."""
+        stdin = proc.stdin
+        stdout = proc.stdout
+        if stdin is None or stdout is None:
+            raise BrokenPipeError("Worker stdio pipes are not attached.")
+        stdin.write(json.dumps(payload) + "\n")
+        stdin.flush()
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+            fut = pool.submit(stdout.readline)
+            try:
+                line = fut.result(timeout=timeout)
+            except concurrent.futures.TimeoutError as exc:
+                raise TimeoutError(
+                    f"Isolated worker exceeded hard timeout of {timeout:.1f}s."
+                ) from exc
+
+        if not line:
+            rc = proc.poll()
+            raise EOFError(f"Isolated worker exited unexpectedly (exit_code={rc}).")
+        parsed: dict[str, Any] = json.loads(line)
+        return parsed
+
+    def _crash_response(
+        self, message: str, *, error_type: str = "WorkerCrashError"
+    ) -> dict[str, Any]:
+        """Build a clean structured error payload after a worker crash or timeout."""
+        return {
+            "ok": False,
+            "stdout": "",
+            "preview_paths": [],
+            "workspace": {"artifact_count": 0, "artifacts": {}},
+            "error": {
+                "code": "OS-E602",
+                "error_type": error_type,
+                "message": message,
+                "stderr": "\n".join(self._stderr_tail),
+                "remediation": (
+                    "The MCP server stayed alive and automatically reset the isolated worker. "
+                    "Inspect the script for native crashes, os._exit calls, or infinite hangs."
+                ),
+            },
+        }
 
     def reset(self) -> None:
         """Close the current ``Session`` and start a fresh execution namespace."""
-        self._session.close()
-        self._session = Session(enable_ipc=self._enable_ipc)
-        self._namespace = self._build_base_namespace()
+        with self._lock:
+            if self._proc is None or self._proc.poll() is not None:
+                self._kill_worker_locked()
+                return
+            try:
+                self._rpc_raw_locked(self._proc, {"op": "reset"}, timeout=15.0)
+            except Exception:  # noqa: BLE001
+                self._kill_worker_locked()
 
     def execute_script(self, code: str, *, reset_session: bool = False) -> dict[str, Any]:
-        """Execute a Python snippet against the OpenStudio runtime and return diagnostics.
+        """Execute a Python snippet in the isolated worker and return structured diagnostics.
 
         Parameters
         ----------
@@ -87,57 +227,35 @@ class WorkspaceRuntime:
             Structured JSON-serializable result containing ``ok``, ``stdout``,
             ``preview_paths``, ``workspace``, and optional ``error`` diagnostics.
         """
-        if reset_session:
-            self.reset()
-
-        stdout_buf = io.StringIO()
-        error_payload: dict[str, Any] | None = None
-        ok = True
-
-        try:
-            with contextlib.redirect_stdout(stdout_buf):
-                self._executor.execute(code, self._namespace)
-        except OpenStudioError as exc:
-            ok = False
-            error_payload = exc.to_dict()
-        except Exception as exc:  # noqa: BLE001
-            ok = False
-            error_payload = {"error_type": type(exc).__name__, "message": str(exc)}
-
-        # Register any newly created StatefulArtifact instances in the namespace.
-        preview_paths: list[str] = []
-        self._preview_dir.mkdir(parents=True, exist_ok=True)
-        seen_ids: set[str] = set()
-        for value in list(self._namespace.values()):
-            if (
-                not isinstance(value, type)
-                and isinstance(value, StatefulArtifact)
-                and value.id not in seen_ids
-            ):
-                seen_ids.add(value.id)
-                self._session.register(value)
-                if ok and isinstance(value, Canvas):
-                    out_png = value.export_png(self._preview_dir / f"{value.id}.png")
-                    preview_paths.append(str(out_png))
-                elif ok and isinstance(value, Document):
-                    pngs = value.export_pages_png(
-                        self._preview_dir, prefix=f"{value.id}_page", dpi=96
-                    )
-                    preview_paths.extend(str(p) for p in pngs)
-
-        result: dict[str, Any] = {
-            "ok": ok,
-            "stdout": stdout_buf.getvalue(),
-            "preview_paths": preview_paths,
-            "workspace": self._session.inspect_state(),
-        }
-        if error_payload is not None:
-            result["error"] = error_payload
-        return result
+        hard_timeout = max(15.0, self._policy.timeout_seconds + 15.0)
+        with self._lock:
+            try:
+                proc = self._ensure_worker_locked()
+                return self._rpc_raw_locked(
+                    proc,
+                    {
+                        "op": "execute_script",
+                        "code": code,
+                        "reset_session": reset_session,
+                    },
+                    timeout=hard_timeout,
+                )
+            except TimeoutError as exc:
+                self._kill_worker_locked()
+                return self._crash_response(str(exc), error_type="WorkerTimeoutError")
+            except Exception as exc:  # noqa: BLE001
+                self._kill_worker_locked()
+                return self._crash_response(str(exc), error_type="WorkerCrashError")
 
     def inspect_workspace(self) -> dict[str, Any]:
         """Return the current ``Session`` workspace snapshot."""
-        return self._session.inspect_state()
+        with self._lock:
+            try:
+                proc = self._ensure_worker_locked()
+                return self._rpc_raw_locked(proc, {"op": "inspect_workspace"}, timeout=15.0)
+            except Exception:  # noqa: BLE001
+                self._kill_worker_locked()
+                return {"artifact_count": 0, "artifacts": {}}
 
     def export_artifact(
         self,
@@ -162,104 +280,35 @@ class WorkspaceRuntime:
         dict[str, Any]
             Export result dictionary containing ``ok``, ``artifact_id``, ``format``, and ``path``.
         """
-        target: Any = None
-        for value in self._namespace.values():
-            if (
-                not isinstance(value, type)
-                and isinstance(value, StatefulArtifact)
-                and value.id == artifact_id
-            ):
-                target = value
-                break
-        if target is None:
-            registered = getattr(self._session, "_projects", None)
-            if isinstance(registered, dict):
-                target = registered.get(artifact_id)
-        if target is None:
-            return {
-                "ok": False,
-                "error": f"Artifact {artifact_id!r} not found in active workspace.",
-            }
-
-        key = fmt.strip().lower().lstrip(".")
-        out = Path(output_path)
-        if isinstance(target, Canvas):
+        with self._lock:
             try:
-                target.assert_no_full_occlusion()
-                target.assert_glyphs_supported()
-            except OpenStudioError as exc:
+                proc = self._ensure_worker_locked()
+                return self._rpc_raw_locked(
+                    proc,
+                    {
+                        "op": "export_artifact",
+                        "artifact_id": artifact_id,
+                        "fmt": fmt,
+                        "output_path": str(output_path),
+                    },
+                    timeout=30.0,
+                )
+            except Exception as exc:  # noqa: BLE001
+                self._kill_worker_locked()
                 return {
                     "ok": False,
-                    "error": str(exc),
-                    "diagnostics": exc.to_dict(),
+                    "error": f"Isolated worker failed during export_artifact: {exc}",
                 }
-            if key == "png":
-                written = target.export_png(out)
-                # Post-render sanity check: verify visible foreground layers painted pixels.
-                visible_fg = [
-                    layer
-                    for layer in target.layers
-                    if layer.visible
-                    and type(layer).__name__ not in {"GroupLayer", "AdjustmentLayer"}
-                    and layer.opacity > 0.0
-                ]
-                if visible_fg:
-                    import numpy as np
-
-                    from openstudio.canvas.effects import render_fill_image
-
-                    rendered_arr = np.array(target.render_image(), dtype=np.uint8)
-                    bg_arr = np.array(
-                        render_fill_image(target.width, target.height, target.background),
-                        dtype=np.uint8,
-                    )
-                    if np.array_equal(rendered_arr, bg_arr):
-                        return {
-                            "ok": False,
-                            "error": (
-                                f"[OS-E006] [CanvasOcclusion] Render sanity check failed for "
-                                f"canvas {artifact_id!r}: 0 visible foreground pixels across "
-                                f"{len(visible_fg)} visible layer(s) (image matches pure "
-                                "background). Check z-order, clip_to masks, and layer colors."
-                            ),
-                            "diagnostics": {
-                                "code": "OS-E006",
-                                "slug": "CanvasOcclusion",
-                                "artifact_id": artifact_id,
-                                "visible_layers": len(visible_fg),
-                            },
-                        }
-            elif key == "svg":
-                written = target.export_svg(out)
-            else:
-                return {"ok": False, "error": f"Canvas does not support export format {fmt!r}."}
-        elif isinstance(target, Document):
-            if key == "pdf":
-                written = target.export_pdf(out)
-            elif key == "docx":
-                written = target.export_docx(out)
-            elif key == "png":
-                written_list = target.export_pages_png(out.parent, prefix=out.stem)
-                written = written_list[0] if written_list else out
-            else:
-                return {"ok": False, "error": f"Document does not support export format {fmt!r}."}
-        elif isinstance(target, Timeline):
-            if key == "gif":
-                written = target.export_gif(out)
-            elif key == "mp4":
-                written = target.export_mp4(out)
-            elif key == "srt":
-                written = target.export_srt(out)
-            else:
-                return {"ok": False, "error": f"Timeline does not support export format {fmt!r}."}
-        else:
-            return {"ok": False, "error": f"Unsupported artifact type {type(target).__name__}."}
-
-        return {"ok": True, "artifact_id": artifact_id, "format": key, "path": str(written)}
 
     def close(self) -> None:
-        """Close the runtime session and release IPC resources."""
-        self._session.close()
+        """Close the isolated worker subprocess and release IPC resources."""
+        with self._lock:
+            self._closed = True
+            proc = self._proc
+            if proc is not None and proc.poll() is None:
+                with contextlib.suppress(Exception):
+                    self._rpc_raw_locked(proc, {"op": "shutdown"}, timeout=3.0)
+            self._kill_worker_locked()
 
 
 class SessionManager:
@@ -286,7 +335,7 @@ class SessionManager:
             raise ValueError(f"max_sessions must be >= 1, got {max_sessions}.")
         self._max_sessions = int(max_sessions)
         self._enable_ipc = enable_ipc
-        self._sessions: OrderedDict[str, WorkspaceRuntime] = OrderedDict()
+        self._sessions: collections.OrderedDict[str, WorkspaceRuntime] = collections.OrderedDict()
         if default_runtime is not None:
             self._sessions["default"] = default_runtime
 

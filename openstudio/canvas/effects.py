@@ -580,14 +580,18 @@ def render_pattern_fill(width: int, height: int, pat: PatternFill) -> Image.Imag
     return img
 
 
-def render_fill_image(width: int, height: int, fill: FillSpec) -> Image.Image:
-    """Render any ``FillSpec`` (solid hex, linear/radial/conic gradient, or pattern) to RGBA."""
+def render_fill_image(width: int, height: int, fill: Any) -> Image.Image:
+    """Render any ``FillSpec`` (solid hex, linear/radial/conic/mesh gradient, or pattern)."""
     if isinstance(fill, (LinearGradient, RadialGradient)):
         return render_gradient_image(width, height, fill)
     if isinstance(fill, ConicGradient):
         return render_conic_gradient(width, height, fill)
     if isinstance(fill, PatternFill):
         return render_pattern_fill(width, height, fill)
+    if type(fill).__name__ == "MeshGradient":
+        from openstudio.canvas.creative import render_mesh_gradient
+
+        return render_mesh_gradient(width, height, fill)
     return Image.new("RGBA", (max(1, int(width)), max(1, int(height))), parse_hex_color(fill))
 
 

@@ -1320,6 +1320,22 @@
             "description": ""
           },
           {
+            "name": "width",
+            "annotation": "float | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
+            "name": "height",
+            "annotation": "float | None",
+            "kind": "keyword_only",
+            "required": false,
+            "default": null,
+            "description": ""
+          },
+          {
             "name": "font_size",
             "annotation": "int",
             "kind": "keyword_only",

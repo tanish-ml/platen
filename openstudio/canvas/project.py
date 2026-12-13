@@ -1940,6 +1940,8 @@ class Canvas:
         *,
         x: float = 0.0,
         y: float = 0.0,
+        width: float | None = None,
+        height: float | None = None,
         font_size: int = 36,
         color: str | None = None,
         style: Any = None,
@@ -1948,13 +1950,26 @@ class Canvas:
         """Mount a sandboxed, offline-safe ``LatexBlock`` onto the RGBA backplane."""
         block = LatexBlock(tex=tex, font_size=int(font_size), color=color, style=style)
         img = block.render_image()
+        target_w = float(img.width)
+        target_h = float(img.height)
+        fit_mode = "fill"
+        if width is not None and height is not None:
+            target_w = float(width)
+            target_h = float(height)
+            fit_mode = "contain"
+        elif width is not None:
+            target_w = float(width)
+            target_h = max(1.0, target_w * (img.height / max(1, img.width)))
+        elif height is not None:
+            target_h = float(height)
+            target_w = max(1.0, target_h * (img.width / max(1, img.height)))
         return self.add_image(
             img,
             x=x,
             y=y,
-            width=float(img.width),
-            height=float(img.height),
-            fit="fill",
+            width=target_w,
+            height=target_h,
+            fit=fit_mode,
             id=id if id is not None else f"latex_{uuid4().hex[:8]}",
         )
 

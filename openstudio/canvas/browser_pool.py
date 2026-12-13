@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import concurrent.futures
 import html as html_lib
 import re
 import subprocess
@@ -210,6 +212,38 @@ class BrowserPool:
         """Return the active ``BrowserSandboxPolicy``."""
         return self._policy
 
+    def _run_host_browser_shot(
+        self,
+        full_html: str,
+        width: int,
+        height: int,
+    ) -> Image.Image | None:
+        """Capture a screenshot via host Chromium with isolated stdio pipes."""
+        if not self._browser_status.path:
+            return None
+        with tempfile.TemporaryDirectory(prefix="os_html_") as tmpdir:
+            html_path = Path(tmpdir) / "frame.html"
+            png_path = Path(tmpdir) / "frame.png"
+            html_path.write_text(full_html, encoding="utf-8")
+            cmd = [
+                self._browser_status.path,
+                *CHROMIUM_DETERMINISTIC_FLAGS,
+                f"--window-size={width},{height}",
+                f"--screenshot={png_path}",
+                html_path.resolve().as_uri(),
+            ]
+            proc = subprocess.run(
+                cmd,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                timeout=12.0,
+                check=False,
+            )
+            if proc.returncode == 0 and png_path.is_file():
+                with Image.open(png_path) as shot:
+                    return shot.convert("RGBA").resize((width, height), Image.Resampling.LANCZOS)
+        return None
+
     def render_html(
         self,
         full_html: str,
@@ -232,25 +266,26 @@ class BrowserPool:
             and self._browser_status.path
         ):
             try:
-                with tempfile.TemporaryDirectory(prefix="os_html_") as tmpdir:
-                    html_path = Path(tmpdir) / "frame.html"
-                    png_path = Path(tmpdir) / "frame.png"
-                    html_path.write_text(full_html, encoding="utf-8")
-                    cmd = [
-                        self._browser_status.path,
-                        *CHROMIUM_DETERMINISTIC_FLAGS,
-                        f"--window-size={w},{h}",
-                        f"--screenshot={png_path}",
-                        html_path.resolve().as_uri(),
-                    ]
-                    proc = subprocess.run(cmd, capture_output=True, timeout=12.0, check=False)
-                    if proc.returncode == 0 and png_path.is_file():
-                        with Image.open(png_path) as shot:
-                            img = shot.convert("RGBA").resize((w, h), Image.Resampling.LANCZOS)
-                        _, dom_nodes = _render_html_offline_fallback(
-                            full_html, w, h, bg_hex=bg_hex, fg_hex=fg_hex, accent_hex=accent_hex
+                in_asyncio = False
+                try:
+                    asyncio.get_running_loop()
+                    in_asyncio = True
+                except RuntimeError:
+                    in_asyncio = False
+
+                if in_asyncio:
+                    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+                        img = pool.submit(self._run_host_browser_shot, full_html, w, h).result(
+                            timeout=15.0
                         )
-                        return img, dom_nodes
+                else:
+                    img = self._run_host_browser_shot(full_html, w, h)
+
+                if img is not None:
+                    _, dom_nodes = _render_html_offline_fallback(
+                        full_html, w, h, bg_hex=bg_hex, fg_hex=fg_hex, accent_hex=accent_hex
+                    )
+                    return img, dom_nodes
             except Exception:  # noqa: BLE001
                 pass
 
