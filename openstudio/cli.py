@@ -134,6 +134,40 @@ def _cmd_init_mcp(*, client: str, write: bool, output: str | None) -> int:
     return 0
 
 
+def _cmd_watch(script: str, *, interval: float = 0.5, once: bool = False) -> int:
+    """Watch an OpenStudio Python script and re-render automatically on save (Ctrl+S)."""
+    import time
+
+    script_path = Path(script)
+    if not script_path.exists():
+        print(f"Error: script not found: {script_path}", file=sys.stderr)
+        return 1
+
+    last_mtime = -1
+    while True:
+        try:
+            mtime = script_path.stat().st_mtime_ns
+        except OSError:
+            mtime = last_mtime
+        if mtime != last_mtime:
+            last_mtime = mtime
+            t0 = time.perf_counter()
+            try:
+                runpy.run_path(str(script_path), run_name="__main__")
+                ms = (time.perf_counter() - t0) * 1000.0
+                print(f"[watch] Rendered {script_path.name} in {ms:.1f} ms")
+            except Exception as exc:  # noqa: BLE001
+                print(f"[watch] Error in {script_path.name}: {exc}", file=sys.stderr)
+                if once:
+                    return 1
+            if once:
+                return 0
+        try:
+            time.sleep(max(0.05, float(interval)))
+        except KeyboardInterrupt:
+            return 0
+
+
 def _cmd_packs(
     *,
     action: str,
@@ -176,6 +210,13 @@ def build_parser() -> argparse.ArgumentParser:
 
     run_p = sub.add_parser("run", help="Execute an OpenStudio Python script.")
     run_p.add_argument("script", help="Path to the Python script to execute.")
+
+    watch_p = sub.add_parser("watch", help="Live hot-reload dev loop re-rendering on save.")
+    watch_p.add_argument("script", help="Path to the Python script to watch.")
+    watch_p.add_argument("--interval", type=float, default=0.5, help="Poll interval in seconds.")
+    watch_p.add_argument(
+        "--once", action="store_true", help="Run one render cycle and exit (for CI/testing)."
+    )
 
     schema_p = sub.add_parser("schemas", help="Generate or verify JSON API schemas.")
     schema_p.add_argument(
@@ -244,6 +285,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(list(argv) if argv is not None else None)
     if args.command == "run":
         return _cmd_run(args.script)
+    if args.command == "watch":
+        return _cmd_watch(
+            args.script,
+            interval=float(args.interval),
+            once=bool(args.once),
+        )
     if args.command == "schemas":
         return _cmd_schemas(verify=bool(args.verify))
     if args.command == "mcp":

@@ -3,10 +3,11 @@
 | Metadata | Value |
 | :--- | :--- |
 | **Document ID** | `OS-ARCH-001` |
-| **Version** | `1.0.0` |
+| **Version** | `2.0.0-rc` |
+| **Positioning** | The Headless, Deterministic Design Runtime for AI Agents (3-Tier Progressive Workflow) |
 | **Runtime & Typing** | Python `>= 3.11`, `from __future__ import annotations`, `mypy --strict` |
-| **Core Engines** | `openstudio.core`, `openstudio.canvas`, `openstudio.document` |
-| **Outer Consumers** | `desktop_app` (Optional PySide6 Viewport), `agent_kit` (Schemas, Recipes, Evals) |
+| **Core Engines** | `openstudio.core`, `openstudio.styles`, `openstudio.canvas`, `openstudio.charts`, `openstudio.document`, `openstudio.timeline`, `openstudio.packs`, `openstudio.templates`, `openstudio.directives`, `openstudio.qa` |
+| **Outer Consumers** | `desktop_app` (Single-Window 3-Pane Studio GUI $\le$ 2 GB), `agent_kit` (Schemas, Recipes, 40-Task Evals) |
 
 ---
 

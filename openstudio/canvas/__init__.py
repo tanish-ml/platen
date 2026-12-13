@@ -50,11 +50,13 @@ from openstudio.canvas.layers import (
 from openstudio.canvas.layout_containers import FlexContainer
 from openstudio.canvas.math_art import SafeMathExpr
 from openstudio.canvas.project import Canvas
+from openstudio.canvas.reformat import ASPECT_PRESETS, reformat
 from openstudio.canvas.renderer import CanvasRenderer
 from openstudio.canvas.smart_design import SmartPalette
 from openstudio.canvas.vector import VectorPath
 
 __all__ = [
+    "ASPECT_PRESETS",
     "AdjustmentLayer",
     "AdjustmentSpec",
     "ArrowHead",
@@ -103,5 +105,6 @@ __all__ = [
     "audit_dom_nodes",
     "evaluate_layout_heuristics",
     "jitter_polyline",
+    "reformat",
     "validate_latex_source",
 ]

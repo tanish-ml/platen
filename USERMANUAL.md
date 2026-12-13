@@ -1,6 +1,10 @@
-# OpenStudio User Manual
+# OpenStudio v2.0 User Manual
 
-Welcome to **OpenStudio**! This step-by-step practical guide shows you how to create graphics, precision vector illustrations, equation-driven mathematical artwork, Photoshop-style photo composites, Canva-style smart layouts, multi-page documents, and animated videos using clean, copy-pasteable Python code — with zero knowledge of OpenStudio's internal source files required.
+Welcome to **OpenStudio v2.0** — **The Headless, Deterministic Design Runtime for AI Agents**! Follow the **3-Tier Progressive Workflow** to create publication-grade visuals, reports, and videos in seconds:
+
+- **Tier 1 — Style + Template:** Pair any of the 15 Signature Styles (`Style.get("Synthwave")`, `Style.remix(...)`) with the 8 Dual-API Templates (`LaunchPoster`, `ExecutiveBrief`, `ManimExplainerVideo`, etc.) and customizable Design Directives (`~/.openstudio/directives/`).
+- **Tier 2 — Hybrid `HtmlBlock`, `LatexBlock`, Charts, `ManimClip`, Unified Markdown & `reformat()`:** Combine transparent Chromium HTML/Tailwind-Lite cards with `<os-icon>` packs, XeLaTeX math, `DataFrame`/`sklearn` charts, beat-synced `ManimClip` H.264 MP4s, `doc.add_markdown()`, and single-source multi-aspect `reformat()`.
+- **Tier 3 — Raw Procedural, Vector, Timeline & Visual QA:** Author custom `VectorPath` booleans, pure-math curves, `render_contact_sheet()`, `diff_visual()`, and `openstudio watch script.py` live hot-reload.
 
 ---
 

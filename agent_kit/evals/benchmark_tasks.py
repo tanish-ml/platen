@@ -688,6 +688,277 @@ def get_benchmark_tasks() -> list[BenchmarkTask]:
                 "    result.align_to(img.id, anchor=Anchor.CENTER)\n"
             ),
         ),
+        # --- v2.0 Styles, Alignment & Creative Primitives (4 tasks: S1-S4) ---
+        BenchmarkTask(
+            task_id="S1",
+            category="v2.0 Styles & Primitives",
+            title="Per-Line Centered Text Alignment + Self-Centering Pill",
+            prompt=(
+                "Create a 640x360 Canvas named `result` with centered multi-line headline and pill."
+            ),
+            verifier=lambda ns: _verify_canvas_non_uniform(ns, min_layers=3) and None,
+            turn1_code=(
+                "result = Canvas(640, 360, background='#0B1120', id='s1')\n"
+                "with result.transaction('s1', validate_bounds=True):\n"
+                "    p = result.add_pill('V2.0 ENGINE', id='pill')\n"
+                "    result.align_to(p.id, anchor=Anchor.TOP_CENTER, margin=36.0)\n"
+                "    t = result.add_text('Centered Multi-Line\\nHeadline Test', font_size=34, "
+                "color='#F8FAFC', max_width=520.0, text_align='center', id='ttl')\n"
+                "    result.place_below(t.id, p.id, gap=24.0, align='center')\n"
+            ),
+            repaired_code="",
+        ),
+        BenchmarkTask(
+            task_id="S2",
+            category="v2.0 Styles & Primitives",
+            title="Style.remix() Clash-Guarded Composition + MeshGradient",
+            prompt="Create a 640x360 Canvas named `result` using Style.remix() and MeshGradient.",
+            verifier=lambda ns: _verify_canvas_non_uniform(ns, min_layers=2) and None,
+            turn1_code=(
+                "st = Style.get('Synthwave').remix(palette='CyberNeon', name='BenchMix')\n"
+                "bg = MeshGradient(\n"
+                "    points=((0.1, 0.2, '#0F2942'), (0.9, 0.8, '#31105E')),\n"
+                "    base_color='#090D1F',\n"
+                ")\n"
+                "result = Canvas(640, 360, background=bg, id='s2')\n"
+                "with result.transaction('s2', validate_bounds=True):\n"
+                "    result.add_surface_shader(SurfaceShader('grain', intensity=0.08), id='gr')\n"
+                "    btn = result.add_cta_button('Launch ->', bg_color=st.palette.accent_bright, "
+                "text_color=st.palette.bg_primary, id='cta')\n"
+                "    result.align_to(btn.id, anchor=Anchor.CENTER)\n"
+            ),
+            repaired_code="",
+        ),
+        BenchmarkTask(
+            task_id="S3",
+            category="v2.0 Styles & Primitives",
+            title="LaunchPoster Dual-API Archetype Build",
+            prompt="Build a LaunchPoster Canvas named `result` using MidnightPro style.",
+            verifier=lambda ns: _verify_canvas_non_uniform(ns, min_layers=4) and None,
+            turn1_code=(
+                "result = LaunchPoster.build(title='OpenStudio v2.0', style='MidnightPro')\n"
+            ),
+            repaired_code="",
+        ),
+        BenchmarkTask(
+            task_id="S4",
+            category="v2.0 Styles & Primitives",
+            title="Local MeshGradient Contrast Self-Repair (OS-E003)",
+            prompt="Place legible text on a bright cyan MeshGradient Canvas named `result`.",
+            verifier=lambda ns: _verify_canvas_non_uniform(ns, min_layers=1) and None,
+            turn1_code=(
+                "bg = MeshGradient(\n"
+                "    points=((0.2, 0.2, '#38BDF8'), (0.8, 0.8, '#67E8F9')),\n"
+                "    base_color='#22D3EE',\n"
+                ")\n"
+                "result = Canvas(520, 260, background=bg, id='s4')\n"
+                "with result.transaction('bad'):\n"
+                "    t = result.add_text('Low Contrast', font_size=36, color='#FFFFFF', id='t')\n"
+                "    result.align_to(t.id, anchor=Anchor.CENTER)\n"
+                "result.assert_contrast('t', min_ratio=4.5)\n"
+            ),
+            repaired_code=(
+                "bg = MeshGradient(\n"
+                "    points=((0.2, 0.2, '#38BDF8'), (0.8, 0.8, '#67E8F9')),\n"
+                "    base_color='#22D3EE',\n"
+                ")\n"
+                "result = Canvas(520, 260, background=bg, id='s4')\n"
+                "with result.transaction('good'):\n"
+                "    t = result.add_text('High Contrast', font_size=36, color='#0F172A', id='t')\n"
+                "    result.align_to(t.id, anchor=Anchor.CENTER)\n"
+                "result.assert_contrast('t', min_ratio=4.5)\n"
+            ),
+        ),
+        # --- v2.0 Hybrid HtmlBlock, LatexBlock, Packs & Directives (4 tasks: H1-H4) ---
+        BenchmarkTask(
+            task_id="H1",
+            category="v2.0 Hybrid & Packs",
+            title="HtmlBlock with <os-icon> Expansion",
+            prompt="Create a 520x240 Canvas named `result` containing an HtmlBlock with <os-icon>.",
+            verifier=lambda ns: _verify_canvas_non_uniform(ns, min_layers=1) and None,
+            turn1_code=(
+                "result = Canvas(520, 240, background='#0B1120', id='h1')\n"
+                "markup = (\n"
+                "    '<div class=\"flex items-center gap-3 p-4 rounded-xl bg-surface\">'\n"
+                '    \'<os-icon name="zap" size="24" />\'\n'
+                "    '<span class=\"text-primary\">Fast</span></div>'\n"
+                ")\n"
+                "with result.transaction('h1'):\n"
+                "    result.add_html_block(\n"
+                "        markup, x=40, y=40, width=440, height=160, style='MidnightPro', id='hb'\n"
+                "    )\n"
+            ),
+            repaired_code="",
+        ),
+        BenchmarkTask(
+            task_id="H2",
+            category="v2.0 Hybrid & Packs",
+            title="LatexBlock Offline-Safe Math Rendering",
+            prompt=(
+                "Create a 520x200 Canvas named `result` containing a centered LatexBlock equation."
+            ),
+            verifier=lambda ns: _verify_canvas_non_uniform(ns, min_layers=1) and None,
+            turn1_code=(
+                "result = Canvas(520, 200, background='#0B1120', id='h2')\n"
+                "with result.transaction('h2'):\n"
+                "    eq = result.add_latex_block(\n"
+                "        r'E = mc^2', font_size=32, color='#F8FAFC', id='eq'\n"
+                "    )\n"
+                "    result.align_to(eq.id, anchor=Anchor.CENTER)\n"
+            ),
+            repaired_code="",
+        ),
+        BenchmarkTask(
+            task_id="H3",
+            category="v2.0 Hybrid & Packs",
+            title="Design Directive Precedence + TelemetryHeroBanner",
+            prompt=(
+                "Resolve the poster Design Directive and build a TelemetryHeroBanner "
+                "named `result`."
+            ),
+            verifier=lambda ns: _verify_canvas_non_uniform(ns, min_layers=4) and None,
+            turn1_code=(
+                "brief = get_design_brief('poster')\n"
+                "assert len(brief.rules) >= 3\n"
+                "result = TelemetryHeroBanner.build(style='MidnightPro')\n"
+            ),
+            repaired_code="",
+        ),
+        BenchmarkTask(
+            task_id="H4",
+            category="v2.0 Hybrid & Packs",
+            title="Advisory verify_visual() Offline Skip Check",
+            prompt="Build an EventFlyer named `result` and run offline-safe verify_visual().",
+            verifier=lambda ns: _verify_canvas_non_uniform(ns, min_layers=4) and None,
+            turn1_code=(
+                "result = EventFlyer.build(style='MidnightPro')\n"
+                "qa = verify_visual(result, endpoint_url='', api_key='')\n"
+                "assert qa.status == 'skipped_offline'\n"
+            ),
+            repaired_code="",
+        ),
+        # --- v2.0 Charts, ML & Manim Motion (4 tasks: M1-M4) ---
+        BenchmarkTask(
+            task_id="M1",
+            category="v2.0 Charts & Manim",
+            title="Style-Locked BarChart from NumPy Matrix",
+            prompt="Render a BarChart from a NumPy array into a Canvas named `result`.",
+            verifier=lambda ns: _verify_canvas_non_uniform(ns, min_layers=4) and None,
+            turn1_code=(
+                "import numpy as np\n"
+                "arr = np.array([[10.0, 15.0], [22.0, 28.0]])\n"
+                "chart = BarChart.from_df(arr, title='Bench', style='MidnightPro')\n"
+                "result = chart.render_canvas()\n"
+            ),
+            repaired_code="",
+        ),
+        BenchmarkTask(
+            task_id="M2",
+            category="v2.0 Charts & Manim",
+            title="ConfusionMatrix & RocCurve ML Visualizer",
+            prompt="Render a ConfusionMatrix into a Canvas named `result`.",
+            verifier=lambda ns: _verify_canvas_non_uniform(ns, min_layers=4) and None,
+            turn1_code=(
+                "cm = ConfusionMatrix(\n"
+                "    y_true=[0, 0, 1, 1], y_pred=[0, 1, 1, 1], class_names=['A', 'B']\n"
+                ")\n"
+                "result = cm.render_canvas()\n"
+            ),
+            repaired_code="",
+        ),
+        BenchmarkTask(
+            task_id="M3",
+            category="v2.0 Charts & Manim",
+            title="ManimClip + Beat-Synced Audio Timeline",
+            prompt=(
+                "Create a 1s Timeline named `result` with ManimClip and beat-synced pulse audio."
+            ),
+            verifier=lambda ns: _verify_timeline(ns, min_frames=4) and None,
+            turn1_code=(
+                "mc = ManimClip(\n"
+                "    'class S: pass', scene_class='S', duration=1.0, fps=8,\n"
+                "    width=320, height=180, style='Synthwave',\n"
+                ")\n"
+                "pa = AudioClip.pulse(bpm=120.0, duration=1.0)\n"
+                "result = Timeline(320, 180, fps=8, background='#0B1120', id='m3')\n"
+                "with result.transaction('m3'):\n"
+                "    result.add_clip('main', mc, start=0.0, duration=1.0, id='mc1')\n"
+                "    result.add_audio_clip(pa)\n"
+                "    pulse_on_beats(result, detect_beats(pa))\n"
+            ),
+            repaired_code="",
+        ),
+        BenchmarkTask(
+            task_id="M4",
+            category="v2.0 Charts & Manim",
+            title="ProductTeaserMotion Archetype Build",
+            prompt="Build a ProductTeaserMotion Timeline named `result`.",
+            verifier=lambda ns: _verify_timeline(ns, min_frames=4) and None,
+            turn1_code=(
+                "result = ProductTeaserMotion.build(duration=1.0, fps=8, style='MidnightPro')\n"
+            ),
+            repaired_code="",
+        ),
+        # --- v2.0 Unified Markdown, Multi-Aspect Reformat & QA (4 tasks: Q1-Q4) ---
+        BenchmarkTask(
+            task_id="Q1",
+            category="v2.0 Markdown & QA",
+            title="Unified Markdown with Code, Callout & Display Math",
+            prompt=(
+                "Compile Markdown with fenced code, > callout, and $$math$$ into Document `result`."
+            ),
+            verifier=lambda ns: _verify_document_pdf(ns, min_pages=1) and None,
+            turn1_code=(
+                "md = '# Brief\\n\\n> [!TIP] Verified.\\n\\n'\n"
+                "md += '```python\\nx = 1\\n```\\n\\n$$E = mc^2$$\\n'\n"
+                "result = Document.from_markdown(md)\n"
+            ),
+            repaired_code="",
+        ),
+        BenchmarkTask(
+            task_id="Q2",
+            category="v2.0 Markdown & QA",
+            title="ExecutiveBrief Template + Direct ndarray Table",
+            prompt="Build an ExecutiveBrief Document named `result` with an appended NumPy table.",
+            verifier=lambda ns: _verify_document_pdf(ns, min_pages=1) and None,
+            turn1_code=(
+                "import numpy as np\n"
+                "result = ExecutiveBrief.build(style='MidnightPro')\n"
+                "with result.transaction('nd'):\n"
+                "    result.add_table(np.array([[1, 2], [3, 4]]))\n"
+            ),
+            repaired_code="",
+        ),
+        BenchmarkTask(
+            task_id="Q3",
+            category="v2.0 Markdown & QA",
+            title="Single-Source Multi-Aspect reformat() to 16:9",
+            prompt="Reformat a LaunchPoster into a 16:9 Canvas named `result`.",
+            verifier=lambda ns: _verify_canvas_non_uniform(ns, min_layers=1) and None,
+            turn1_code=(
+                "p = LaunchPoster.build(title='Multi-Aspect', style='MidnightPro')\n"
+                "result = reformat(p, targets=('16:9',))['16:9']\n"
+            ),
+            repaired_code="",
+        ),
+        BenchmarkTask(
+            task_id="Q4",
+            category="v2.0 Markdown & QA",
+            title="Visual QA Contact Sheet & Pixel Diff Regression",
+            prompt=(
+                "Create a 320x200 Canvas named `result` and verify diff_visual() + "
+                "render_contact_sheet()."
+            ),
+            verifier=lambda ns: _verify_canvas_non_uniform(ns, min_layers=1) and None,
+            turn1_code=(
+                "result = Canvas(320, 200, background='#0F172A', id='q4')\n"
+                "with result.transaction('q4'):\n"
+                "    result.add_shape('rect', x=40, y=40, width=120, height=120, fill='#38BDF8')\n"
+                "assert diff_visual(result, result).passed is True\n"
+                "assert render_contact_sheet([result], columns=1, thumb_width=160).mode == 'RGBA'\n"
+            ),
+            repaired_code="",
+        ),
     ]
 
 

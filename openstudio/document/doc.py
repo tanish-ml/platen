@@ -1055,6 +1055,186 @@ class Document:
         """
         return import_docx_to_document(cls, path, size=size, margins=margins, session=session)
 
+    def add_markdown(
+        self,
+        md_text: str,
+        *,
+        style: Any = None,
+    ) -> list[Block]:
+        """Parse Markdown into styled ``Document`` blocks on the active page flow.
+
+        Supports ``#``..``######`` headings, GFM pipe tables, fenced code blocks
+        (`` ``` ``), ``> callouts``, ``-``/``*`` bullet lists, ``---`` dividers,
+        and display/inline ``$math$`` (rendered via ``LatexBlock``).
+
+        Parameters
+        ----------
+        md_text : str
+            Markdown source text.
+        style : Style or str or None, default=None
+            Optional ``Style`` preset guiding heading/callout/math colors.
+
+        Returns
+        -------
+        list[Block]
+            Ordered list of ``Block`` instances appended to the document.
+        """
+        from openstudio.canvas.latex_block import _tex_to_unicode_math
+        from openstudio.canvas.project import Canvas
+        from openstudio.core.geometry import Anchor
+
+        added: list[Block] = []
+        lines = md_text.splitlines()
+        idx = 0
+        while idx < len(lines):
+            raw = lines[idx]
+            stripped = raw.strip()
+            if not stripped:
+                idx += 1
+                continue
+
+            # 1. Fenced code blocks: ```lang ... ```
+            if stripped.startswith("```"):
+                lang = stripped[3:].strip()
+                idx += 1
+                code_lines: list[str] = []
+                while idx < len(lines) and not lines[idx].strip().startswith("```"):
+                    code_lines.append(lines[idx])
+                    idx += 1
+                if idx < len(lines) and lines[idx].strip().startswith("```"):
+                    idx += 1
+                label = f"Code ({lang})" if lang else "Code"
+                body = "\n".join(code_lines).strip() or " "
+                added.append(self.add_callout(label, body, variant="accent"))
+                continue
+
+            # 2. Display math blocks: $$ ... $$
+            if stripped.startswith("$$"):
+                if stripped.endswith("$$") and len(stripped) > 4:
+                    tex = stripped[2:-2].strip()
+                    idx += 1
+                else:
+                    idx += 1
+                    math_lines: list[str] = []
+                    while idx < len(lines) and not lines[idx].strip().endswith("$$"):
+                        math_lines.append(lines[idx].strip())
+                        idx += 1
+                    if idx < len(lines):
+                        tail = lines[idx].strip()
+                        if tail != "$$":
+                            math_lines.append(tail[:-2].strip())
+                        idx += 1
+                    tex = " ".join(ln for ln in math_lines if ln)
+                if tex:
+                    eq_canvas = Canvas(
+                        760, 160, background="#FFFFFF", id=f"md_math_{uuid4().hex[:6]}"
+                    )
+                    with eq_canvas.transaction("md_math", validate_bounds=False):
+                        eq_layer = eq_canvas.add_latex_block(
+                            tex,
+                            x=0.0,
+                            y=0.0,
+                            font_size=28,
+                            color="#0F172A",
+                            style=style,
+                            id="eq",
+                        )
+                        if eq_layer.width > 720.0:
+                            scale = 720.0 / eq_layer.width
+                            eq_layer.width = 720.0
+                            eq_layer.height = max(24.0, eq_layer.height * scale)
+                        eq_canvas.align_to(eq_layer.id, anchor=Anchor.CENTER)
+                    added.append(self.add_canvas_embed(eq_canvas, width=420.0, align="center"))
+                continue
+
+            # 3. Horizontal rule dividers
+            if re.fullmatch(r"(-{3,}|\*{3,}|_{3,})", stripped):
+                added.append(self.add_divider())
+                idx += 1
+                continue
+
+            # 4. Headings (#..######)
+            heading_match = re.match(r"^(#{1,6})\s+(.*)$", stripped)
+            if heading_match:
+                level = len(heading_match.group(1))
+                added.append(self.add_heading(heading_match.group(2).strip(), level=level))
+                idx += 1
+                continue
+
+            # 5. Blockquotes / Callouts (> ...)
+            if stripped.startswith(">"):
+                quote_lines: list[str] = []
+                while idx < len(lines) and lines[idx].strip().startswith(">"):
+                    quote_lines.append(lines[idx].strip().lstrip(">").strip())
+                    idx += 1
+                variant = "info"
+                callout_title = "Note"
+                if quote_lines and quote_lines[0].startswith("[!"):
+                    tag_m = re.match(r"^\[!([A-Za-z]+)\]\s*(.*)$", quote_lines[0])
+                    if tag_m:
+                        tag_low = tag_m.group(1).lower()
+                        callout_title = tag_m.group(1).title()
+                        variant = (
+                            "warning"
+                            if tag_low in {"warning", "caution"}
+                            else ("success" if tag_low == "tip" else "info")
+                        )
+                        rest = tag_m.group(2).strip()
+                        quote_lines = ([rest] if rest else []) + quote_lines[1:]
+                body_text = " ".join(ln for ln in quote_lines if ln) or " "
+                added.append(self.add_callout(callout_title, body_text, variant=variant))
+                continue
+
+            # 6. GFM Pipe Tables
+            if "|" in stripped and idx + 1 < len(lines) and _is_table_separator(lines[idx + 1]):
+                headers = _split_md_table_row(stripped)
+                idx += 2
+                rows: list[list[str]] = []
+                while idx < len(lines) and "|" in lines[idx] and lines[idx].strip():
+                    rows.append(_split_md_table_row(lines[idx]))
+                    idx += 1
+                added.append(self.add_table(headers=headers, rows=rows))
+                continue
+
+            # 7. Bullet Lists (- / *)
+            if re.match(r"^[-*]\s+", stripped):
+                bullets: list[str] = []
+                while idx < len(lines) and re.match(r"^[-*]\s+", lines[idx].strip()):
+                    item_txt = re.sub(r"^[-*]\s+", "", lines[idx].strip())
+                    item_txt = re.sub(
+                        r"\$([^$\n]+)\$",
+                        lambda m: _tex_to_unicode_math(m.group(1)),
+                        item_txt,
+                    )
+                    bullets.append(item_txt)
+                    idx += 1
+                added.append(self.add_bullet_list(bullets))
+                continue
+
+            # 8. Paragraphs (normalizing inline $math$ cleanly)
+            para_lines: list[str] = []
+            while idx < len(lines):
+                cur = lines[idx].strip()
+                if (
+                    not cur
+                    or cur.startswith(("#", ">", "```", "$$"))
+                    or re.match(r"^[-*]\s+", cur)
+                    or re.fullmatch(r"(-{3,}|\*{3,}|_{3,})", cur)
+                    or ("|" in cur and idx + 1 < len(lines) and _is_table_separator(lines[idx + 1]))
+                ):
+                    break
+                para_lines.append(cur)
+                idx += 1
+            if para_lines:
+                joined = " ".join(para_lines)
+                joined = re.sub(
+                    r"\$([^$\n]+)\$",
+                    lambda m: _tex_to_unicode_math(m.group(1)),
+                    joined,
+                )
+                added.append(self.add_paragraph(joined))
+        return added
+
     @classmethod
     def from_markdown(
         cls,
@@ -1063,91 +1243,16 @@ class Document:
         size: str | PageSize = "A4",
         margins: Padding | float = 48.0,
         title: str = "Untitled Document",
+        style: Any = None,
         session: Session | None = None,
     ) -> Document:
         """Compile Markdown text into a structured, validated ``Document``.
 
-        Supports ``#``..``######`` headings, paragraphs, ``-``/``*`` bullet lists,
-        ``---`` horizontal rules, and GFM pipe tables.
-
-        Parameters
-        ----------
-        md_text : str
-            Markdown source text.
-        size : str or PageSize, default="A4"
-            Target page size preset.
-        margins : Padding or float, default=48.0
-            Page margins in points.
-        title : str, default="Untitled Document"
-            Document title metadata.
-        session : Session or None, default=None
-            Optional ``Session`` coordinator.
-
-        Returns
-        -------
-        Document
-            Compiled and layout-verified ``Document`` instance.
+        Thin wrapper around :meth:`add_markdown` so both APIs share one unified compiler.
         """
         doc = cls(size=size, margins=margins, title=title, session=session)
-        lines = md_text.splitlines()
-        idx = 0
         with doc.transaction("from_markdown", validate_layout=True):
-            while idx < len(lines):
-                raw = lines[idx]
-                stripped = raw.strip()
-                if not stripped:
-                    idx += 1
-                    continue
-
-                if re.fullmatch(r"(-{3,}|\*{3,}|_{3,})", stripped):
-                    doc.add_divider()
-                    idx += 1
-                    continue
-
-                heading_match = re.match(r"^(#{1,6})\s+(.*)$", stripped)
-                if heading_match:
-                    level = len(heading_match.group(1))
-                    doc.add_heading(heading_match.group(2).strip(), level=level)
-                    idx += 1
-                    continue
-
-                if "|" in stripped and idx + 1 < len(lines) and _is_table_separator(lines[idx + 1]):
-                    headers = _split_md_table_row(stripped)
-                    idx += 2
-                    rows: list[list[str]] = []
-                    while idx < len(lines) and "|" in lines[idx] and lines[idx].strip():
-                        rows.append(_split_md_table_row(lines[idx]))
-                        idx += 1
-                    doc.add_table(headers=headers, rows=rows)
-                    continue
-
-                if re.match(r"^[-*]\s+", stripped):
-                    bullets: list[str] = []
-                    while idx < len(lines) and re.match(r"^[-*]\s+", lines[idx].strip()):
-                        bullets.append(re.sub(r"^[-*]\s+", "", lines[idx].strip()))
-                        idx += 1
-                    doc.add_bullet_list(bullets)
-                    continue
-
-                para_lines: list[str] = []
-                while idx < len(lines):
-                    cur = lines[idx].strip()
-                    if (
-                        not cur
-                        or cur.startswith("#")
-                        or re.match(r"^[-*]\s+", cur)
-                        or re.fullmatch(r"(-{3,}|\*{3,}|_{3,})", cur)
-                        or (
-                            "|" in cur
-                            and idx + 1 < len(lines)
-                            and _is_table_separator(lines[idx + 1])
-                        )
-                    ):
-                        break
-                    para_lines.append(cur)
-                    idx += 1
-                if para_lines:
-                    doc.add_paragraph(" ".join(para_lines))
+            doc.add_markdown(md_text, style=style)
         return doc
 
     def verify_layout(self) -> None:

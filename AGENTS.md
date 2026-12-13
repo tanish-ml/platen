@@ -1,6 +1,11 @@
-# AGENTS.md — OpenStudio AI Control Manual
+# AGENTS.md — OpenStudio v2.0 AI Control Manual
 
-Welcome, Coding Agent. **OpenStudio** is a Python 3.11+ AI-native, headless-first creative and document composition suite. You do **not** click buttons, drag mice, or rely on a GUI to design graphics, reports, or slide decks—**Python code is the source of truth**, and compiler-style spatial assertions act as your eyes and ruler.
+Welcome, Coding Agent. **OpenStudio v2.0** is **The Headless, Deterministic Design Runtime for AI Agents** (Python 3.11+). You do **not** click buttons, drag mice, or rely on a GUI to design graphics, reports, or videos—**Python code is the source of truth**, and compiler-style spatial assertions (`OS-E001`–`OS-E008`, `OS-E101`, `OS-E201`, `OS-E301`–`OS-E302`, `OS-E601`–`OS-E603`) act as your eyes and ruler.
+
+### 3-Tier Progressive Workflow (Always Start at the Highest Applicable Tier)
+1. **Tier 1 (Style + Template + Directive):** Call `get_design_brief(task_type)` / `list_styles()` / `list_templates()` and build with `LaunchPoster`, `TelemetryHeroBanner`, `MetricInfographic`, `EventFlyer`, `ExecutiveBrief`, `TechnicalSpecSheet`, `ProductTeaserMotion`, or `ManimExplainerVideo` paired with any of the **15 Signature Styles** or `Style.get(...).remix(...)`.
+2. **Tier 2 (Hybrid `HtmlBlock` / `LatexBlock` / Charts / `ManimClip` / Unified Markdown / `reformat()`):** Use `canvas.add_html_block()` (with `<os-icon name="zap" />` and Tailwind-Lite CSS), `canvas.add_latex_block()`, `MeshGradient` + `SurfaceShader` + `add_pill()`, `BarChart.from_df()` / `ConfusionMatrix`, `ManimClip` + `AudioClip.pulse()` + `pulse_on_beats()`, `doc.add_markdown()`, and multi-aspect `reformat(..., targets=("1:1", "16:9", "9:16", "A4"))`.
+3. **Tier 3 (Raw Procedural / Vector / Timeline / Visual QA):** Use raw `Canvas` layers, `VectorPath` booleans, `Timeline` keyframes, `render_contact_sheet()`, `diff_visual()`, and advisory `verify_visual()` (capped at 1 pass, skips offline).
 
 Read this manual end-to-end before writing or modifying any OpenStudio script. Every signature, workflow rule, and self-repair pattern you need is self-contained below.
 

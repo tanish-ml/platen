@@ -1,13 +1,23 @@
-# OpenStudio (`openstudio-ai`)
+# OpenStudio (`openstudio-ai`) v2.0
 
-> **AI-Native, Headless-First Creative & Publishing Suite in Python — with Optional Rust Native Pixel Acceleration, Pro Vector/Math Illustration, Photoshop Compositing, Canva Smart Layouts, Multi-Page PDF/DOCX Publishing, Motion Video, and Live PySide6 Co-Editing.**
+> **The Headless, Deterministic Design Runtime for AI Agents — unifying 15 Signature Styles, Clash-Guarded Style Synthesis, Pluggable Chromium `HtmlBlock` & Offline `LatexBlock`, SHA-256 Asset Packs, `DataFrame`/ML Charts, `ManimClip` Video, Unified Markdown PDF/DOCX, Multi-Aspect `reformat()`, and a Single-Window Human + AI Studio GUI ($\le$ 2 GB).**
 
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB.svg)](pyproject.toml)
 [![Typing: mypy --strict](https://img.shields.io/badge/mypy-strict-2A6DB2.svg)](pyproject.toml)
-[![Benchmark](https://img.shields.io/badge/AI_Benchmark-24%2F24_(100%25)-22C55E.svg)](BENCHMARK_REPORT.md)
+[![Benchmark](https://img.shields.io/badge/AI_Benchmark-40%2F40_(100%25)-22C55E.svg)](BENCHMARK_REPORT.md)
 
 *(Note: Distributed on PyPI as `openstudio-ai` with Python import `openstudio` — distinct from the U.S. DOE OpenStudio building-energy modeling toolkit.)*
+
+---
+
+## The 3-Tier Progressive Workflow
+
+OpenStudio v2.0 lets both humans and AI agents start fast at high abstraction and drop down to raw pixels only when needed:
+
+1. **Tier 1 — Style + Template + Design Directives:** Pick any of the **15 Signature Styles** (or synthesize a custom clash-guarded preset with `Style.remix()` / `Style.resolve()`), load a task-aware **Design Directive** (`get_design_brief("poster")`), and build with 1-call dual-API templates (`LaunchPoster`, `TelemetryHeroBanner`, `MetricInfographic`, `EventFlyer`, `ExecutiveBrief`, `TechnicalSpecSheet`, `ProductTeaserMotion`, `ManimExplainerVideo`).
+2. **Tier 2 — Hybrid `HtmlBlock`, Native Primitives, `DataFrame` Charts, `ManimClip` & `reformat()`:** Mount transparent Chromium `HtmlBlock` cards with `<os-icon name="zap" />` (SHA-256 cached packs), XeLaTeX/mathtext `LatexBlock` equations, `MeshGradient` + `SurfaceShader` + `add_pill()`, `BarChart.from_df()` / `ConfusionMatrix`, `ManimClip` + beat-synced `AudioClip.pulse()`, unified `doc.add_markdown()`, and single-source multi-aspect `reformat(..., targets=("1:1", "16:9", "9:16", "A4"))`.
+3. **Tier 3 — Raw Procedural / Vector / Timeline / Visual QA:** Drop down to raw `VectorPath` booleans, pure-math procedural drawing, 16 Photoshop blend modes, keyframed `Timeline` choreography, `render_contact_sheet()`, `diff_visual()`, and `openstudio watch script.py` hot-reload.
 
 ---
 

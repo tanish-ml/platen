@@ -476,6 +476,32 @@ def create_mcp_server(*, runtime: WorkspaceRuntime | None = None) -> MCPServer:
         return json.dumps(presets)
 
     @mcp.tool()
+    def list_styles() -> str:
+        """Return all 15 v2.0 Signature Styles with palette and typography tokens."""
+        import dataclasses
+
+        from openstudio.styles.presets import SIGNATURE_STYLES
+
+        return json.dumps(
+            {name: dataclasses.asdict(st) for name, st in sorted(SIGNATURE_STYLES.items())}
+        )
+
+    @mcp.tool()
+    def compose_style(
+        base: str = "MidnightPro",
+        palette: str | None = None,
+        surface_fx: str | None = None,
+        name: str | None = None,
+    ) -> str:
+        """Synthesize a clash-guarded custom Style via ``Style.get(base).remix(...)``."""
+        import dataclasses
+
+        from openstudio.styles.core import Style
+
+        st = Style.get(base).remix(palette=palette, surface_fx=surface_fx, name=name)
+        return json.dumps(dataclasses.asdict(st))
+
+    @mcp.tool()
     def list_packs() -> str:
         """Return all pinned public asset packs and their local cache installation status."""
         from openstudio.packs import PackManager

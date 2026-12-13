@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from openstudio.canvas import (
+    ASPECT_PRESETS,
     CHROMIUM_DETERMINISTIC_FLAGS,
     TAILWIND_LITE_CSS,
     AdjustmentLayer,
@@ -46,6 +47,7 @@ from openstudio.canvas import (
     VectorPath,
     audit_dom_nodes,
     jitter_polyline,
+    reformat,
     validate_latex_source,
 )
 from openstudio.charts import (
@@ -122,6 +124,7 @@ from openstudio.document import (
     TableOfContents,
 )
 from openstudio.packs import PackManager, PackSpec, PackStatus, icon
+from openstudio.qa import VisualDiffReport, diff_visual, render_contact_sheet
 from openstudio.sandbox import SafeScriptExecutor, SandboxPolicy
 from openstudio.styles import (
     SkeletonSpec,
@@ -169,6 +172,7 @@ from openstudio.timeline import (
 )
 
 __all__ = [
+    "ASPECT_PRESETS",
     "AdjustmentLayer",
     "Anchor",
     "AnimatedChartClip",
@@ -301,9 +305,11 @@ __all__ = [
     "UnsupportedGlyphError",
     "VectorPath",
     "VisualCritiqueReport",
+    "VisualDiffReport",
     "accel_backend",
     "audit_dom_nodes",
     "detect_beats",
+    "diff_visual",
     "errors",
     "get_design_brief",
     "get_template",
@@ -320,6 +326,8 @@ __all__ = [
     "probe_manim",
     "probe_sklearn",
     "pulse_on_beats",
+    "reformat",
+    "render_contact_sheet",
     "validate_latex_source",
     "verify_visual",
 ]

@@ -74,6 +74,13 @@ def test_mcp_server_registers_tools_and_resources(tmp_path: Path) -> None:
             "list_recipes",
             "export_artifact",
             "list_brand_themes",
+            "list_styles",
+            "compose_style",
+            "list_templates",
+            "get_template_code",
+            "get_design_brief",
+            "install_pack",
+            "verify_visual",
         } <= tool_names
 
         resources = asyncio.run(server.list_resources())
