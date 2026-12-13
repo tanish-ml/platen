@@ -509,7 +509,7 @@ class _ChartTagRenderer:
                 height=h,
                 style=style,
             )
-            img = cm.render_image()
+            svg_str = cm.to_svg()
         elif chart_type == "donut":
             if isinstance(payload, Mapping) and "labels" in payload and "values" in payload:
                 labels = [str(x) for x in payload["labels"]]
@@ -517,9 +517,9 @@ class _ChartTagRenderer:
             else:
                 labels = ["Core", "Edge", "Cloud"]
                 values = [54.0, 28.0, 18.0]
-            img = DonutChart(
+            svg_str = DonutChart(
                 labels=labels, values=values, title=title, width=w, height=h, style=style
-            ).render_image()
+            ).to_svg()
         else:
             if isinstance(payload, Mapping):
                 df_like = payload
@@ -577,16 +577,15 @@ class _ChartTagRenderer:
                     direct_labels=direct_labels,
                     transparent_bg=transparent,
                 )
-            img = chart_obj.render_image()
+            svg_str = chart_obj.to_svg()
 
-        uri = _img_to_data_uri(img)
         html_out = (
-            f'<img src="{uri}" width="{w}" height="{h}" alt="{html_lib.escape(chart_type)} chart" '
-            f'class="os-chart {html_lib.escape(css_class)}" '
-            f'style="display:block;max-width:100%;height:auto;{extra_style}" />'
+            f'<div class="os-chart {html_lib.escape(css_class)}" '
+            f'data-chart-type="{html_lib.escape(chart_type)}" '
+            f'style="display:block;max-width:100%;{extra_style}">{svg_str}</div>'
         )
         return TagRenderResult(
-            html=html_out, width=w, height=h, kind="png_data_uri", metadata={"type": chart_type}
+            html=html_out, width=w, height=h, kind="svg", metadata={"type": chart_type}
         )
 
 

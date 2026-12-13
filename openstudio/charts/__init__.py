@@ -16,16 +16,19 @@ from openstudio.charts.ml import (
     ResidualPlot,
     RocCurve,
 )
+from openstudio.charts.svg import FacetGrid, dodge_label_positions
 
 __all__ = [
     "AreaChart",
     "BarChart",
     "ConfusionMatrix",
     "DonutChart",
+    "FacetGrid",
     "FeatureImportance",
     "FlowDiagram",
     "LineChart",
     "ResidualPlot",
     "RocCurve",
     "Sparkline",
+    "dodge_label_positions",
 ]

@@ -159,7 +159,7 @@ def compile_math_png(
         return im.convert("RGBA")
 
 
-def _inline_md_to_typst(text: str) -> str:
+def _inline_md_to_typst(text: str, *, wrap_code: bool = False) -> str:
     """Translate inline ``$math$``, ``**bold**``, and `` `code` `` into native Typst/mitex."""
     parts: list[str] = []
     pos = 0
@@ -172,7 +172,12 @@ def _inline_md_to_typst(text: str) -> str:
         elif m.group(3) is not None:
             parts.append(f"*{_typst_escape(m.group(3))}*")
         elif m.group(4) is not None:
-            parts.append(f'#raw("{m.group(4).replace(chr(34), chr(92) + chr(34))}")')
+            raw_code = m.group(4)
+            if wrap_code:
+                # Insert zero-width break points after punctuation so table code never overflows.
+                raw_code = re.sub(r"([._(,/])", "\\1\u200b", raw_code)
+            escaped_code = raw_code.replace("\\", "\\\\").replace('"', '\\"')
+            parts.append(f'#raw("{escaped_code}")')
         pos = m.end()
     if pos < len(text):
         parts.append(_typst_escape(text[pos:]))
@@ -229,12 +234,17 @@ def compile_markdown_pdf(
         embed_files: dict[str, str] = {}
         if embeds:
             for key, obj in embeds.items():
-                fname = f"embed_{re.sub(r'[^a-zA-Z0-9_-]', '_', key)}.png"
-                fpath = root_dir / fname
-                if isinstance(obj, Image.Image):
-                    obj.convert("RGBA").save(fpath, format="PNG")
-                elif hasattr(obj, "render_image"):
-                    obj.render_image().convert("RGBA").save(fpath, format="PNG")
+                safe_key = re.sub(r"[^a-zA-Z0-9_-]", "_", key)
+                if hasattr(obj, "to_svg") and callable(obj.to_svg):
+                    fname = f"embed_{safe_key}.svg"
+                    (root_dir / fname).write_text(str(obj.to_svg()), encoding="utf-8")
+                else:
+                    fname = f"embed_{safe_key}.png"
+                    fpath = root_dir / fname
+                    if isinstance(obj, Image.Image):
+                        obj.convert("RGBA").save(fpath, format="PNG")
+                    elif hasattr(obj, "render_image"):
+                        obj.render_image().convert("RGBA").save(fpath, format="PNG")
                 embed_files[key] = fname
 
         raw_lines = md_text.splitlines()
@@ -298,10 +308,15 @@ def compile_markdown_pdf(
             # Embedded image/chart: ![caption](embed:key)
             emb_m = re.match(r"^!\[([^\]]*)\]\(embed:([^)]+)\)$", stripped)
             if emb_m and emb_m.group(2).strip() in embed_files:
-                cap = emb_m.group(1).strip()
+                raw_cap = emb_m.group(1).strip()
+                # Strip redundant leading 'Figure N:' since Typst auto-numbers #figure captions.
+                clean_cap = re.sub(
+                    r"^(?:Figure|Fig\.?)\s*\d+\s*[:.\-]\s*", "", raw_cap, flags=re.IGNORECASE
+                )
                 fname = embed_files[emb_m.group(2).strip()]
                 lines_out.append(
-                    f'#figure(image("{fname}", width: 92%), caption: [{_inline_md_to_typst(cap)}])'
+                    f'#figure(image("{fname}", width: 92%), '
+                    f"caption: [{_inline_md_to_typst(clean_cap)}])"
                 )
                 idx += 1
                 continue
@@ -325,17 +340,45 @@ def compile_markdown_pdf(
                 idx += 1
                 continue
 
-            # Callout (> ...)
+            # Callout (> ... or GitHub Alert > [!NOTE] / [!TIP] / [!WARNING] / [!IMPORTANT])
             if stripped.startswith(">"):
                 qlines: list[str] = []
                 while idx < len(raw_lines) and raw_lines[idx].strip().startswith(">"):
                     qlines.append(raw_lines[idx].strip().lstrip(">").strip())
                     idx += 1
-                body_q = " ".join(qlines)
+                alert_title = ""
+                fill_hex = "#EFF6FF"
+                accent_hex = "#2563EB"
+                if qlines:
+                    am = re.match(
+                        r"^\[!(NOTE|TIP|WARNING|IMPORTANT|CAUTION)\]\s*(.*)$",
+                        qlines[0],
+                        flags=re.IGNORECASE,
+                    )
+                    if am:
+                        kind_u = am.group(1).upper()
+                        alert_title = kind_u.title()
+                        palette_map = {
+                            "NOTE": ("#EFF6FF", "#2563EB"),
+                            "TIP": ("#F0FDF4", "#16A34A"),
+                            "WARNING": ("#FFFBEB", "#D97706"),
+                            "IMPORTANT": ("#F5F3FF", "#7C3AED"),
+                            "CAUTION": ("#FEF2F2", "#DC2626"),
+                        }
+                        fill_hex, accent_hex = palette_map.get(kind_u, ("#EFF6FF", "#2563EB"))
+                        rest = am.group(2).strip()
+                        qlines = ([rest] if rest else []) + qlines[1:]
+                body_q = " ".join(ln for ln in qlines if ln)
+                title_part = (
+                    f'#text(weight: "bold", fill: rgb("{accent_hex}"))'
+                    f"[{_typst_escape(alert_title)}]\\ "
+                    if alert_title
+                    else ""
+                )
                 lines_out.append(
-                    '#block(width: 100%, fill: rgb("#EFF6FF"), '
-                    'stroke: (left: 3pt + rgb("#2563EB")), '
-                    f"inset: 10pt, radius: 4pt)[{_inline_md_to_typst(body_q)}]"
+                    f'#block(width: 100%, fill: rgb("{fill_hex}"), '
+                    f'stroke: (left: 3pt + rgb("{accent_hex}")), '
+                    f"inset: 10pt, radius: 4pt)[{title_part}{_inline_md_to_typst(body_q)}]"
                 )
                 continue
 
@@ -354,15 +397,19 @@ def compile_markdown_pdf(
                     idx += 1
                 ncols = max(1, len(headers))
                 cells: list[str] = [
-                    f'table.cell(fill: rgb("#1E293B"))[#text(fill: white, weight: "bold")'
-                    f"[{_inline_md_to_typst(h)}]]"
+                    'table.cell(fill: rgb("#1E293B"))'
+                    '[#text(size: 9pt, fill: white, weight: "bold")'
+                    f"[{_inline_md_to_typst(h, wrap_code=True)}]]"
                     for h in headers
                 ]
                 for r_idx, row in enumerate(rows):
                     bg_c = 'rgb("#F8FAFC")' if r_idx % 2 == 1 else "white"
                     padded = row + [""] * max(0, ncols - len(row))
                     for cell in padded[:ncols]:
-                        cells.append(f"table.cell(fill: {bg_c})[{_inline_md_to_typst(cell)}]")
+                        cells.append(
+                            f"table.cell(fill: {bg_c})[#text(size: 9pt)"
+                            f"[{_inline_md_to_typst(cell, wrap_code=True)}]]"
+                        )
                 lines_out.append(
                     f"#table(columns: ({', '.join(['1fr'] * ncols)}), "
                     'inset: 7pt, stroke: 0.5pt + rgb("#CBD5E1"), '

@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import importlib
 import json
+import platform
 import runpy
 import subprocess
 import sys
@@ -107,23 +108,37 @@ def _cmd_doctor() -> int:
     return 0 if report["status"] == "OK" else 1
 
 
-def build_mcp_client_config(client: str = "generic") -> dict[str, object]:
+def build_mcp_client_config(
+    client: str = "generic",
+    *,
+    use_uvx: bool = False,
+) -> dict[str, object]:
     """Generate a ready-to-use MCP client JSON configuration for ``openstudio``.
 
     Parameters
     ----------
     client : str, default="generic"
         Target MCP client (``"claude"``, ``"gemini"``, ``"cursor"``, or ``"generic"``).
+    use_uvx : bool, default=False
+        When ``True``, emit a zero-install ``uvx openstudio-design-mcp`` command entry.
 
     Returns
     -------
     dict[str, object]
-        JSON-serializable MCP configuration payload pointing to the active Python interpreter.
+        JSON-serializable MCP configuration payload pointing to the active Python interpreter
+        or ``uvx`` launcher.
     """
-    entry = {
-        "command": sys.executable,
-        "args": ["-m", "openstudio.cli", "mcp"],
-    }
+    entry: dict[str, object]
+    if use_uvx:
+        entry = {
+            "command": "uvx",
+            "args": ["openstudio-design-mcp"],
+        }
+    else:
+        entry = {
+            "command": sys.executable,
+            "args": ["-m", "openstudio.cli", "mcp"],
+        }
     key = client.strip().lower()
     if key not in {"claude", "gemini", "cursor", "generic"}:
         raise ValueError(
@@ -133,9 +148,110 @@ def build_mcp_client_config(client: str = "generic") -> dict[str, object]:
     return {"mcpServers": {"openstudio": entry}}
 
 
-def _cmd_init_mcp(*, client: str, write: bool, output: str | None) -> int:
+def run_setup(*, check: bool = False, install_browser: bool = False) -> dict[str, object]:
+    """Inspect and optionally bootstrap the OpenStudio v3.0 headless runtime.
+
+    Parameters
+    ----------
+    check : bool, default=False
+        When ``True``, perform a read-only readiness check without modifying the host.
+    install_browser : bool, default=False
+        When ``True`` (and ``check`` is ``False``), install Playwright's Chromium browser.
+
+    Returns
+    -------
+    dict[str, object]
+        Structured JSON-serializable setup report covering OS, browser, Typst/MiTeX, and fonts.
+    """
+    host_env = probe_host_environment()
+    host_dict = host_env.to_dict()
+    raw_tools = host_dict.get("tools", {})
+    tools = raw_tools if isinstance(raw_tools, dict) else {}
+    browser_info = tools.get("browser", {}) if isinstance(tools.get("browser"), dict) else {}
+    browser_ready = bool(browser_info.get("available", False))
+    host_browser = browser_info.get("path")
+
+    typst_ready = False
+    try:
+        importlib.import_module("typst")
+        typst_ready = True
+    except Exception:  # noqa: BLE001
+        typst_ready = False
+
+    mitex_manifest = (
+        Path(__file__).resolve().parent
+        / "assets"
+        / "typst_packages"
+        / "preview"
+        / "mitex"
+        / "0.2.8"
+        / "typst.toml"
+    )
+    mitex_vendored = mitex_manifest.is_file()
+
+    fonts_ready = (
+        FontRegistry.resolve_ttf_path("sans", FontStyle.REGULAR).is_file()
+        and FontRegistry.resolve_ttf_path("serif", FontStyle.REGULAR).is_file()
+        and FontRegistry.resolve_ttf_path("mono", FontStyle.REGULAR).is_file()
+    )
+
+    browser_installed = False
+    install_error: str | None = None
+    if install_browser and not check:
+        proc = subprocess.run(
+            [sys.executable, "-m", "playwright", "install", "chromium"],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        if proc.returncode == 0:
+            browser_installed = True
+            browser_ready = True
+        else:
+            install_error = (proc.stderr or proc.stdout or "playwright install failed").strip()
+
+    os_name = {"Darwin": "macOS"}.get(platform.system(), platform.system())
+    status = "OK" if (typst_ready and mitex_vendored and fonts_ready and browser_ready) else "WARN"
+    if typst_ready and mitex_vendored and fonts_ready and not browser_ready:
+        status = "NEEDS_BROWSER"
+
+    return {
+        "os": os_name,
+        "python": sys.version.split()[0],
+        "package_name": "openstudio-design",
+        "import_name": "openstudio",
+        "check_only": check,
+        "browser_ready": browser_ready,
+        "host_browser": host_browser,
+        "browser_installed": browser_installed,
+        "install_error": install_error,
+        "typst_ready": typst_ready,
+        "mitex_vendored": mitex_vendored,
+        "bundled_fonts_ready": fonts_ready,
+        "core_package_mb": round(float(host_env.core_package_mb), 2),
+        "uvx_mcp_command": "uvx openstudio-design-mcp",
+        "status": status,
+    }
+
+
+def _cmd_setup(*, check: bool, install_browser: bool) -> int:
+    """Run ``openstudio setup`` and print a structured JSON environment report."""
+    report = run_setup(check=check, install_browser=install_browser)
+    print(json.dumps(report, indent=2))
+    if report["install_error"]:
+        return 1
+    if (
+        bool(report["typst_ready"])
+        and bool(report["mitex_vendored"])
+        and bool(report["bundled_fonts_ready"])
+    ):
+        return 0
+    return 1
+
+
+def _cmd_init_mcp(*, client: str, write: bool, output: str | None, use_uvx: bool = False) -> int:
     """Print or write a ready-to-use MCP client JSON config for OpenStudio."""
-    payload = build_mcp_client_config(client=client)
+    payload = build_mcp_client_config(client=client, use_uvx=use_uvx)
     rendered = json.dumps(payload, indent=2) + "\n"
     if write:
         target = Path(output) if output is not None else Path(f"openstudio_mcp_{client}.json")
@@ -248,6 +364,21 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("doctor", help="Verify headless isolation, bundled fonts, and engines.")
 
+    setup_p = sub.add_parser(
+        "setup",
+        help="Check or bootstrap Chromium, Typst/MiTeX, and bundled fonts.",
+    )
+    setup_p.add_argument(
+        "--check",
+        action="store_true",
+        help="Read-only environment readiness check (safe for CI).",
+    )
+    setup_p.add_argument(
+        "--install-browser",
+        action="store_true",
+        help="Install Playwright's Chromium binary if no host browser is detected.",
+    )
+
     init_p = sub.add_parser("init-mcp", help="Generate ready-to-use MCP client JSON config.")
     init_p.add_argument(
         "--client",
@@ -264,6 +395,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--output",
         default=None,
         help="Optional output file path when --write is specified.",
+    )
+    init_p.add_argument(
+        "--uvx",
+        action="store_true",
+        help="Emit zero-install `uvx openstudio-design-mcp` entry.",
     )
 
     packs_p = sub.add_parser("packs", help="List or install pinned public asset packs.")
@@ -312,11 +448,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _cmd_viewport(host=str(args.host), port=int(args.port))
     if args.command == "doctor":
         return _cmd_doctor()
+    if args.command == "setup":
+        return _cmd_setup(
+            check=bool(args.check),
+            install_browser=bool(args.install_browser),
+        )
     if args.command == "init-mcp":
         return _cmd_init_mcp(
             client=str(args.client),
             write=bool(args.write),
             output=str(args.output) if args.output is not None else None,
+            use_uvx=bool(getattr(args, "uvx", False)),
         )
     if args.command == "packs":
         return _cmd_packs(
@@ -333,4 +475,4 @@ def main(argv: Sequence[str] | None = None) -> int:
 if __name__ == "__main__":
     raise SystemExit(main())
 
-__all__ = ["build_parser", "main"]
+__all__ = ["build_mcp_client_config", "build_parser", "main", "run_setup"]

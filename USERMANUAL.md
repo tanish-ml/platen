@@ -1,9 +1,9 @@
-# OpenStudio v2.0 User Manual
+# OpenStudio v3.0 User Manual
 
-Welcome to **OpenStudio v2.0** — **The Headless, Deterministic Design Runtime for AI Agents**! Follow the **3-Tier Progressive Workflow** to create publication-grade visuals, reports, and videos in seconds:
+Welcome to **OpenStudio v3.0 (`openstudio-design`)** — **The Headless, Deterministic Design Compiler for AI Agents**! Follow the **3-Tier Progressive Workflow** to create publication-grade visuals, reports, and choreographed videos in seconds:
 
-- **Tier 1 — Style + Template:** Pair any of the 15 Signature Styles (`Style.get("Synthwave")`, `Style.remix(...)`) with the 8 Dual-API Templates (`LaunchPoster`, `ExecutiveBrief`, `ManimExplainerVideo`, etc.) and customizable Design Directives (`~/.openstudio/directives/`).
-- **Tier 2 — Hybrid `HtmlBlock`, `LatexBlock`, Charts, `ManimClip`, Unified Markdown & `reformat()`:** Combine transparent Chromium HTML/Tailwind-Lite cards with `<os-icon>` packs, XeLaTeX math, `DataFrame`/`sklearn` charts, beat-synced `ManimClip` H.264 MP4s, `doc.add_markdown()`, and single-source multi-aspect `reformat()`.
+- **Tier 1 — `plan_design()` + `Scene.from_spec()` + `auto_fix()`:** Get a multi-parent `Style`, Design Directive, and top 3 Cookbook idioms in one call; compose via declarative `Scene.from_spec()` semantic blocks or `<os-*>` tags inside `HtmlBlock`, and auto-heal contrast/bounds/overlap locally with `canvas.auto_fix(max_passes=3)`.
+- **Tier 2 — Native `typst-py` PDF, Vector SVG Charts & Choreographed Motion:** Export sharp PDFs with offline `mitex` math and vector SVG charts (`LineChart` confidence bands, `secondary_y`, `FacetGrid`), animate with `openstudio.motion` springs/staggers/wipes, and reflow across aspect ratios via `reformat()`.
 - **Tier 3 — Raw Procedural, Vector, Timeline & Visual QA:** Author custom `VectorPath` booleans, pure-math curves, `render_contact_sheet()`, `diff_visual()`, and `openstudio watch script.py` live hot-reload.
 
 ---

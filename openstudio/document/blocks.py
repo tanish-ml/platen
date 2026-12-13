@@ -357,7 +357,11 @@ class CanvasEmbed(Block):
         data = Block.to_dict(self)
         data.update(
             {
-                "canvas_id": self.canvas.id if self.canvas is not None else None,
+                "canvas_id": (
+                    getattr(self.canvas, "id", type(self.canvas).__name__)
+                    if self.canvas is not None
+                    else None
+                ),
                 "canvas_size": (
                     [self.canvas.width, self.canvas.height] if self.canvas is not None else None
                 ),

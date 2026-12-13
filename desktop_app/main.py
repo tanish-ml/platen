@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import QObject, QPoint, Qt, QTimer, Signal
-from PySide6.QtGui import QCloseEvent, QMouseEvent, QPixmap
+from PySide6.QtGui import QCloseEvent, QKeySequence, QMouseEvent, QPixmap, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -59,6 +59,14 @@ from openstudio.timeline.sequence import Timeline
 
 _REPO_ROOT: Path = Path(__file__).resolve().parents[1]
 _EXPORT_FORMATS: tuple[str, ...] = ("PNG", "SVG", "PDF", "DOCX", "GIF", "MP4")
+_PIPELINE_STAGES: tuple[str, ...] = ("1. Plan", "2. Compile", "3. auto_fix()", "4. Ready")
+_STYLE_BUCKETS: dict[str, tuple[str, ...]] = {
+    "All": tuple(sorted(SIGNATURE_STYLES.keys())),
+    "Editorial": ("SwissEditorial", "WarmStudio", "MinimalJapanese", "ArtDeco"),
+    "Tech/Data": ("MidnightPro", "CyberNeon", "MonoBlueprint", "Glassmorphic"),
+    "Retro/Print": ("Risograph", "VintagePostcard", "Woodblock", "Bauhaus"),
+    "Expressive": ("NeoBrutalist", "Rubberhose", "Watercolor", "Chalkboard"),
+}
 
 
 class _EventBridge(QObject):
@@ -198,7 +206,14 @@ class OpenStudioViewportWindow(QMainWindow):
 
         catalog_panel = QWidget()
         catalog_layout = QVBoxLayout(catalog_panel)
-        catalog_layout.addWidget(QLabel("Signature Styles (15):"))
+        bucket_row = QHBoxLayout()
+        bucket_row.addWidget(QLabel("Style Bucket:"))
+        self.style_bucket_combo = QComboBox()
+        self.style_bucket_combo.addItems(list(_STYLE_BUCKETS.keys()))
+        self.style_bucket_combo.currentTextChanged.connect(self.filter_styles_by_bucket)
+        bucket_row.addWidget(self.style_bucket_combo, 1)
+        catalog_layout.addLayout(bucket_row)
+        catalog_layout.addWidget(QLabel("Signature Styles (4 Curated Buckets):"))
         self.style_catalog_list = QListWidget()
         self.style_catalog_list.addItems(sorted(SIGNATURE_STYLES.keys()))
         self.style_catalog_list.setCurrentRow(0)
@@ -267,7 +282,15 @@ class OpenStudioViewportWindow(QMainWindow):
         self.export_format_combo = QComboBox()
         self.export_format_combo.addItems(list(_EXPORT_FORMATS))
         self.export_btn = QPushButton("Export Artifact")
+        self.export_btn.setMinimumHeight(32)
         self.export_btn.clicked.connect(self._export_via_dialog)
+        self.copy_image_btn = QPushButton("Copy to Clipboard")
+        self.copy_image_btn.setMinimumHeight(32)
+        self.copy_image_btn.clicked.connect(self.copy_preview_to_clipboard)
+        self.export_sheet_btn = QPushButton("Export Contact Sheet")
+        self.export_sheet_btn.setMinimumHeight(32)
+        self.export_sheet_btn.clicked.connect(self._export_contact_sheet_via_dialog)
+        self.run_recipe_btn.setMinimumHeight(32)
 
         toolbar.addWidget(self.undo_btn)
         toolbar.addWidget(self.redo_btn)
@@ -281,6 +304,8 @@ class OpenStudioViewportWindow(QMainWindow):
         toolbar.addWidget(self.zoom_combo)
         toolbar.addWidget(self.export_format_combo)
         toolbar.addWidget(self.export_btn)
+        toolbar.addWidget(self.copy_image_btn)
+        toolbar.addWidget(self.export_sheet_btn)
 
         self.status_label = QLabel("Waiting for headless OpenStudio transactions...")
 
@@ -375,9 +400,20 @@ class OpenStudioViewportWindow(QMainWindow):
             "Self-Repair Diff Inspector: transaction commits, diffs, and caught exceptions..."
         )
 
-        # Right rail: Two-Mode Switcher + Live AI Trail + Directives + Properties + Code
+        # Right rail: Goal-Gradient Pipeline + Two-Mode Switcher + Live AI Trail + Directives
         right_container = QWidget()
         right_outer = QVBoxLayout(right_container)
+
+        pipeline_row = QHBoxLayout()
+        self._pipeline_stage: str = _PIPELINE_STAGES[0]
+        self.pipeline_stage_labels: dict[str, QLabel] = {}
+        for stage in _PIPELINE_STAGES:
+            lbl = QLabel(stage)
+            lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            self.pipeline_stage_labels[stage] = lbl
+            pipeline_row.addWidget(lbl, 1)
+        right_outer.addLayout(pipeline_row)
+        self.set_pipeline_stage("1. Plan")
 
         mode_row = QHBoxLayout()
         mode_row.addWidget(QLabel("Mode:"))
@@ -462,6 +498,14 @@ class OpenStudioViewportWindow(QMainWindow):
         self.setCentralWidget(splitter)
 
         self.apply_brand_theme(self._active_theme_name)
+        self._shortcuts: list[QShortcut] = [
+            QShortcut(QKeySequence("Ctrl++"), self, activated=self.zoom_in),
+            QShortcut(QKeySequence("Ctrl+="), self, activated=self.zoom_in),
+            QShortcut(QKeySequence("Ctrl+-"), self, activated=self.zoom_out),
+            QShortcut(QKeySequence("Ctrl+0"), self, activated=lambda: self.set_zoom_mode("Fit")),
+            QShortcut(QKeySequence("Ctrl+Z"), self, activated=self.undo_history),
+            QShortcut(QKeySequence("Ctrl+Y"), self, activated=self.redo_history),
+        ]
 
         if auto_start_hub:
             self._hub.start()
@@ -498,6 +542,106 @@ class OpenStudioViewportWindow(QMainWindow):
     def ai_mode(self) -> str:
         """Return active Studio AI mode (``Desktop App + MCP`` or ``Desktop App + Local AI``)."""
         return self._ai_mode
+
+    @property
+    def pipeline_stage(self) -> str:
+        """Return the active Goal-Gradient pipeline stage label."""
+        return self._pipeline_stage
+
+    def set_pipeline_stage(self, stage: str) -> str:
+        """Highlight the active stage along the ``Plan -> Compile -> auto_fix() -> Ready`` bar."""
+        target = stage if stage in self.pipeline_stage_labels else _PIPELINE_STAGES[0]
+        self._pipeline_stage = target
+        active_idx = _PIPELINE_STAGES.index(target)
+        for idx, name in enumerate(_PIPELINE_STAGES):
+            lbl = self.pipeline_stage_labels[name]
+            if idx == active_idx:
+                lbl.setStyleSheet(
+                    "background:#0284C7;color:#FFFFFF;font-weight:bold;"
+                    "border-radius:6px;padding:4px 6px;"
+                )
+            elif idx < active_idx:
+                lbl.setStyleSheet(
+                    "background:#0F766E;color:#E2E8F0;border-radius:6px;padding:4px 6px;"
+                )
+            else:
+                lbl.setStyleSheet(
+                    "background:#1E293B;color:#94A3B8;border-radius:6px;padding:4px 6px;"
+                )
+        return target
+
+    def filter_styles_by_bucket(self, bucket: str) -> list[str]:
+        """Filter the Signature Style catalog into one of the 4 Miller's Law buckets."""
+        names = [
+            name
+            for name in _STYLE_BUCKETS.get(bucket, _STYLE_BUCKETS["All"])
+            if name in SIGNATURE_STYLES
+        ]
+        self.style_catalog_list.clear()
+        self.style_catalog_list.addItems(names)
+        if names:
+            self.style_catalog_list.setCurrentRow(0)
+        return names
+
+    def zoom_in(self) -> str:
+        """Step preview zoom up (``Fit -> 100% -> 200%``)."""
+        order = ("Fit", "100%", "200%")
+        idx = order.index(self._zoom_mode) if self._zoom_mode in order else 0
+        next_mode = order[min(len(order) - 1, idx + 1)]
+        self.set_zoom_mode(next_mode)
+        return next_mode
+
+    def zoom_out(self) -> str:
+        """Step preview zoom down (``200% -> 100% -> Fit``)."""
+        order = ("Fit", "100%", "200%")
+        idx = order.index(self._zoom_mode) if self._zoom_mode in order else 0
+        next_mode = order[max(0, idx - 1)]
+        self.set_zoom_mode(next_mode)
+        return next_mode
+
+    def copy_preview_to_clipboard(self) -> bool:
+        """Copy the active rendered preview frame to the system clipboard (Peak-End action)."""
+        if not self._page_pixmaps:
+            return False
+        app = QApplication.instance()
+        if isinstance(app, QApplication):
+            app.clipboard().setPixmap(self._page_pixmaps[self._page_index])
+            self.diff_console.appendPlainText("[Studio] Copied active preview to clipboard.")
+            return True
+        return False
+
+    def export_contact_sheet_png(self, path: str | Path) -> Path:
+        """Export all currently loaded preview frames/pages as a tiled contact sheet PNG."""
+        from PIL import Image
+
+        from openstudio import render_contact_sheet
+
+        target = Path(path)
+        if not self._page_pixmaps:
+            raise ValueError("No rendered preview frames available to export.")
+        from PySide6.QtCore import QBuffer, QIODevice
+
+        pil_images: list[Image.Image] = []
+        for pix in self._page_pixmaps:
+            qbuf = QBuffer()
+            qbuf.open(QIODevice.OpenModeFlag.WriteOnly)
+            pix.save(qbuf, "PNG")
+            raw = bytes(qbuf.data().data())
+            qbuf.close()
+            pil_images.append(Image.open(io.BytesIO(raw)).convert("RGBA"))
+        render_contact_sheet(pil_images, output_path=target)
+        self.diff_console.appendPlainText(f"[Studio] Exported contact sheet -> {target}")
+        return target
+
+    def _export_contact_sheet_via_dialog(self) -> None:
+        if not self._page_pixmaps:
+            self.diff_console.appendPlainText("[Studio] No frames loaded for contact sheet.")
+            return
+        file_path, _ = QFileDialog.getSaveFileName(
+            self, "Export Contact Sheet", "contact_sheet.png", "PNG (*.png)"
+        )
+        if file_path:
+            self.export_contact_sheet_png(file_path)
 
     def set_ai_mode(self, mode: str) -> str:
         """Switch between ``Desktop App + MCP`` and ``Desktop App + Local AI`` modes."""
@@ -959,6 +1103,10 @@ class OpenStudioViewportWindow(QMainWindow):
         self._history_cursor = len(self._event_history) - 1
         self._render_event_snapshot(event)
         self._append_diff_log(event)
+        if event.diagnostics:
+            self.set_pipeline_stage("3. auto_fix()")
+        else:
+            self.set_pipeline_stage("4. Ready")
 
     def _render_event_snapshot(self, event: ViewportEvent) -> None:
         self._last_event = event

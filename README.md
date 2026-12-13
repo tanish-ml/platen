@@ -1,23 +1,36 @@
-# OpenStudio (`openstudio-ai`) v2.0
+# OpenStudio (`openstudio-design`) v3.0-rc
 
-> **The Headless, Deterministic Design Runtime for AI Agents — unifying 15 Signature Styles, Clash-Guarded Style Synthesis, Pluggable Chromium `HtmlBlock` & Offline `LatexBlock`, SHA-256 Asset Packs, `DataFrame`/ML Charts, `ManimClip` Video, Unified Markdown PDF/DOCX, Multi-Aspect `reformat()`, and a Single-Window Human + AI Studio GUI ($\le$ 2 GB).**
+> **The Headless, Deterministic Design Compiler for AI Agents — unifying `SpatialAST` + transactional `auto_fix()`, native `typst-py` + offline `mitex` PDF publishing, declarative `Scene.from_spec()` blocks, `<os-*>` HTML-Native Bridge, vector SVG charts (`FacetGrid`, confidence bands, dual Y-axes), 36 offline SVG motifs, analytical spring/stagger `openstudio.motion`, and zero-install `uvx openstudio-design-mcp` ($\le$ 150 MB headless core).**
 
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB.svg)](pyproject.toml)
 [![Typing: mypy --strict](https://img.shields.io/badge/mypy-strict-2A6DB2.svg)](pyproject.toml)
-[![Benchmark](https://img.shields.io/badge/AI_Benchmark-40%2F40_(100%25)-22C55E.svg)](BENCHMARK_REPORT.md)
+[![Benchmark](https://img.shields.io/badge/AI_Benchmark-46%2F46_(100%25)-22C55E.svg)](BENCHMARK_REPORT.md)
 
-*(Note: Distributed on PyPI as `openstudio-ai` with Python import `openstudio` — distinct from the U.S. DOE OpenStudio building-energy modeling toolkit.)*
+*(Note: Distributed on PyPI as `openstudio-design` with Python import `openstudio` — distinct from the U.S. DOE OpenStudio building-energy modeling toolkit.)*
+
+---
+
+## Quickstart (`uvx` & CLI)
+
+```bash
+# Zero-install MCP server for Claude Desktop, Cursor, or Antigravity
+uvx openstudio-design-mcp
+
+# Verify local setup (Chromium, Typst/MiTeX, bundled fonts)
+openstudio setup --check
+openstudio init-mcp --client claude --uvx
+```
 
 ---
 
 ## The 3-Tier Progressive Workflow
 
-OpenStudio v2.0 lets both humans and AI agents start fast at high abstraction and drop down to raw pixels only when needed:
+OpenStudio v3.0 lets both humans and AI agents start fast at high abstraction and drop down to raw pixels only when needed:
 
-1. **Tier 1 — Style + Template + Design Directives:** Pick any of the **15 Signature Styles** (or synthesize a custom clash-guarded preset with `Style.remix()` / `Style.resolve()`), load a task-aware **Design Directive** (`get_design_brief("poster")`), and build with 1-call dual-API templates (`LaunchPoster`, `TelemetryHeroBanner`, `MetricInfographic`, `EventFlyer`, `ExecutiveBrief`, `TechnicalSpecSheet`, `ProductTeaserMotion`, `ManimExplainerVideo`).
-2. **Tier 2 — Hybrid `HtmlBlock`, Native Primitives, `DataFrame` Charts, `ManimClip` & `reformat()`:** Mount transparent Chromium `HtmlBlock` cards with `<os-icon name="zap" />` (SHA-256 cached packs), XeLaTeX/mathtext `LatexBlock` equations, `MeshGradient` + `SurfaceShader` + `add_pill()`, `BarChart.from_df()` / `ConfusionMatrix`, `ManimClip` + beat-synced `AudioClip.pulse()`, unified `doc.add_markdown()`, and single-source multi-aspect `reformat(..., targets=("1:1", "16:9", "9:16", "A4"))`.
-3. **Tier 3 — Raw Procedural / Vector / Timeline / Visual QA:** Drop down to raw `VectorPath` booleans, pure-math procedural drawing, 16 Photoshop blend modes, keyframed `Timeline` choreography, `render_contact_sheet()`, `diff_visual()`, and `openstudio watch script.py` hot-reload.
+1. **Tier 1 — `plan_design()` + `Scene.from_spec()` + `<os-*>` HTML Bridge:** Call `plan_design(intent, medium="poster")` for a multi-parent `Style`, active `Design Directive`, and top 3 CI-verified Taste Cookbook idioms; compose via declarative `Scene.from_spec()` semantic blocks or `HtmlBlock` with inline `<os-icon>`, `<os-motif>`, `<os-boolean>`, `<os-shader>`, `<os-chart>` (vector SVG), `<os-math>`, and `<os-image>` tags, then self-heal locally with `canvas.auto_fix(max_passes=3)`.
+2. **Tier 2 — Native `typst-py` Publishing, Vector SVG Charts & Choreographed Motion:** Compile Markdown + inline/display LaTeX math (`mitex 0.2.8`) + vector SVG charts (`LineChart` with `band_low`/`band_high` and `secondary_y`, `FacetGrid` small multiples) to publication-grade PDF via `doc.export_pdf(..., backend="typst")`, animate with `openstudio.motion` (`spring`, `cubic_bezier`, `stagger_children`, `reveal_lines`, `wipe_transition`, `beat_locked_end_card`), and reflow across aspect ratios via `reformat(..., targets=("1:1", "16:9", "9:16", "A4"))`.
+3. **Tier 3 — Raw Procedural / Vector / Timeline / Visual QA:** Drop down to `openstudio.advanced` (`VectorPath` booleans, pure-math procedural drawing, 16 Photoshop blend modes, keyframed `Timeline` choreography), `render_contact_sheet()`, `diff_visual()`, and `openstudio watch script.py` hot-reload.
 
 ---
 

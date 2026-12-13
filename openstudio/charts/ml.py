@@ -125,6 +125,12 @@ class ConfusionMatrix:
         """Render the confusion matrix to an RGBA Pillow image."""
         return self.render_canvas().render_image()
 
+    def to_svg(self) -> str:
+        """Emit a vector SVG string for this ``ConfusionMatrix``."""
+        from openstudio.charts.svg import render_generic_canvas_svg
+
+        return render_generic_canvas_svg(self)
+
 
 @dataclass(slots=True)
 class FeatureImportance:
@@ -158,6 +164,12 @@ class FeatureImportance:
     def render_image(self) -> Image.Image:
         """Render feature importances to an RGBA Pillow image."""
         return self.render_canvas().render_image()
+
+    def to_svg(self) -> str:
+        """Emit a vector SVG string for this ``FeatureImportance`` chart."""
+        from openstudio.charts.svg import render_generic_canvas_svg
+
+        return render_generic_canvas_svg(self)
 
 
 @dataclass(slots=True)
@@ -233,6 +245,12 @@ class RocCurve:
         """Render the ROC curve to an RGBA Pillow image."""
         return self.render_canvas().render_image()
 
+    def to_svg(self) -> str:
+        """Emit a vector SVG string for this ``RocCurve``."""
+        from openstudio.charts.svg import render_generic_canvas_svg
+
+        return render_generic_canvas_svg(self)
+
 
 @dataclass(slots=True)
 class ResidualPlot:
@@ -298,6 +316,12 @@ class ResidualPlot:
     def render_image(self) -> Image.Image:
         """Render the residual plot to an RGBA Pillow image."""
         return self.render_canvas().render_image()
+
+    def to_svg(self) -> str:
+        """Emit a vector SVG string for this ``ResidualPlot``."""
+        from openstudio.charts.svg import render_generic_canvas_svg
+
+        return render_generic_canvas_svg(self)
 
 
 __all__ = ["ConfusionMatrix", "FeatureImportance", "ResidualPlot", "RocCurve"]

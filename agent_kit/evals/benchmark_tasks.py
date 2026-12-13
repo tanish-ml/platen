@@ -959,6 +959,134 @@ def get_benchmark_tasks() -> list[BenchmarkTask]:
             ),
             repaired_code="",
         ),
+        # --- v3.0 Spatial Compiler, Typst, Blocks, SVG Charts & Motion (6 tasks: V3_1-V3_6) ---
+        BenchmarkTask(
+            task_id="V3_1",
+            category="v3.0 Spatial Compiler & Blocks",
+            title="plan_design() + Inline <os-motif> & <os-chart> Bridge",
+            prompt=(
+                "Call plan_design() for a technical poster and render an HtmlBlock with "
+                "<os-motif> and <os-chart> into Canvas `result`."
+            ),
+            verifier=lambda ns: _verify_canvas_non_uniform(ns, min_layers=1) and None,
+            turn1_code=(
+                "from openstudio import plan_design\n"
+                "plan = plan_design('technical launch poster', medium='poster')\n"
+                "result = Canvas(720, 520, background=plan.style.palette.bg_primary, id='v3_1')\n"
+                "with result.transaction('v3_1'):\n"
+                "    result.add_html_block(\n"
+                '        \'<div class="p-6"><os-motif kind="orbital" width="240" '
+                'height="120" /><h1>V3 Bridge</h1></div>\',\n'
+                "        x=20, y=20, width=680, height=480, id='card',\n"
+                "    )\n"
+            ),
+            repaired_code="",
+        ),
+        BenchmarkTask(
+            task_id="V3_2",
+            category="v3.0 Spatial Compiler & Blocks",
+            title="Transactional Canvas.auto_fix() Contrast & Bounds Repair",
+            prompt=(
+                "Build a Canvas with a low-contrast headline, run result.auto_fix(max_passes=3), "
+                "and verify zero remaining OS-E003 errors."
+            ),
+            verifier=lambda ns: _verify_canvas_non_uniform(ns, min_layers=1) and None,
+            turn1_code=(
+                "result = Canvas(640, 360, background='#0B1120', id='v3_2')\n"
+                "with result.transaction('low_contrast', validate_bounds=False):\n"
+                "    result.add_text('Auto Fix Me', x=48, y=120, font_size=40, "
+                "color='#1E293B', id='headline')\n"
+                "report = result.auto_fix(max_passes=3)\n"
+                "assert report.passed is True\n"
+            ),
+            repaired_code="",
+        ),
+        BenchmarkTask(
+            task_id="V3_3",
+            category="v3.0 Spatial Compiler & Blocks",
+            title="Native typst-py + Offline MiTeX PDF Compilation",
+            prompt=(
+                "Compile a Markdown whitepaper with GitHub alert callout and $$math$$ into "
+                "Document `result` using backend='typst'."
+            ),
+            verifier=lambda ns: _verify_document_pdf(ns, min_pages=1) and None,
+            turn1_code=(
+                "md = '# Typst Brief\\n\\n> [!TIP] Offline MiTeX.\\n\\n$$E = mc^2$$\\n'\n"
+                "result = Document.from_markdown(md, style='SwissEditorial')\n"
+                "assert result.render_pdf_bytes(backend='typst').startswith(b'%PDF-')\n"
+            ),
+            repaired_code="",
+        ),
+        BenchmarkTask(
+            task_id="V3_4",
+            category="v3.0 Spatial Compiler & Blocks",
+            title="Declarative Scene.from_spec() Semantic Block Poster",
+            prompt="Compile a declarative Scene.from_spec() poster into Canvas `result`.",
+            verifier=lambda ns: _verify_canvas_non_uniform(ns, min_layers=1) and None,
+            turn1_code=(
+                "from openstudio import Scene\n"
+                "result = Scene.from_spec({\n"
+                "    'style': 'MidnightPro', 'width': 800, 'height': 600,\n"
+                "    'blocks': [\n"
+                "        {'type': 'SplitHero', 'headline': 'Semantic Blocks', 'eyebrow': 'V3'},\n"
+                "        {'type': 'MetricRow', 'metrics': [('FPS', '60', '+12%')]},\n"
+                "    ],\n"
+                "}).render_canvas()\n"
+            ),
+            repaired_code="",
+        ),
+        BenchmarkTask(
+            task_id="V3_5",
+            category="v3.0 Spatial Compiler & Blocks",
+            title="Vector SVG LineChart with Confidence Band & FacetGrid",
+            prompt=(
+                "Build a vector SVG LineChart with confidence bands and a 2-panel FacetGrid "
+                "into Canvas `result`."
+            ),
+            verifier=lambda ns: _verify_canvas_non_uniform(ns, min_layers=1) and None,
+            turn1_code=(
+                "from openstudio.charts import FacetGrid\n"
+                "c = LineChart.from_df(\n"
+                "    {'x': ['A', 'B', 'C'], 'y': [80.0, 90.0, 96.0]},\n"
+                "    x='x', y=['y'], band_low=[77.0, 87.0, 93.0], band_high=[83.0, 93.0, 99.0],\n"
+                "    title='Vector SVG Band', width=480, height=280,\n"
+                ")\n"
+                "assert '<svg' in c.to_svg()\n"
+                "fg = FacetGrid([c, c], columns=2, title='Small Multiples')\n"
+                "assert '<svg' in fg.to_svg()\n"
+                "assert fg.render_image().size[0] > 0\n"
+                "result = c.render_canvas()\n"
+            ),
+            repaired_code="",
+        ),
+        BenchmarkTask(
+            task_id="V3_6",
+            category="v3.0 Spatial Compiler & Blocks",
+            title="Choreographed Motion Timeline with Spring Stagger",
+            prompt=(
+                "Create a Timeline `result` using openstudio.motion spring stagger + "
+                "AnimatedHtmlClip."
+            ),
+            verifier=lambda ns: _verify_timeline(ns, min_frames=4) and None,
+            turn1_code=(
+                "from openstudio import AnimatedHtmlClip\n"
+                "from openstudio.motion import (\n"
+                "    compose_motion_vars, reveal_lines, stagger_children\n"
+                ")\n"
+                "result = Timeline(480, 270, fps=8, background='#0B1120', id='v3_6')\n"
+                "clip = AnimatedHtmlClip(\n"
+                "    '<div style=\"opacity:var(--line-0-opacity);\">Spring Motion</div>',\n"
+                "    duration=1.0,\n"
+                "    css_vars_fn=lambda t, p, b: compose_motion_vars(\n"
+                "        reveal_lines(t, 1), stagger_children(t, 2)\n"
+                "    ),\n"
+                "    quantize_steps=4,\n"
+                ")\n"
+                "with result.transaction('v3_6'):\n"
+                "    result.add_clip('main', clip, start=0.0, duration=1.0, id='m')\n"
+            ),
+            repaired_code="",
+        ),
     ]
 
 

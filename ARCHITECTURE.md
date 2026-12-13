@@ -3,11 +3,12 @@
 | Metadata | Value |
 | :--- | :--- |
 | **Document ID** | `OS-ARCH-001` |
-| **Version** | `2.0.0-rc` |
-| **Positioning** | The Headless, Deterministic Design Runtime for AI Agents (3-Tier Progressive Workflow) |
+| **Version** | `3.0.0-rc1` |
+| **Distribution / Import** | `openstudio-design` (PyPI / `uvx openstudio-design-mcp`) / `import openstudio` |
+| **Positioning** | The Headless, Deterministic Design Compiler for AI Agents (3-Tier Progressive Workflow) |
 | **Runtime & Typing** | Python `>= 3.11`, `from __future__ import annotations`, `mypy --strict` |
-| **Core Engines** | `openstudio.core`, `openstudio.styles`, `openstudio.canvas`, `openstudio.charts`, `openstudio.document`, `openstudio.timeline`, `openstudio.packs`, `openstudio.templates`, `openstudio.directives`, `openstudio.qa` |
-| **Outer Consumers** | `desktop_app` (Single-Window 3-Pane Studio GUI $\le$ 2 GB), `agent_kit` (Schemas, Recipes, 40-Task Evals) |
+| **Core Engines** | `openstudio.core`, `openstudio.compiler`, `openstudio.blocks`, `openstudio.motifs`, `openstudio.cookbook`, `openstudio.styles`, `openstudio.canvas`, `openstudio.charts`, `openstudio.document` (`typst-py` + vendored `mitex`), `openstudio.motion`, `openstudio.timeline`, `openstudio.packs`, `openstudio.templates`, `openstudio.directives`, `openstudio.qa` |
+| **Outer Consumers** | `desktop_app` (Single-Window 3-Pane Studio GUI with 4-bucket Catalog & Goal-Gradient Pipeline), `agent_kit` (Schemas, Recipes, 46-Task Evals) |
 
 ---
 

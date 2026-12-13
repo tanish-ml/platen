@@ -3,9 +3,9 @@ requires = ["setuptools>=68.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "openstudio-ai"
-version = "2.0.0a1"
-description = "AI-native headless deterministic design runtime (Canvas, Document, Timeline, Styles, HtmlBlock, LatexBlock, MCP server, and optional live Studio)."
+name = "openstudio-design"
+version = "3.0.0rc1"
+description = "AI-native headless deterministic design compiler (Canvas, Document/Typst, Timeline, Spatial AST, auto_fix, SVG Charts, Styles, HtmlBlock, MCP server, and optional live Studio)."
 readme = "README.md"
 license = { text = "Apache-2.0" }
 requires-python = ">=3.11"
@@ -51,6 +51,8 @@ Issues = "https://github.com/openstudio-ai/openstudio/issues"
 
 [project.scripts]
 openstudio = "openstudio.cli:main"
+openstudio-mcp = "openstudio.mcp_server:run_stdio_server"
+openstudio-design-mcp = "openstudio.mcp_server:run_stdio_server"
 
 [project.optional-dependencies]
 web = [
@@ -84,7 +86,12 @@ where = ["."]
 include = ["openstudio*", "desktop_app*", "agent_kit*"]
 
 [tool.setuptools.package-data]
-openstudio = ["assets/fonts/*.ttf", "assets/fonts/*.txt"]
+openstudio = [
+    "assets/fonts/*.ttf",
+    "assets/fonts/*.txt",
+    "assets/typst_packages/preview/mitex/0.2.8/*",
+    "assets/typst_packages/preview/mitex/0.2.8/**/*",
+]
 
 [tool.ruff]
 line-length = 100

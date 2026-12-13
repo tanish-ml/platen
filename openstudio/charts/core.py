@@ -364,11 +364,16 @@ class BarChart:
 
         c = Canvas(self.width, self.height, background=bg, id="bar_chart")
         draw_legend = self.show_legend if self.show_legend is not None else (len(self.series) > 1)
-        pad_l, pad_r, pad_t, pad_b = (
-            76.0,
-            32.0,
-            68.0 if (self.title or draw_legend) else 28.0,
-            56.0,
+        from openstudio.charts.svg import compute_header_and_legend_layout
+
+        pad_l, pad_r, pad_b = 76.0, 32.0, 56.0
+        pad_t, legend_y, _stacked = compute_header_and_legend_layout(
+            width=self.width,
+            pad_l=pad_l,
+            pad_r=pad_r,
+            title=self.title,
+            series_names=list(self.series.keys()),
+            show_legend=draw_legend,
         )
         plot_w = max(80.0, self.width - pad_l - pad_r)
         plot_h = max(80.0, self.height - pad_t - pad_b)
@@ -452,7 +457,9 @@ class BarChart:
                             id=f"dval_{s_idx}_{g_idx}",
                         )
             if draw_legend:
-                _draw_legend_pills(c, list(self.series.keys()), palette, st, pad_r=pad_r)
+                _draw_legend_pills(
+                    c, list(self.series.keys()), palette, st, pad_r=pad_r, y=legend_y
+                )
             if self.annotations:
                 _draw_annotations(
                     c, self.annotations, self.labels, centers, lo, hi, pad_t, plot_h, st
@@ -475,6 +482,12 @@ class BarChart:
         """Render this bar chart to an RGBA Pillow image."""
         return self.render_canvas().render_image()
 
+    def to_svg(self) -> str:
+        """Emit a resolution-independent vector SVG string for this ``BarChart``."""
+        from openstudio.charts.svg import render_bar_chart_svg
+
+        return render_bar_chart_svg(self)
+
 
 @dataclass(slots=True)
 class LineChart:
@@ -495,6 +508,9 @@ class LineChart:
     annotations: list[dict[str, Any]] = field(default_factory=list)
     direct_labels: bool = False
     transparent_bg: bool = False
+    band_low: list[float] | None = None
+    band_high: list[float] | None = None
+    secondary_y: dict[str, list[float]] | None = None
     check_collisions: bool = True
     check_contrast: bool = True
 
@@ -517,6 +533,9 @@ class LineChart:
         annotations: list[dict[str, Any]] | None = None,
         direct_labels: bool = False,
         transparent_bg: bool = False,
+        band_low: list[float] | None = None,
+        band_high: list[float] | None = None,
+        secondary_y: dict[str, list[float]] | None = None,
         check_collisions: bool = True,
     ) -> LineChart:
         """Construct a ``LineChart`` directly from a ``DataFrame``, ``ndarray``, or mapping."""
@@ -536,6 +555,9 @@ class LineChart:
             annotations=list(annotations) if annotations else [],
             direct_labels=direct_labels,
             transparent_bg=transparent_bg,
+            band_low=band_low,
+            band_high=band_high,
+            secondary_y=secondary_y,
             check_collisions=check_collisions,
         )
 
@@ -549,9 +571,18 @@ class LineChart:
 
         c = Canvas(self.width, self.height, background=bg, id="line_chart")
         draw_legend = self.show_legend if self.show_legend is not None else (len(self.series) > 1)
+        from openstudio.charts.svg import compute_header_and_legend_layout
+
         pad_l = 76.0
-        pad_r = 76.0 if self.direct_labels else 32.0
-        pad_t = 68.0 if (self.title or draw_legend) else 28.0
+        pad_r = 76.0 if (self.direct_labels or self.secondary_y) else 32.0
+        pad_t, legend_y, _stacked = compute_header_and_legend_layout(
+            width=self.width,
+            pad_l=pad_l,
+            pad_r=pad_r,
+            title=self.title,
+            series_names=list(self.series.keys()),
+            show_legend=draw_legend,
+        )
         pad_b = 56.0
         plot_w = max(80.0, self.width - pad_l - pad_r)
         plot_h = max(80.0, self.height - pad_t - pad_b)
@@ -653,7 +684,7 @@ class LineChart:
                     )
 
             if draw_legend:
-                _draw_legend_pills(c, list(self.series.keys()), palette, st, pad_r=32.0)
+                _draw_legend_pills(c, list(self.series.keys()), palette, st, pad_r=32.0, y=legend_y)
             if self.annotations:
                 _draw_annotations(c, self.annotations, self.labels, xs, lo, hi, pad_t, plot_h, st)
 
@@ -673,6 +704,12 @@ class LineChart:
     def render_image(self) -> Image.Image:
         """Render this line chart to an RGBA Pillow image."""
         return self.render_canvas().render_image()
+
+    def to_svg(self) -> str:
+        """Emit a resolution-independent vector SVG string for this ``LineChart``."""
+        from openstudio.charts.svg import render_line_chart_svg
+
+        return render_line_chart_svg(self)
 
 
 @dataclass(slots=True)
@@ -788,6 +825,12 @@ class DonutChart:
         """Render this donut chart to an RGBA Pillow image."""
         return self.render_canvas().render_image()
 
+    def to_svg(self) -> str:
+        """Emit a resolution-independent vector SVG string for this ``DonutChart``."""
+        from openstudio.charts.svg import render_donut_chart_svg
+
+        return render_donut_chart_svg(self)
+
 
 @dataclass(slots=True)
 class Sparkline:
@@ -830,6 +873,12 @@ class Sparkline:
     def render_image(self) -> Image.Image:
         """Render this sparkline to an RGBA Pillow image."""
         return self.render_canvas().render_image()
+
+    def to_svg(self) -> str:
+        """Emit a vector SVG string for this ``Sparkline``."""
+        from openstudio.charts.svg import render_generic_canvas_svg
+
+        return render_generic_canvas_svg(self)
 
 
 @dataclass(slots=True)
@@ -913,6 +962,12 @@ class FlowDiagram:
     def render_image(self) -> Image.Image:
         """Render this flow diagram to an RGBA Pillow image."""
         return self.render_canvas().render_image()
+
+    def to_svg(self) -> str:
+        """Emit a vector SVG string for this ``FlowDiagram``."""
+        from openstudio.charts.svg import render_generic_canvas_svg
+
+        return render_generic_canvas_svg(self)
 
 
 __all__ = [
