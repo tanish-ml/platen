@@ -73,3 +73,67 @@ def test_scene_from_spec_v2_17_blocks_and_typst_document_bridge(tmp_path: Path) 
     pdf2 = doc2.export_pdf(tmp_path / "brief2.pdf", backend="typst").read_bytes()
     assert pdf1.startswith(b"%PDF-")
     assert pdf1 == pdf2
+
+
+def test_drafting_frame_safe_area_prevents_metric_row_and_header_overlap() -> None:
+    """Verify DraftingFrame chrome never overlaps top EditorialMasthead or bottom MetricRow."""
+    from openstudio.compiler.ast import SpatialAST
+    from openstudio.compiler.diagnostics import analyze_spatial_ast
+
+    spec = {
+        "style": "MidnightPro",
+        "width": 900,
+        "height": 1125,
+        "id": "drafting_safe_area_test",
+        "blocks": [
+            {
+                "type": "DraftingFrame",
+                "title_block": "OPENSTUDIO V3.5-RC",
+                "code": "ASTRO-01",
+                "scale": "1:1",
+            },
+            {
+                "type": "EditorialMasthead",
+                "eyebrow": "RELATIVITY PLATE 01",
+                "title": "Event Horizon Lensing",
+                "subtitle": "Parametric pure-SVG hero illustration inside DraftingFrame.",
+            },
+            {
+                "type": "HeroIllustrationBlock",
+                "kind": "black_hole_lensing",
+                "caption": "Photon sphere lensing ring",
+                "coord_tag": "FIG 1.1",
+                "scale_bar": "1:1000",
+                "width": 460,
+                "height": 340,
+            },
+            {
+                "type": "MetricRow",
+                "metrics": [
+                    ("ILLUSTRATIONS", "22", "Pure SVG"),
+                    ("DISPLAY FONTS", "6", "Bundled OFL"),
+                    ("BENCHMARK", "56/56", "PASS"),
+                ],
+            },
+        ],
+    }
+    scene = Scene.from_spec(spec)
+    html_block = scene.to_html_block()
+    ast = SpatialAST.from_html_block(html_block)
+    overlaps = [d for d in analyze_spatial_ast(ast) if d.code == "OS-E002"]
+    assert not overlaps, f"Unexpected OS-E002 overlaps with DraftingFrame: {overlaps}"
+
+    title_nodes = [n for n in ast.nodes if "ASTRO-01" in (n.text or "")]
+    metric_nodes = [n for n in ast.nodes if "56/56" in (n.text or "")]
+    coord_nodes = [n for n in ast.nodes if (n.text or "").strip() == "A1"]
+    eyebrow_nodes = [n for n in ast.nodes if "RELATIVITY PLATE 01" in (n.text or "")]
+
+    assert title_nodes and metric_nodes and coord_nodes and eyebrow_nodes
+    assert metric_nodes[0].bounds.bottom <= title_nodes[0].bounds.y, (
+        f"MetricRow bottom ({metric_nodes[0].bounds.bottom}) overlaps "
+        f"DraftingFrame title block top ({title_nodes[0].bounds.y})"
+    )
+    assert coord_nodes[0].bounds.bottom <= eyebrow_nodes[0].bounds.y, (
+        f"DraftingFrame coords bottom ({coord_nodes[0].bounds.bottom}) overlaps "
+        f"eyebrow top ({eyebrow_nodes[0].bounds.y})"
+    )

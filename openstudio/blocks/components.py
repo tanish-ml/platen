@@ -450,28 +450,50 @@ class ChartPanel:
 
 @dataclass(frozen=True, slots=True)
 class DraftingFrame:
-    """ISO blueprint border overlay with ``A1-D6`` grid coordinates and title block."""
+    """ISO blueprint border overlay with ``A1-F6`` grid coordinates and title block.
+
+    Reserves explicit safe-area clearance below the top coordinate rail and above
+    the bottom-right title block so child blocks never collide with frame chrome.
+    """
 
     title_block: str = "OPENSTUDIO ISO-A4"
     code: str = "DWG-01"
     scale: str = "1:1"
+    inset: int = 14
 
-    def to_html(self, *, landscape: bool = False) -> str:
-        """Render ISO drafting frame overlay HTML."""
+    def safe_area_insets(self) -> tuple[int, int, int, int]:
+        """Return ``(top, right, bottom, left)`` pixel clearance for inner content."""
+        base = int(self.inset)
+        return (base + 50, base + 34, base + 58, base + 34)
+
+    def to_html(self, *, landscape: bool = False, children_html: str = "") -> str:
+        """Render ISO drafting frame overlay HTML with safe-area chrome."""
         del landscape
+        ins = int(self.inset)
+        top_pad, right_pad, bottom_pad, left_pad = self.safe_area_insets()
+        inner_html = (
+            f'<div style="position:relative;z-index:10;width:100%;height:100%;'
+            f"padding:{top_pad - ins}px {right_pad - ins}px {bottom_pad - ins}px "
+            f'{left_pad - ins}px;box-sizing:border-box;">{children_html}</div>'
+            if children_html
+            else ""
+        )
         return (
-            '<div style="position:absolute;inset:14px;border:1.5px solid var(--os-border-subtle);'
-            'pointer-events:none;z-index:20;">'
-            '<div style="position:absolute;top:6px;left:12px;right:12px;display:flex;'
+            f'<div data-os-role="frame" style="position:absolute;inset:{ins}px;'
+            'border:1.5px solid var(--os-border-subtle);pointer-events:none;z-index:20;">'
+            '<div data-os-id="drafting_frame_coords" style="position:absolute;top:5px;'
+            "left:14px;right:14px;height:18px;display:flex;align-items:center;"
             "justify-content:space-between;font-family:var(--os-font-mono);font-size:10px;"
-            'color:var(--os-text-secondary);opacity:0.75;">'
+            'line-height:1;color:var(--os-text-secondary);opacity:0.78;">'
             "<span>A1</span><span>B2</span><span>C3</span><span>D4</span><span>E5</span>"
             "<span>F6</span></div>"
-            '<div style="position:absolute;bottom:0;right:0;border-top:1.5px solid '
-            "var(--os-border-subtle);border-left:1.5px solid var(--os-border-subtle);"
-            "padding:6px 12px;font-family:var(--os-font-mono);font-size:10px;"
+            '<div data-os-id="drafting_frame_title_block" style="position:absolute;'
+            "bottom:0px;right:0px;border-top:1.5px solid var(--os-border-subtle);"
+            "border-left:1.5px solid var(--os-border-subtle);padding:5px 12px;"
+            "font-family:var(--os-font-mono);font-size:10px;line-height:1.2;"
             'color:var(--os-text-secondary);background:var(--os-bg-primary);">'
-            f"{_esc(self.title_block)} // {_esc(self.code)} // SCALE {_esc(self.scale)}</div></div>"
+            f"{_esc(self.title_block)} // {_esc(self.code)} // SCALE {_esc(self.scale)}</div>"
+            f"{inner_html}</div>"
         )
 
 
@@ -482,22 +504,28 @@ class DoubleBorderFrame:
     label: str = ""
     inset: int = 16
 
+    def safe_area_insets(self) -> tuple[int, int, int, int]:
+        """Return ``(top, right, bottom, left)`` pixel clearance for inner content."""
+        outer = int(self.inset)
+        return (outer + 38, outer + 34, outer + 34, outer + 34)
+
     def to_html(self, *, landscape: bool = False) -> str:
         """Render double-rule archival frame overlay HTML."""
         del landscape
         outer = int(self.inset)
         inner = outer + 6
         lbl = (
-            f'<span style="position:absolute;top:-9px;left:50%;transform:translateX(-50%);'
-            f"padding:0 10px;background:var(--os-bg-primary);font-family:var(--os-font-mono);"
+            f'<span data-os-id="double_border_label" style="position:absolute;top:-9px;'
+            f"left:50%;transform:translateX(-50%);padding:0 10px;"
+            f"background:var(--os-bg-primary);font-family:var(--os-font-mono);"
             f'font-size:10px;letter-spacing:2px;color:var(--os-accent);">{_esc(self.label)}</span>'
             if self.label
             else ""
         )
         return (
-            f'<div style="position:absolute;inset:{outer}px;'
+            f'<div data-os-role="frame" style="position:absolute;inset:{outer}px;'
             f'border:2px solid var(--os-accent);pointer-events:none;z-index:20;">{lbl}</div>'
-            f'<div style="position:absolute;inset:{inner}px;'
+            f'<div data-os-role="frame" style="position:absolute;inset:{inner}px;'
             f'border:1px solid var(--os-border-subtle);pointer-events:none;z-index:20;"></div>'
         )
 

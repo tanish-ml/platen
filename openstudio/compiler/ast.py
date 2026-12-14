@@ -398,13 +398,25 @@ class SpatialAST:
                         fg_hex = st.palette.accent_bright
 
             top_override = _extract_px(style_str, "top")
+            bottom_override = _extract_px(style_str, "bottom")
             left_override = _extract_px(style_str, "left")
+            right_override = _extract_px(style_str, "right")
             margin_top = _extract_px(style_str, "margin-top") or 0.0
             est_w = min(w - 48.0, max(40.0, len(plain) * fsize * 0.56))
             est_lines = max(1, int(np.ceil((len(plain) * fsize * 0.56) / max(80.0, w - 96.0))))
             est_h = max(fsize * 1.3, est_lines * fsize * 1.28)
-            ny = top_override if top_override is not None else (cursor_y + margin_top)
-            nx = left_override if left_override is not None else 48.0
+            if top_override is not None:
+                ny = top_override
+            elif bottom_override is not None:
+                ny = max(0.0, h - bottom_override - est_h)
+            else:
+                ny = cursor_y + margin_top
+            if left_override is not None:
+                nx = left_override
+            elif right_override is not None:
+                nx = max(0.0, w - right_override - est_w)
+            else:
+                nx = 48.0
             role = _infer_role(
                 f"{tag} {node_id} {cls_str}", font_size=fsize, text=plain, y_frac=ny / max(1.0, h)
             )
@@ -425,7 +437,7 @@ class SpatialAST:
                     metadata={"tag": tag, "class": cls_str},
                 )
             )
-            if top_override is None:
+            if top_override is None and bottom_override is None:
                 cursor_y = ny + est_h + 12.0
 
         # Collect <os-motif> elements so foreground motifs can be checked for text collisions.

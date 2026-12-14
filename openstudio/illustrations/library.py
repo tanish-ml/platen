@@ -417,28 +417,93 @@ def _botanical_still_life(
     w: int, h: int, acc: str, acc2: str, sub: str, surf: str, txt: str, seed: int, det: int, v: int
 ) -> str:
     cx = w * 0.5
+    pad_x = w * 0.08
+    pad_y = h * 0.07
+    halo_r = min(w, h) * 0.30
     parts: list[str] = [
-        # Arch backdrop + ceramic vessel
-        f'<rect x="{w * 0.16:.1f}" y="{h * 0.10:.1f}" width="{w * 0.68:.1f}" '
-        f'height="{h * 0.80:.1f}" rx="{w * 0.34:.1f}" fill="{surf}" fill-opacity="0.55"/>',
-        f'<path d="M{cx - 42:.1f} {h * 0.62:.1f} Q{cx - 58:.1f} {h * 0.84:.1f} '
-        f"{cx - 28:.1f} {h * 0.88:.1f} "
-        f'H{cx + 28:.1f} Q{cx + 58:.1f} {h * 0.84:.1f} {cx + 42:.1f} {h * 0.62:.1f} Z" '
-        f'fill="{acc2}" fill-opacity="0.78" stroke="{txt}" stroke-width="1.8"/>',
-        # Main stem
-        f'<path d="M{cx:.1f} {h * 0.62:.1f} Q{cx - 12:.1f} {h * 0.38:.1f} {cx + 14:.1f} '
-        f'{h * 0.18:.1f}" '
-        f'stroke="{txt}" stroke-width="2.4"/>',
+        # Archival print outer & inner hairline framing with corner ticks
+        f'<rect x="{pad_x:.1f}" y="{pad_y:.1f}" width="{w - 2 * pad_x:.1f}" '
+        f'height="{h - 2 * pad_y:.1f}" fill="{surf}" fill-opacity="0.40" '
+        f'stroke="{sub}" stroke-width="1.2"/>',
+        f'<rect x="{pad_x + 7:.1f}" y="{pad_y + 7:.1f}" width="{w - 2 * pad_x - 14:.1f}" '
+        f'height="{h - 2 * pad_y - 14:.1f}" stroke="{sub}" stroke-width="0.7" opacity="0.65"/>',
+        # Soft risograph sun/moon disc behind botanical stems
+        f'<circle cx="{cx + w * 0.04:.1f}" cy="{h * 0.42:.1f}" r="{halo_r:.1f}" '
+        f'fill="{acc2}" fill-opacity="0.16"/>',
+        f'<circle cx="{cx + w * 0.04:.1f}" cy="{h * 0.42:.1f}" r="{halo_r * 0.72:.1f}" '
+        f'stroke="{acc2}" stroke-width="0.9" stroke-dasharray="3 4" opacity="0.5"/>',
     ]
-    for i in range(3 + det):
-        ly = h * (0.24 + i * 0.085)
-        side = -1 if i % 2 == 0 else 1
-        lx = cx + side * (28 + i * 6)
-        parts.append(
-            f'<ellipse cx="{lx:.1f}" cy="{ly:.1f}" rx="28" ry="12" '
-            f'transform="rotate({side * -28} {lx:.1f} {ly:.1f})" '
-            f'fill="{acc}" fill-opacity="0.72" stroke="{txt}" stroke-width="1.3"/>'
+
+    def _leaf(lx: float, ly: float, angle_deg: float, length: float, fill_col: str) -> str:
+        rad = math.radians(angle_deg)
+        ca, sa = math.cos(rad), math.sin(rad)
+        tx, ty = lx + length * ca, ly + length * sa
+        nx, ny = -sa * length * 0.28, ca * length * 0.28
+        mx, my = lx + length * 0.46 * ca, ly + length * 0.46 * sa
+        return (
+            f'<path d="M{lx:.1f} {ly:.1f} '
+            f"Q{mx + nx:.1f} {my + ny:.1f} {tx:.1f} {ty:.1f} "
+            f'Q{mx - nx:.1f} {my - ny:.1f} {lx:.1f} {ly:.1f} Z" '
+            f'fill="{fill_col}" fill-opacity="0.62" stroke="{txt}" stroke-width="1.05"/>'
+            f'<line x1="{lx:.1f}" y1="{ly:.1f}" x2="{lx + length * 0.78 * ca:.1f}" '
+            f'y2="{ly + length * 0.78 * sa:.1f}" stroke="{txt}" stroke-width="0.7" opacity="0.55"/>'
         )
+
+    # Primary arching stem + two delicate secondary branches
+    base_y = h * 0.87
+    parts.append(
+        f'<path d="M{cx - w * 0.04:.1f} {base_y:.1f} '
+        f"C{cx - w * 0.10:.1f} {h * 0.62:.1f} {cx + w * 0.09:.1f} {h * 0.42:.1f} "
+        f'{cx + w * 0.02:.1f} {h * 0.16:.1f}" '
+        f'stroke="{txt}" stroke-width="1.9" stroke-linecap="round"/>'
+    )
+    parts.append(
+        f'<path d="M{cx - w * 0.05:.1f} {h * 0.72:.1f} '
+        f"C{cx - w * 0.18:.1f} {h * 0.58:.1f} {cx - w * 0.22:.1f} {h * 0.42:.1f} "
+        f'{cx - w * 0.16:.1f} {h * 0.28:.1f}" '
+        f'stroke="{txt}" stroke-width="1.35" stroke-linecap="round" opacity="0.88"/>'
+    )
+    parts.append(
+        f'<path d="M{cx + w * 0.02:.1f} {h * 0.56:.1f} '
+        f"C{cx + w * 0.16:.1f} {h * 0.48:.1f} {cx + w * 0.23:.1f} {h * 0.36:.1f} "
+        f'{cx + w * 0.20:.1f} {h * 0.24:.1f}" '
+        f'stroke="{txt}" stroke-width="1.25" stroke-linecap="round" opacity="0.88"/>'
+    )
+
+    # Paired leaves along primary stem
+    n_pairs = 4 + det
+    for i in range(n_pairs):
+        t = 0.18 + 0.68 * (i / max(1, n_pairs - 1))
+        sy = base_y - (base_y - h * 0.18) * t
+        sx = cx + math.sin(t * math.pi * 1.35 + (seed % 5) * 0.15) * w * 0.045
+        sz = min(w, h) * (0.14 - 0.055 * t)
+        col_l = acc if i % 2 == 0 else acc2
+        col_r = acc2 if i % 2 == 0 else acc
+        parts.append(_leaf(sx, sy, -142 + i * 4, sz, col_l))
+        parts.append(_leaf(sx, sy - 4, -38 - i * 4, sz * 0.92, col_r))
+
+    # Secondary branch leaves & delicate terminal buds
+    for bx, by, ang, sz, col in (
+        (cx - w * 0.14, h * 0.46, -155, min(w, h) * 0.11, acc),
+        (cx - w * 0.17, h * 0.36, -118, min(w, h) * 0.095, acc2),
+        (cx + w * 0.14, h * 0.44, -22, min(w, h) * 0.105, acc),
+        (cx + w * 0.19, h * 0.33, -55, min(w, h) * 0.09, acc2),
+    ):
+        parts.append(_leaf(bx, by, ang, sz, col))
+    for bud_x, bud_y, br in (
+        (cx + w * 0.02, h * 0.155, 4.2),
+        (cx - w * 0.16, h * 0.275, 3.6),
+        (cx + w * 0.20, h * 0.235, 3.4),
+    ):
+        parts.append(
+            f'<circle cx="{bud_x:.1f}" cy="{bud_y:.1f}" r="{br:.1f}" '
+            f'fill="{acc}" stroke="{txt}" stroke-width="1.0"/>'
+        )
+    # Subtle archival specimen baseline
+    parts.append(
+        f'<line x1="{w * 0.24:.1f}" y1="{base_y:.1f}" x2="{w * 0.76:.1f}" y2="{base_y:.1f}" '
+        f'stroke="{sub}" stroke-width="1.0" opacity="0.7"/>'
+    )
     return _svg_doc(w, h, "", "".join(parts))
 
 
@@ -557,36 +622,95 @@ def _editorial_architecture(
 def _synthwave_horizon(
     w: int, h: int, acc: str, acc2: str, sub: str, surf: str, txt: str, seed: int, det: int, v: int
 ) -> str:
-    cx, hy = w * 0.5, h * 0.54
-    sr = min(w, h) * 0.24
+    cx, hy = w * 0.5, h * 0.58
+    sr = min(w, h) * 0.25
     defs = (
+        f'<linearGradient id="sw_sky_{seed}" x1="0%" y1="0%" x2="0%" y2="100%">'
+        f'<stop offset="0%" stop-color="{surf}" stop-opacity="0.05"/>'
+        f'<stop offset="52%" stop-color="{acc2}" stop-opacity="0.24"/>'
+        f'<stop offset="100%" stop-color="{acc}" stop-opacity="0.42"/>'
+        "</linearGradient>"
         f'<linearGradient id="sw_sun_{seed}" x1="0%" y1="0%" x2="0%" y2="100%">'
-        f'<stop offset="0%" stop-color="{acc}"/><stop offset="100%" stop-color="{acc2}"/>'
+        '<stop offset="0%" stop-color="#FDE047"/>'
+        f'<stop offset="42%" stop-color="{acc}"/>'
+        '<stop offset="76%" stop-color="#F43F5E"/>'
+        f'<stop offset="100%" stop-color="{acc2}"/>'
+        "</linearGradient>"
+        f'<linearGradient id="sw_mtn_{seed}" x1="0%" y1="0%" x2="0%" y2="100%">'
+        f'<stop offset="0%" stop-color="{acc2}" stop-opacity="0.75"/>'
+        f'<stop offset="100%" stop-color="{surf}" stop-opacity="0.96"/>'
         "</linearGradient>"
     )
     parts: list[str] = [
-        f'<circle cx="{cx:.1f}" cy="{hy - sr * 0.25:.1f}" r="{sr:.1f}" fill="url(#sw_sun_{seed})"/>'
+        # Sunset sky glow band above horizon
+        f'<rect x="0" y="0" width="{w}" height="{hy:.1f}" fill="url(#sw_sky_{seed})"/>',
     ]
-    for s in range(4):
-        sy = hy - sr * 0.05 - s * 10
+    # Crisp starfield in upper sky
+    for i in range(10 + det * 4):
+        sx = ((i * 97 + seed * 31) % 94 + 3) / 100.0 * w
+        sy = ((i * 53 + seed * 17) % 36 + 4) / 100.0 * h
+        parts.append(
+            f'<circle cx="{sx:.1f}" cy="{sy:.1f}" r="{1.0 + (i % 2) * 0.6:.1f}" '
+            f'fill="{txt}" opacity="{0.35 + (i % 3) * 0.2:.2f}"/>'
+        )
+    # Multi-stop sunset sun disc + progressive horizon scanline slices
+    sun_cy = hy - sr * 0.34
+    parts.append(
+        f'<circle cx="{cx:.1f}" cy="{sun_cy:.1f}" r="{sr * 1.18:.1f}" '
+        f'fill="{acc}" fill-opacity="0.14"/>'
+        f'<circle cx="{cx:.1f}" cy="{sun_cy:.1f}" r="{sr:.1f}" fill="url(#sw_sun_{seed})"/>'
+    )
+    for s in range(5):
+        sy = hy - sr * 0.04 - s * (sr * 0.14)
         parts.append(
             f'<line x1="{cx - sr:.1f}" y1="{sy:.1f}" x2="{cx + sr:.1f}" y2="{sy:.1f}" '
-            f'stroke="{surf}" stroke-width="{2.2 + s * 0.6:.1f}"/>'
+            f'stroke="{surf}" stroke-width="{2.0 + (4 - s) * 0.9:.1f}"/>'
         )
-    # Perspective grid floor
+    # Far + near low-poly faceted mountain ridge silhouettes behind the horizon
+    far_pts = [
+        (0.0, hy),
+        (w * 0.10, hy - h * 0.12),
+        (w * 0.22, hy - h * 0.06),
+        (w * 0.34, hy - h * 0.18),
+        (w * 0.46, hy - h * 0.05),
+        (w * 0.58, hy - h * 0.09),
+        (w * 0.72, hy - h * 0.17),
+        (w * 0.86, hy - h * 0.08),
+        (w * 0.94, hy - h * 0.13),
+        (float(w), hy),
+    ]
+    far_str = " ".join(f"{px:.1f},{py:.1f}" for px, py in far_pts)
     parts.append(
-        f'<line x1="0" y1="{hy:.1f}" x2="{w}" y2="{hy:.1f}" stroke="{acc}" stroke-width="2.2"/>'
+        f'<polygon points="{far_str}" fill="{surf}" fill-opacity="0.72" '
+        f'stroke="{acc2}" stroke-width="1.1" opacity="0.85"/>'
     )
-    for k in range(1, 5 + det):
-        gy = hy + (h - hy) * ((k / (5 + det)) ** 1.6)
+    near_peaks = [
+        (0.0, hy, w * 0.14, hy - h * 0.15, w * 0.28, hy),
+        (w * 0.18, hy, w * 0.32, hy - h * 0.11, w * 0.44, hy),
+        (w * 0.56, hy, w * 0.70, hy - h * 0.13, w * 0.84, hy),
+        (w * 0.74, hy, w * 0.88, hy - h * 0.16, float(w), hy),
+    ]
+    for x0, y0, xp, yp, x1, y1 in near_peaks:
+        parts.append(
+            f'<polygon points="{x0:.1f},{y0:.1f} {xp:.1f},{yp:.1f} {x1:.1f},{y1:.1f}" '
+            f'fill="url(#sw_mtn_{seed})" stroke="{acc}" stroke-width="1.25"/>'
+            f'<polygon points="{xp:.1f},{yp:.1f} {x1:.1f},{y1:.1f} {(xp + x1) * 0.5:.1f},{y1:.1f}" '
+            f'fill="{surf}" fill-opacity="0.45"/>'
+        )
+    # Perspective neon grid floor
+    parts.append(
+        f'<line x1="0" y1="{hy:.1f}" x2="{w}" y2="{hy:.1f}" stroke="{acc}" stroke-width="2.4"/>'
+    )
+    for k in range(1, 6 + det):
+        gy = hy + (h - hy) * ((k / (6 + det)) ** 1.65)
         parts.append(
             f'<line x1="0" y1="{gy:.1f}" x2="{w}" y2="{gy:.1f}" stroke="{acc2}" '
-            'stroke-width="1.1" opacity="0.65"/>'
+            f'stroke-width="1.15" opacity="{0.35 + 0.45 * (k / (6 + det)):.2f}"/>'
         )
-    for k in range(-4, 5):
+    for k in range(-5, 6):
         parts.append(
-            f'<line x1="{cx + k * 28:.1f}" y1="{hy:.1f}" x2="{cx + k * 140:.1f}" y2="{h}" '
-            f'stroke="{acc}" stroke-width="1.1" opacity="0.55"/>'
+            f'<line x1="{cx + k * 24:.1f}" y1="{hy:.1f}" x2="{cx + k * 145:.1f}" y2="{h}" '
+            f'stroke="{acc}" stroke-width="1.1" opacity="0.58"/>'
         )
     return _svg_doc(w, h, defs, "".join(parts))
 

@@ -216,6 +216,23 @@ class Scene:
         landscape = w > h
         pad = 44 if landscape else 56
 
+        frame_blocks = [
+            blk for blk in self.blocks if isinstance(blk, (DraftingFrame, DoubleBorderFrame))
+        ]
+        flow_blocks = [
+            blk for blk in self.blocks if not isinstance(blk, (DraftingFrame, DoubleBorderFrame))
+        ]
+        pad_top = pad
+        pad_right = pad
+        pad_bottom = pad
+        pad_left = pad
+        for fblk in frame_blocks:
+            ft, fr, fb, fl = fblk.safe_area_insets()
+            pad_top = max(pad_top, ft)
+            pad_right = max(pad_right, fr)
+            pad_bottom = max(pad_bottom, fb)
+            pad_left = max(pad_left, fl)
+
         motif_html = ""
         if self.motif:
             mk = self.motif.get("kind", "orbital_arcs")
@@ -223,8 +240,10 @@ class Scene:
             mh = int(self.motif.get("height", mw))
             mop = float(self.motif.get("opacity", 0.22))
             mblend = str(self.motif.get("blend", "screen"))
+            m_top = pad_top if frame_blocks else -24
+            m_right = pad_right if frame_blocks else -32
             motif_html = (
-                '<div style="position:absolute;right:-32px;top:-24px;'
+                f'<div style="position:absolute;right:{m_right}px;top:{m_top}px;'
                 'pointer-events:none;z-index:1;">'
                 f'<os-motif kind="{mk}" width="{mw}" height="{mh}" '
                 f'opacity="{mop:.2f}" blend="{mblend}" /></div>'
@@ -237,7 +256,8 @@ class Scene:
             sblend = str(self.shader.get("blend", "multiply"))
             shader_html = f'<os-shader kind="{sk}" opacity="{sop:.2f}" blend="{sblend}" />'
 
-        rendered_blocks = [blk.to_html(landscape=landscape) for blk in self.blocks]
+        frame_html = "".join(blk.to_html(landscape=landscape) for blk in frame_blocks)
+        rendered_blocks = [blk.to_html(landscape=landscape) for blk in flow_blocks]
         if landscape and len(rendered_blocks) >= 3:
             # True 2-column responsive reflow for landscape (16:9) targets.
             top_html = rendered_blocks[0]
@@ -254,9 +274,12 @@ class Scene:
             body_html = "".join(rendered_blocks)
 
         markup = (
-            f'<div class="relative w-full h-full overflow-hidden flex flex-col '
-            f'justify-between bg-primary" style="padding:{pad}px;gap:{18 if landscape else 24}px;">'
+            '<div class="relative w-full h-full overflow-hidden flex flex-col '
+            'justify-between bg-primary" '
+            f'style="padding:{pad_top}px {pad_right}px {pad_bottom}px {pad_left}px;'
+            f'gap:{18 if landscape else 24}px;box-sizing:border-box;">'
             f"{motif_html}"
+            f"{frame_html}"
             f'<div class="flex flex-col justify-between h-full" '
             f'style="position:relative;z-index:10;gap:{16 if landscape else 22}px;">'
             f"{body_html}</div>"
