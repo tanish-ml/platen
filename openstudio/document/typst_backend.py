@@ -556,7 +556,7 @@ def compile_document_pdf(doc: Document) -> bytes:
                 elif isinstance(blk, MetricStrip):
                     cols = max(1, len(blk.metrics))
                     cards = [
-                        '#block(fill: rgb("#F8FAFC"), stroke: 0.75pt + rgb("#CBD5E1"), '
+                        'block(fill: rgb("#F8FAFC"), stroke: 0.75pt + rgb("#CBD5E1"), '
                         f'inset: 8pt, radius: 4pt)[#text(size: 8.5pt, fill: rgb("#64748B"))'
                         f"[{_typst_escape(lbl)}]\\ "
                         f'#text(size: 15pt, weight: "bold")[{_typst_escape(val)}]\\ '

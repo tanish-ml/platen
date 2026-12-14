@@ -573,6 +573,52 @@ class _ChartTagRenderer:
                 style=style,
             )
             svg_str = cm.to_svg()
+        elif chart_type == "slope":
+            from openstudio.charts.editorial import SlopeChart
+
+            if isinstance(payload, Mapping) and "labels" in payload:
+                s_labels = [str(x) for x in payload["labels"]]
+                s_left = [float(x) for x in payload.get("left", [])]
+                s_right = [float(x) for x in payload.get("right", [])]
+            else:
+                s_labels = ["Alpha", "Beta", "Gamma"]
+                s_left = [42.0, 68.0, 55.0]
+                s_right = [84.0, 72.0, 91.0]
+            svg_str = SlopeChart(
+                labels=s_labels,
+                left_values=s_left,
+                right_values=s_right,
+                left_title=attrs.get("left-title", "Before"),
+                right_title=attrs.get("right-title", "After"),
+                title=title,
+                value_format=attrs.get("value-format") or None,
+                width=w,
+                height=h,
+                style=style,
+                transparent_bg=transparent,
+            ).to_svg()
+        elif chart_type == "heatmap":
+            from openstudio.charts.editorial import Heatmap
+
+            if isinstance(payload, Mapping) and "matrix" in payload:
+                mat = [[float(v) for v in row] for row in payload["matrix"]]
+                xl = [str(x) for x in payload.get("x_labels", [])]
+                yl = [str(y) for y in payload.get("y_labels", [])]
+            else:
+                mat = [[0.9, 0.4, 0.2], [0.3, 0.8, 0.5], [0.1, 0.6, 0.95]]
+                xl = ["Q1", "Q2", "Q3"]
+                yl = ["R1", "R2", "R3"]
+            svg_str = Heatmap(
+                matrix=mat,
+                x_labels=xl,
+                y_labels=yl,
+                title=title,
+                value_format=attrs.get("value-format", "{v:.1f}"),
+                width=w,
+                height=h,
+                style=style,
+                transparent_bg=transparent,
+            ).to_svg()
         elif chart_type == "donut":
             if isinstance(payload, Mapping) and "labels" in payload and "values" in payload:
                 labels = [str(x) for x in payload["labels"]]
@@ -821,9 +867,81 @@ class _ImageTagRenderer:
 # Central Registry & Expansion Pipeline
 # ---------------------------------------------------------------------------
 
+
+class _IllustrationTagRenderer:
+    """Render ``<os-illustration kind="..." seed="42" detail="medium" ... />`` as SVG."""
+
+    def render(
+        self,
+        attrs: Mapping[str, str],
+        inner_html: str,
+        style: Style,
+        context: TagRenderContext,
+    ) -> TagRenderResult:
+        del inner_html
+        from openstudio.illustrations.library import (
+            DetailLevel,
+            is_known_illustration,
+            render_illustration_svg,
+            suggest_illustrations,
+        )
+
+        kind = attrs.get("kind", "orbital_trajectory").strip().lower().replace("-", "_")
+        w = _as_int(attrs, "width", min(context.width, 520), lo=64, hi=2400)
+        h = _as_int(attrs, "height", min(context.height, 420), lo=64, hi=2400)
+        seed = _as_int(attrs, "seed", 42, lo=0, hi=999999)
+        variant = _as_int(attrs, "variant", 0, lo=0, hi=99)
+        raw_detail = attrs.get("detail", "medium").strip().lower()
+        detail: DetailLevel = (
+            raw_detail if raw_detail in ("low", "medium", "high") else "medium"  # type: ignore[assignment]
+        )
+        accent = attrs.get("accent") or attrs.get("color") or None
+        css_class = attrs.get("class", "")
+        extra_style = attrs.get("style", "")
+
+        unknown = not is_known_illustration(kind)
+        suggestions = suggest_illustrations(kind, n=3) if unknown else []
+        eff_kind = "orbital_trajectory" if unknown else kind
+        svg = render_illustration_svg(
+            eff_kind,
+            width=w,
+            height=h,
+            style=style,
+            seed=seed,
+            detail=detail,
+            variant=variant,
+            accent=accent,
+        )
+        assert svg is not None
+        meta: dict[str, Any] = {"kind": eff_kind, "detail": detail, "seed": seed}
+        warn_attr = ""
+        if unknown:
+            warn_attr = (
+                f' data-os-unknown-illustration="{html_lib.escape(kind)}" '
+                f'data-os-illustration-suggestions="{html_lib.escape(",".join(suggestions))}"'
+            )
+            meta["warning"] = {
+                "code": "OS-W207",
+                "slug": "UnknownIllustration",
+                "requested": kind,
+                "suggestions": suggestions,
+                "message": (
+                    f"OS-W207 [UnknownIllustration]: unknown illustration {kind!r}; "
+                    f"did you mean {', '.join(repr(s) for s in suggestions)}?"
+                ),
+            }
+        wrap = (
+            f'<div class="os-illustration {html_lib.escape(css_class)}"'
+            f' data-os-illustration-kind="{html_lib.escape(eff_kind)}"{warn_attr} '
+            f'style="display:inline-block;width:{w}px;height:{h}px;{extra_style}">{svg}</div>'
+        )
+        return TagRenderResult(html=wrap, width=w, height=h, kind="svg", metadata=meta)
+
+
 _TAG_REGISTRY: dict[str, TagRenderer] = {
     "icon": _IconTagRenderer(),
     "motif": _MotifTagRenderer(),
+    "illustration": _IllustrationTagRenderer(),
     "boolean": _BooleanTagRenderer(),
     "shader": _ShaderTagRenderer(),
     "chart": _ChartTagRenderer(),
@@ -935,6 +1053,7 @@ def collect_unknown_icon_warnings(markup: str) -> list[dict[str, Any]]:
 
 def tag_schema_summary() -> dict[str, Any]:
     """Return an auto-generated schema manifest of all ``<os-*>`` tags, motifs, and icons."""
+    from openstudio.illustrations.library import list_illustrations
     from openstudio.motifs.library import list_motifs
     from openstudio.packs.icons import list_builtin_icons
 
@@ -965,6 +1084,21 @@ def tag_schema_summary() -> dict[str, Any]:
             "example": (
                 '<os-motif kind="orbital_rings" width="360" height="360" '
                 'opacity="0.24" role="backdrop" />'
+            ),
+        },
+        "os-illustration": {
+            "attributes": {
+                "kind": "str (one of 22 multi-layered SVG hero illustrations)",
+                "width": "int px (default <= 520)",
+                "height": "int px (default <= 420)",
+                "seed": "int (default 42)",
+                "detail": "'low' | 'medium' | 'high' (default 'medium')",
+                "variant": "int (default 0)",
+                "accent": "optional hex color override",
+            },
+            "example": (
+                '<os-illustration kind="black_hole_lensing" width="480" '
+                'height="360" detail="medium" />'
             ),
         },
         "os-boolean": {
@@ -1037,6 +1171,7 @@ def tag_schema_summary() -> dict[str, Any]:
         "registered_tags": registered,
         "tags": tag_specs,
         "valid_motifs": list(list_motifs()),
+        "valid_illustrations": list(list_illustrations()),
         "valid_icons": list(list_builtin_icons()),
     }
 

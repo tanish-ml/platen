@@ -1,11 +1,11 @@
-# OpenStudio (`openstudio-design`) v3.0-rc
+# OpenStudio (`openstudio-design`) v3.5-rc
 
 > **The Headless, Deterministic Design Compiler for AI Agents — unifying `SpatialAST` + transactional `auto_fix()`, native `typst-py` + offline `mitex` PDF publishing, declarative `Scene.from_spec()` blocks, `<os-*>` HTML-Native Bridge, vector SVG charts (`FacetGrid`, confidence bands, dual Y-axes), 36 offline SVG motifs, analytical spring/stagger `openstudio.motion`, and zero-install `uvx openstudio-design-mcp` ($\le$ 150 MB headless core).**
 
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB.svg)](pyproject.toml)
 [![Typing: mypy --strict](https://img.shields.io/badge/mypy-strict-2A6DB2.svg)](pyproject.toml)
-[![Benchmark](https://img.shields.io/badge/AI_Benchmark-46%2F46_(100%25)-22C55E.svg)](BENCHMARK_REPORT.md)
+[![Benchmark](https://img.shields.io/badge/AI_Benchmark-56%2F56_(100%25)-22C55E.svg)](BENCHMARK_REPORT.md)
 
 *(Note: Distributed on PyPI as `openstudio-design` with Python import `openstudio` — distinct from the U.S. DOE OpenStudio building-energy modeling toolkit.)*
 

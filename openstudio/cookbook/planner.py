@@ -82,6 +82,7 @@ class DesignPlan:
             "tag_guidance": {
                 "registered_tags": summary["registered_tags"],
                 "valid_motifs": summary["valid_motifs"],
+                "valid_illustrations": summary["valid_illustrations"],
                 "valid_icons": summary["valid_icons"],
             },
         }

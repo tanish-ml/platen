@@ -319,6 +319,11 @@ class BarChart:
     y_max: float | None = None
     y_auto_domain: bool = False
     clamp_zero: bool = True
+    y_format: str | None = None
+    secondary_y_format: str | None = None
+    hlines: list[dict[str, Any]] = field(default_factory=list)
+    vlines: list[dict[str, Any]] = field(default_factory=list)
+    vspans: list[dict[str, Any]] = field(default_factory=list)
     show_legend: bool | None = None
     annotations: list[dict[str, Any]] = field(default_factory=list)
     direct_labels: bool = False
@@ -342,6 +347,11 @@ class BarChart:
         y_max: float | None = None,
         y_auto_domain: bool = False,
         clamp_zero: bool = True,
+        y_format: str | None = None,
+        secondary_y_format: str | None = None,
+        hlines: list[dict[str, Any]] | None = None,
+        vlines: list[dict[str, Any]] | None = None,
+        vspans: list[dict[str, Any]] | None = None,
         show_legend: bool | None = None,
         annotations: list[dict[str, Any]] | None = None,
         direct_labels: bool = False,
@@ -362,6 +372,11 @@ class BarChart:
             y_max=y_max,
             y_auto_domain=y_auto_domain,
             clamp_zero=clamp_zero,
+            y_format=y_format,
+            secondary_y_format=secondary_y_format,
+            hlines=list(hlines) if hlines else [],
+            vlines=list(vlines) if vlines else [],
+            vspans=list(vspans) if vspans else [],
             show_legend=show_legend,
             annotations=list(annotations) if annotations else [],
             direct_labels=direct_labels,
@@ -524,6 +539,11 @@ class LineChart:
     y_max: float | None = None
     y_auto_domain: bool = False
     clamp_zero: bool = True
+    y_format: str | None = None
+    secondary_y_format: str | None = None
+    hlines: list[dict[str, Any]] = field(default_factory=list)
+    vlines: list[dict[str, Any]] = field(default_factory=list)
+    vspans: list[dict[str, Any]] = field(default_factory=list)
     show_legend: bool | None = None
     annotations: list[dict[str, Any]] = field(default_factory=list)
     direct_labels: bool = False
@@ -550,6 +570,11 @@ class LineChart:
         y_max: float | None = None,
         y_auto_domain: bool = False,
         clamp_zero: bool = True,
+        y_format: str | None = None,
+        secondary_y_format: str | None = None,
+        hlines: list[dict[str, Any]] | None = None,
+        vlines: list[dict[str, Any]] | None = None,
+        vspans: list[dict[str, Any]] | None = None,
         show_legend: bool | None = None,
         annotations: list[dict[str, Any]] | None = None,
         direct_labels: bool = False,
@@ -573,6 +598,11 @@ class LineChart:
             y_max=y_max,
             y_auto_domain=y_auto_domain,
             clamp_zero=clamp_zero,
+            y_format=y_format,
+            secondary_y_format=secondary_y_format,
+            hlines=list(hlines) if hlines else [],
+            vlines=list(vlines) if vlines else [],
+            vspans=list(vspans) if vspans else [],
             show_legend=show_legend,
             annotations=list(annotations) if annotations else [],
             direct_labels=direct_labels,

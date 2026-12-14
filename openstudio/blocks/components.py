@@ -346,6 +346,162 @@ class FooterBar:
         )
 
 
+@dataclass(frozen=True, slots=True)
+class AsymmetricGrid:
+    """Swiss 2-column / golden-ratio asymmetric split container."""
+
+    left_html: str
+    right_html: str
+    ratio: str = "1.618fr 1fr"
+    gap: int = 24
+
+    def to_html(self, *, landscape: bool = False) -> str:
+        """Render asymmetric 2-column grid HTML."""
+        cols = self.ratio if landscape or self.ratio else "1.618fr 1fr"
+        return (
+            f'<section class="grid" style="grid-template-columns:{_esc(cols)};'
+            f'gap:{int(self.gap)}px;align-items:start;">'
+            f"<div>{self.left_html}</div><div>{self.right_html}</div></section>"
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class HeroIllustrationBlock:
+    """Wraps ``<os-illustration>`` with optional caption, scale bar, and coordinate tag."""
+
+    kind: str = "orbital_trajectory"
+    caption: str = ""
+    scale_bar: str = ""
+    coord_tag: str = ""
+    width: int = 480
+    height: int = 340
+    seed: int = 42
+    detail: str = "medium"
+
+    def to_html(self, *, landscape: bool = False) -> str:
+        """Render hero illustration showcase card HTML."""
+        del landscape
+        tag = (
+            f'<div class="font-mono text-xs text-accent uppercase">{_esc(self.coord_tag)}</div>'
+            if self.coord_tag
+            else ""
+        )
+        scale = (
+            f'<span class="font-mono text-xs text-secondary">{_esc(self.scale_bar)}</span>'
+            if self.scale_bar
+            else ""
+        )
+        cap = (
+            f'<div class="text-sm text-secondary mt-2">{_esc(self.caption)}</div>'
+            if self.caption
+            else ""
+        )
+        return (
+            '<section class="p-4 rounded-card bg-surface border-subtle flex flex-col items-center">'
+            f'<div class="w-full flex justify-between items-center mb-2">{tag}{scale}</div>'
+            f'<os-illustration kind="{_esc(self.kind)}" width="{int(self.width)}" '
+            f'height="{int(self.height)}" seed="{int(self.seed)}" detail="{_esc(self.detail)}" />'
+            f"{cap}</section>"
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class ChartPanel:
+    """Wraps vector ``<os-chart>`` with eyebrow, key-finding callout, and source footnote."""
+
+    chart_type: str = "line"
+    data: dict[str, Any] | None = None
+    eyebrow: str = ""
+    title: str = ""
+    finding: str = ""
+    source: str = ""
+    width: int = 680
+    height: int = 300
+
+    def to_html(self, *, landscape: bool = False) -> str:
+        """Render editorial chart panel HTML."""
+        import json
+
+        del landscape
+        payload_json = json.dumps(self.data) if self.data is not None else ""
+        eyebrow_html = (
+            f'<div class="font-mono text-xs uppercase text-accent mb-1">{_esc(self.eyebrow)}</div>'
+            if self.eyebrow
+            else ""
+        )
+        finding_html = (
+            f'<div class="text-sm text-primary font-semibold mb-2">{_esc(self.finding)}</div>'
+            if self.finding
+            else ""
+        )
+        source_html = (
+            f'<div class="font-mono text-xs text-secondary mt-2">{_esc(self.source)}</div>'
+            if self.source
+            else ""
+        )
+        return (
+            '<section class="p-4 rounded-card bg-surface border-subtle">'
+            f"{eyebrow_html}{finding_html}"
+            f'<os-chart type="{_esc(self.chart_type)}" title="{_esc(self.title)}" '
+            f'width="{int(self.width)}" height="{int(self.height)}" y-auto="true">'
+            f"{payload_json}</os-chart>{source_html}</section>"
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class DraftingFrame:
+    """ISO blueprint border overlay with ``A1-D6`` grid coordinates and title block."""
+
+    title_block: str = "OPENSTUDIO ISO-A4"
+    code: str = "DWG-01"
+    scale: str = "1:1"
+
+    def to_html(self, *, landscape: bool = False) -> str:
+        """Render ISO drafting frame overlay HTML."""
+        del landscape
+        return (
+            '<div style="position:absolute;inset:14px;border:1.5px solid var(--os-border-subtle);'
+            'pointer-events:none;z-index:20;">'
+            '<div style="position:absolute;top:6px;left:12px;right:12px;display:flex;'
+            "justify-content:space-between;font-family:var(--os-font-mono);font-size:10px;"
+            'color:var(--os-text-secondary);opacity:0.75;">'
+            "<span>A1</span><span>B2</span><span>C3</span><span>D4</span><span>E5</span>"
+            "<span>F6</span></div>"
+            '<div style="position:absolute;bottom:0;right:0;border-top:1.5px solid '
+            "var(--os-border-subtle);border-left:1.5px solid var(--os-border-subtle);"
+            "padding:6px 12px;font-family:var(--os-font-mono);font-size:10px;"
+            'color:var(--os-text-secondary);background:var(--os-bg-primary);">'
+            f"{_esc(self.title_block)} // {_esc(self.code)} // SCALE {_esc(self.scale)}</div></div>"
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class DoubleBorderFrame:
+    """Stepped Art Deco / archival print double-rule frame overlay."""
+
+    label: str = ""
+    inset: int = 16
+
+    def to_html(self, *, landscape: bool = False) -> str:
+        """Render double-rule archival frame overlay HTML."""
+        del landscape
+        outer = int(self.inset)
+        inner = outer + 6
+        lbl = (
+            f'<span style="position:absolute;top:-9px;left:50%;transform:translateX(-50%);'
+            f"padding:0 10px;background:var(--os-bg-primary);font-family:var(--os-font-mono);"
+            f'font-size:10px;letter-spacing:2px;color:var(--os-accent);">{_esc(self.label)}</span>'
+            if self.label
+            else ""
+        )
+        return (
+            f'<div style="position:absolute;inset:{outer}px;'
+            f'border:2px solid var(--os-accent);pointer-events:none;z-index:20;">{lbl}</div>'
+            f'<div style="position:absolute;inset:{inner}px;'
+            f'border:1px solid var(--os-border-subtle);pointer-events:none;z-index:20;"></div>'
+        )
+
+
 BLOCK_REGISTRY: dict[str, type[Any]] = {
     "EditorialMasthead": EditorialMasthead,
     "SplitHero": SplitHero,
@@ -359,17 +515,27 @@ BLOCK_REGISTRY: dict[str, type[Any]] = {
     "GalleryStrip": GalleryStrip,
     "QuotePanel": QuotePanel,
     "FooterBar": FooterBar,
+    "AsymmetricGrid": AsymmetricGrid,
+    "HeroIllustrationBlock": HeroIllustrationBlock,
+    "ChartPanel": ChartPanel,
+    "DraftingFrame": DraftingFrame,
+    "DoubleBorderFrame": DoubleBorderFrame,
 }
 
 __all__ = [
     "BLOCK_REGISTRY",
+    "AsymmetricGrid",
     "BentoGrid",
     "CalloutBanner",
+    "ChartPanel",
     "ComparisonTable",
+    "DoubleBorderFrame",
+    "DraftingFrame",
     "EditorialMasthead",
     "EquationCard",
     "FooterBar",
     "GalleryStrip",
+    "HeroIllustrationBlock",
     "MetricRow",
     "QuotePanel",
     "SpecGrid",

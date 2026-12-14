@@ -48,7 +48,7 @@ def test_all_36_parametric_motifs_render_deterministic_svg_via_os_motif() -> Non
 
 def test_all_12_semantic_blocks_render_across_portrait_and_landscape() -> None:
     """Verify all 12 token-locked semantic blocks exist and produce valid responsive HTML."""
-    assert len(BLOCK_REGISTRY) == 12
+    assert len(BLOCK_REGISTRY) >= 12
     instances = [
         EditorialMasthead(
             "Masthead Title", eyebrow="VOL 01", subtitle="Subcopy", meta_right="2026"

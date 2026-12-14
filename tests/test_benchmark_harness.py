@@ -13,9 +13,9 @@ pytestmark = pytest.mark.slow
 
 
 def test_offline_oracle_benchmark_suite_and_report(tmp_path: Path) -> None:
-    """Verify all 46 tasks pass with OfflineOracleProvider and produce BENCHMARK_REPORT.md."""
+    """Verify all 56 tasks pass with OfflineOracleProvider and produce BENCHMARK_REPORT.md."""
     tasks = get_benchmark_tasks()
-    assert len(tasks) == 46
+    assert len(tasks) == 56
     assert {t.category for t in tasks} == {
         "Canvas",
         "Document",
@@ -28,11 +28,12 @@ def test_offline_oracle_benchmark_suite_and_report(tmp_path: Path) -> None:
         "v2.0 Charts & Manim",
         "v2.0 Markdown & QA",
         "v3.0 Spatial Compiler & Blocks",
+        "v3.5 Craft & Determinism",
     }
 
     runner = BenchmarkRunner(provider=OfflineOracleProvider())
     results = runner.run_all(tasks)
-    assert len(results) == 46
+    assert len(results) == 56
     assert all(r.repaired_pass for r in results)
 
     # Confirm genuine self-repair occurred on error-seeded tasks.
@@ -50,4 +51,4 @@ def test_offline_oracle_benchmark_suite_and_report(tmp_path: Path) -> None:
     report_path = runner.write_markdown_report(results, tmp_path / "BENCHMARK_REPORT.md")
     text = report_path.read_text(encoding="utf-8")
     assert "# OpenStudio LLM Benchmark Report" in text
-    assert "46/46 (100.0%)" in text
+    assert "56/56 (100.0%)" in text

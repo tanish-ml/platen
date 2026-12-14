@@ -9,13 +9,18 @@ from pathlib import Path
 from typing import Any
 
 from openstudio.blocks.components import (
+    AsymmetricGrid,
     BentoGrid,
     CalloutBanner,
+    ChartPanel,
     ComparisonTable,
+    DoubleBorderFrame,
+    DraftingFrame,
     EditorialMasthead,
     EquationCard,
     FooterBar,
     GalleryStrip,
+    HeroIllustrationBlock,
     MetricRow,
     QuotePanel,
     SpecGrid,
@@ -94,6 +99,47 @@ def _build_block_from_dict(raw: Mapping[str, Any]) -> Any:
             left=str(raw.get("left", "")),
             center=str(raw.get("center", "")),
             right=str(raw.get("right", "")),
+        )
+    if btype == "AsymmetricGrid":
+        return AsymmetricGrid(
+            left_html=str(raw.get("left_html", "")),
+            right_html=str(raw.get("right_html", "")),
+            ratio=str(raw.get("ratio", "1.618fr 1fr")),
+            gap=int(raw.get("gap", 24)),
+        )
+    if btype == "HeroIllustrationBlock":
+        return HeroIllustrationBlock(
+            kind=str(raw.get("kind", "orbital_trajectory")),
+            caption=str(raw.get("caption", "")),
+            scale_bar=str(raw.get("scale_bar", "")),
+            coord_tag=str(raw.get("coord_tag", "")),
+            width=int(raw.get("width", 480)),
+            height=int(raw.get("height", 340)),
+            seed=int(raw.get("seed", 42)),
+            detail=str(raw.get("detail", "medium")),
+        )
+    if btype == "ChartPanel":
+        raw_data = raw.get("data")
+        return ChartPanel(
+            chart_type=str(raw.get("chart_type", "line")),
+            data=dict(raw_data) if isinstance(raw_data, Mapping) else None,
+            eyebrow=str(raw.get("eyebrow", "")),
+            title=str(raw.get("title", "")),
+            finding=str(raw.get("finding", "")),
+            source=str(raw.get("source", "")),
+            width=int(raw.get("width", 680)),
+            height=int(raw.get("height", 300)),
+        )
+    if btype == "DraftingFrame":
+        return DraftingFrame(
+            title_block=str(raw.get("title_block", "OPENSTUDIO ISO-A4")),
+            code=str(raw.get("code", "DWG-01")),
+            scale=str(raw.get("scale", "1:1")),
+        )
+    if btype == "DoubleBorderFrame":
+        return DoubleBorderFrame(
+            label=str(raw.get("label", "")),
+            inset=int(raw.get("inset", 16)),
         )
     raise ValueError(f"Unknown block type {btype!r} in Scene.from_spec().")
 
@@ -261,6 +307,79 @@ class Scene:
             w, h = ASPECT_PRESETS.get(target, (self.width, self.height))
             out[target] = self.render_canvas(width=w, height=h)
         return out
+
+    def to_document(self, *, size: str = "A4", title: str | None = None) -> Any:
+        """Compile this ``Scene`` into a multi-page ``Document`` for Typst PDF export."""
+        from openstudio.charts.core import BarChart, LineChart
+        from openstudio.document.doc import Document
+
+        doc_title = title or self.id.replace("_", " ").title()
+        doc = Document(size=size, title=doc_title)
+        with doc.transaction(f"scene_to_doc_{self.id}"):
+            for blk in self.blocks:
+                if isinstance(blk, (EditorialMasthead, SplitHero)):
+                    doc.add_heading(blk.title, level=1)
+                    if blk.subtitle:
+                        doc.add_paragraph(blk.subtitle)
+                elif isinstance(blk, MetricRow):
+                    doc.add_metric_strip(list(blk.metrics))
+                elif isinstance(blk, ComparisonTable):
+                    doc.add_table(list(blk.headers), [list(r) for r in blk.rows])
+                elif isinstance(blk, BentoGrid):
+                    for card in blk.cards:
+                        doc.add_callout(
+                            title=str(card.get("title", "")),
+                            body=str(card.get("body", "")),
+                        )
+                elif isinstance(blk, QuotePanel):
+                    doc.add_callout(title=blk.attribution or "Quote", body=blk.quote)
+                elif isinstance(blk, CalloutBanner):
+                    doc.add_callout(title=blk.title, body=blk.body)
+                elif isinstance(blk, EquationCard):
+                    doc.add_paragraph(f"$${blk.tex}$$")
+                elif isinstance(blk, SpecGrid):
+                    doc.add_table(["Specification", "Value"], [[k, v] for k, v in blk.specs])
+                elif isinstance(blk, ChartPanel) and blk.data:
+                    if blk.chart_type == "bar":
+                        ch: Any = BarChart.from_df(
+                            blk.data,
+                            title=blk.title or None,
+                            y_auto_domain=True,
+                            style=self.style,
+                            width=640,
+                            height=300,
+                        )
+                    else:
+                        ch = LineChart.from_df(
+                            blk.data,
+                            title=blk.title or None,
+                            y_auto_domain=True,
+                            style=self.style,
+                            width=640,
+                            height=300,
+                        )
+                    doc.add_canvas_embed(ch, width=440.0, caption=blk.finding or blk.title or None)
+                elif isinstance(blk, HeroIllustrationBlock):
+                    hb_c = Canvas(
+                        blk.width,
+                        blk.height,
+                        background=self.style.palette.bg_primary,
+                        id=f"ill_{blk.kind}",
+                    )
+                    with hb_c.transaction("ill", validate_bounds=False):
+                        hb_c.add_html_block(
+                            f'<os-illustration kind="{blk.kind}" width="{blk.width}" '
+                            f'height="{blk.height}" seed="{blk.seed}" detail="{blk.detail}" />',
+                            x=0,
+                            y=0,
+                            width=blk.width,
+                            height=blk.height,
+                            style=self.style,
+                            audit_dom=False,
+                            id="ill_html",
+                        )
+                    doc.add_canvas_embed(hb_c, width=380.0, caption=blk.caption or None)
+        return doc
 
 
 __all__ = ["Scene"]

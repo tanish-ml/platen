@@ -267,10 +267,57 @@ def render_batch(
     )
 
 
+@dataclass(slots=True)
+class SessionTelemetry:
+    """Lightweight local friction & ergonomics telemetry tracker for agent sessions."""
+
+    tool_calls: int = 0
+    render_ms_total: float = 0.0
+    autofix_repairs: int = 0
+    unknown_icon_warnings: int = 0
+    os_errors: int = 0
+
+    def record(
+        self,
+        *,
+        render_ms: float = 0.0,
+        autofix_repairs: int = 0,
+        unknown_icon_warnings: int = 0,
+        os_errors: int = 0,
+    ) -> None:
+        """Record metrics from a single tool call or render pass."""
+        self.tool_calls += 1
+        self.render_ms_total += max(0.0, float(render_ms))
+        self.autofix_repairs += max(0, int(autofix_repairs))
+        self.unknown_icon_warnings += max(0, int(unknown_icon_warnings))
+        self.os_errors += max(0, int(os_errors))
+
+    def snapshot(self) -> dict[str, Any]:
+        """Return a JSON-serializable telemetry snapshot including global cache hit ratio."""
+        cstats = GLOBAL_RENDER_CACHE.stats()
+        hits = int(cstats.get("hits", 0))
+        misses = int(cstats.get("misses", 0))
+        total = hits + misses
+        ratio = round(hits / total, 4) if total > 0 else 0.0
+        return {
+            "tool_calls": self.tool_calls,
+            "render_ms": round(self.render_ms_total, 2),
+            "cache_hit_ratio": ratio,
+            "autofix_repairs": self.autofix_repairs,
+            "unknown_icon_warnings": self.unknown_icon_warnings,
+            "os_errors": self.os_errors,
+        }
+
+
+GLOBAL_TELEMETRY: SessionTelemetry = SessionTelemetry()
+
+
 __all__ = [
+    "GLOBAL_TELEMETRY",
     "TURN1_WARM_BUDGET_MS",
     "BatchItemResult",
     "BatchRenderReport",
+    "SessionTelemetry",
     "benchmark_turn1_render",
     "prewarm_browser_pool",
     "render_batch",

@@ -101,7 +101,59 @@ html, body {
 .border { border: 1px solid var(--os-border-subtle, #334155); }
 .border-subtle { border: var(--os-border-width, 1.5px) solid var(--os-border-subtle, #334155); }
 .shadow-card { box-shadow: var(--os-shadow-card, 0 10px 24px rgba(0, 0, 0, 0.3)); }
+h1, h2, .font-heading { text-wrap: balance; }
+.display-tight { letter-spacing: -0.025em; }
+.tabular-nums, table, td, th, .os-kpi-value { font-variant-numeric: tabular-nums; }
 """.strip()
+
+
+def apply_fit_text(markup: str, *, container_width: int, family: str = "sans") -> str:
+    """Auto-size ``data-os-fit="true"`` or ``.fit-text`` headings to fill ``container_width``."""
+    import re
+
+    from openstudio.core.fonts import FontStyle
+
+    fit_re = re.compile(
+        r"<(h[1-6]|div|p|span)\b([^>]*(?:data-os-fit\s*=\s*['\"]true['\"]|fit-text)[^>]*)>(.*?)</\1>",
+        flags=re.IGNORECASE | re.DOTALL,
+    )
+
+    def _fit_match(m: re.Match[str]) -> str:
+        tag, attrs, inner = m.group(1), m.group(2), m.group(3)
+        plain = re.sub(r"<[^>]+>", "", inner).strip()
+        if not plain:
+            return m.group(0)
+        min_m = re.search(r"""data-os-fit-min\s*=\s*['"](\d+)['"]""", attrs, flags=re.IGNORECASE)
+        max_m = re.search(r"""data-os-fit-max\s*=\s*['"](\d+)['"]""", attrs, flags=re.IGNORECASE)
+        lo = int(min_m.group(1)) if min_m else 18
+        hi = int(max_m.group(1)) if max_m else 96
+        target_w = max(80.0, float(container_width) - 96.0)
+        best = lo
+        while lo <= hi:
+            mid = (lo + hi) // 2
+            w_px = FontRegistry.measure_pil_text_width(
+                plain, family=family, style=FontStyle.BOLD, font_size=float(mid)
+            )
+            if w_px <= target_w:
+                best = mid
+                lo = mid + 1
+            else:
+                hi = mid - 1
+        tracking = "-0.025em" if best >= 48 else "-0.01em"
+        fit_css = f"font-size:{best}px;letter-spacing:{tracking};text-wrap:balance;"
+        if re.search(r"""\bstyle\s*=\s*['"]""", attrs, flags=re.IGNORECASE):
+            new_attrs = re.sub(
+                r"""(\bstyle\s*=\s*['"])([^'"]*)(['"])""",
+                rf"\1\2;{fit_css}\3",
+                attrs,
+                count=1,
+                flags=re.IGNORECASE,
+            )
+        else:
+            new_attrs = f'{attrs} style="{fit_css}"'
+        return f"<{tag}{new_attrs}>{inner}</{tag}>"
+
+    return fit_re.sub(_fit_match, markup)
 
 
 def audit_dom_nodes(
@@ -195,6 +247,10 @@ class HtmlBlock:
             height=self.height,
             datasets=self.datasets,
         )
+        if "data-os-fit" in expanded_markup.lower() or "fit-text" in expanded_markup.lower():
+            expanded_markup = apply_fit_text(
+                expanded_markup, container_width=self.width, family=st.typography.heading_font
+            )
         extra_vars = "\n".join(f"  {k}: {v};" for k, v in sorted(self.css_vars.items()))
         extra_block = f":root {{\n{extra_vars}\n}}\n" if extra_vars else ""
         autofix_tag = (

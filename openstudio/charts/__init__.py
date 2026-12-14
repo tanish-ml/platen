@@ -10,6 +10,7 @@ from openstudio.charts.core import (
     LineChart,
     Sparkline,
 )
+from openstudio.charts.editorial import Heatmap, SlopeChart, format_chart_value
 from openstudio.charts.ml import (
     ConfusionMatrix,
     FeatureImportance,
@@ -26,9 +27,12 @@ __all__ = [
     "FacetGrid",
     "FeatureImportance",
     "FlowDiagram",
+    "Heatmap",
     "LineChart",
     "ResidualPlot",
     "RocCurve",
+    "SlopeChart",
     "Sparkline",
     "dodge_label_positions",
+    "format_chart_value",
 ]

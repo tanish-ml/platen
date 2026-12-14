@@ -1087,6 +1087,196 @@ def get_benchmark_tasks() -> list[BenchmarkTask]:
             ),
             repaired_code="",
         ),
+        # --- v3.5 Craft, Determinism, Illustrations & Editorial Charts (10 tasks: V35_1-V35_10) ---
+        BenchmarkTask(
+            task_id="V35_1",
+            category="v3.5 Craft & Determinism",
+            title="Cross-Canvas id='main_html' Cache Isolation",
+            prompt=(
+                "Render two distinct Canvas instances sharing id='main_html' and return Canvas 2."
+            ),
+            verifier=lambda ns: _verify_canvas_non_uniform(ns, min_layers=1) and None,
+            turn1_code=(
+                "c1 = Canvas(480, 280, background='#0B1120', id='iso_1')\n"
+                "with c1.transaction('1'):\n"
+                "    c1.add_html_block('<div style=\"color:#38BDF8;\">ALPHA</div>', "
+                "x=0, y=0, width=480, height=280, id='main_html')\n"
+                "img1 = c1.render_image()\n"
+                "result = Canvas(480, 280, background='#FFFBEB', id='iso_2')\n"
+                "with result.transaction('2'):\n"
+                '    result.add_html_block(\'<div style="background:#FEF3C7;color:#92400E;">'
+                "BETA</div>', x=0, y=0, width=480, height=280, id='main_html')\n"
+                "assert diff_visual(img1, result.render_image()).diff_ratio > 0.10\n"
+            ),
+            repaired_code="",
+        ),
+        BenchmarkTask(
+            task_id="V35_2",
+            category="v3.5 Craft & Determinism",
+            title="Non-Negative Y-Axis Clamping & <os-chart> Inner JSON",
+            prompt="Verify non-negative LineChart clamping and inner-HTML <os-chart> JSON.",
+            verifier=lambda ns: _verify_canvas_non_uniform(ns, min_layers=1) and None,
+            turn1_code=(
+                "from openstudio.canvas.html_tags import expand_os_tags\n"
+                'out = expand_os_tags(\'<os-chart type="line" title="A &amp; B | C" '
+                'y-auto="true">{"x":["Q1","Q2"],"v":[0.0,100.0],}</os-chart>\')\n'
+                "assert '<svg' in out and '>-0.0<' not in out\n"
+                "lc = LineChart.from_df({'x':['A','B'],'v':[0.0,200.0]}, x='x', y=['v'], "
+                "y_auto_domain=True)\n"
+                "result = lc.render_canvas()\n"
+            ),
+            repaired_code="",
+        ),
+        BenchmarkTask(
+            task_id="V35_3",
+            category="v3.5 Craft & Determinism",
+            title="tag_schema_summary(), 40+ Offline Icons & OS-W206",
+            prompt="Verify tag_schema_summary(), distinct trending-down icon, and OS-W206 warning.",
+            verifier=lambda ns: _verify_canvas_non_uniform(ns, min_layers=1) and None,
+            turn1_code=(
+                "from openstudio.canvas.html_tags import (\n"
+                "    collect_unknown_icon_warnings, tag_schema_summary\n"
+                ")\n"
+                "s = tag_schema_summary()\n"
+                "assert len(s['valid_icons']) >= 35 and len(s['valid_illustrations']) >= 22\n"
+                "assert collect_unknown_icon_warnings('<os-icon name=\"no_such_icon\" />')[0]"
+                "['code'] == 'OS-W206'\n"
+                "result = Canvas(480, 260, background='#0B1120', id='v35_3')\n"
+                "with result.transaction('3'):\n"
+                '    result.add_html_block(\'<div><os-icon name="trending-down" size="28" />'
+                "</div>', x=0, y=0, width=480, height=260, id='i')\n"
+            ),
+            repaired_code="",
+        ),
+        BenchmarkTask(
+            task_id="V35_4",
+            category="v3.5 Craft & Determinism",
+            title="Foreground-Motif OS-E002 Detection & auto_fix() Softening",
+            prompt="Heal a foreground motif colliding with a headline via Canvas.auto_fix().",
+            verifier=lambda ns: _verify_canvas_non_uniform(ns, min_layers=2) and None,
+            turn1_code=(
+                "result = Canvas(640, 360, background='#0B1120', id='v35_4')\n"
+                "with result.transaction('4', validate_bounds=False):\n"
+                "    result.add_shape('rect', x=40, y=40, width=300, height=120, "
+                "fill='#38BDF8', opacity=0.9, id='deco_motif')\n"
+                "    result.add_text(\n"
+                "        'Headline', x=56, y=60, font_size=40, color='#F8FAFC', id='h'\n"
+                "    )\n"
+                "log = result.auto_fix(max_passes=3)\n"
+                "assert log.passed is True and result.get_layer('deco_motif').opacity <= 0.30\n"
+            ),
+            repaired_code="",
+        ),
+        BenchmarkTask(
+            task_id="V35_5",
+            category="v3.5 Craft & Determinism",
+            title="Warm Multi-Canvas render_batch() Execution",
+            prompt="Render 2 canvases via render_batch() in one warm lifecycle.",
+            verifier=lambda ns: _verify_canvas_non_uniform(ns, min_layers=1) and None,
+            turn1_code=(
+                "import tempfile\n"
+                "from openstudio import render_batch\n"
+                "result = Canvas(400, 240, background='#0B1120', id='v35_5')\n"
+                "with result.transaction('5'):\n"
+                "    result.add_shape('rect', x=20, y=20, width=120, height=120, fill='#38BDF8')\n"
+                "with tempfile.TemporaryDirectory() as td:\n"
+                "    rep = render_batch({'a': result, 'b': result}, out_dir=td)\n"
+                "    assert len(rep.items) == 2\n"
+            ),
+            repaired_code="",
+        ),
+        BenchmarkTask(
+            task_id="V35_6",
+            category="v3.5 Craft & Determinism",
+            title="Parametric Hero <os-illustration> Rendering",
+            prompt="Render a black_hole_lensing <os-illustration> into Canvas `result`.",
+            verifier=lambda ns: _verify_canvas_non_uniform(ns, min_layers=1) and None,
+            turn1_code=(
+                "result = Canvas(520, 380, background='#0B1120', id='v35_6')\n"
+                "with result.transaction('6'):\n"
+                '    result.add_html_block(\'<os-illustration kind="black_hole_lensing" '
+                'width="480" height="340" />\', x=20, y=20, width=480, height=340, id=\'bh\')\n'
+            ),
+            repaired_code="",
+        ),
+        BenchmarkTask(
+            task_id="V35_7",
+            category="v3.5 Craft & Determinism",
+            title="Bundled SIL OFL Display Fonts & Optical fit-text",
+            prompt="Verify Space Grotesk, Barlow Condensed, Playfair Display, and data-os-fit.",
+            verifier=lambda ns: _verify_canvas_non_uniform(ns, min_layers=1) and None,
+            turn1_code=(
+                "from openstudio.core.fonts import FontRegistry, FontStyle\n"
+                "for fam in ('display_geo', 'display_condensed', 'display_serif'):\n"
+                "    assert FontRegistry.resolve_ttf_path(fam, FontStyle.BOLD).is_file()\n"
+                "result = Canvas(520, 240, background='#0B1120', id='v35_7')\n"
+                "with result.transaction('7'):\n"
+                "    result.add_html_block('<h1 data-os-fit=\"true\">Fitted Display Title</h1>', "
+                "x=0, y=0, width=520, height=240, id='fit')\n"
+            ),
+            repaired_code="",
+        ),
+        BenchmarkTask(
+            task_id="V35_8",
+            category="v3.5 Craft & Determinism",
+            title="Editorial Chart hlines, vlines, vspans & Unit Formatting",
+            prompt=(
+                "Build a LineChart with hlines, vspans, and dollar y_format into Canvas `result`."
+            ),
+            verifier=lambda ns: _verify_canvas_non_uniform(ns, min_layers=1) and None,
+            turn1_code=(
+                "lc = LineChart.from_df(\n"
+                "    {'x': ['2022', '2024', '2026'], 'c': [140.0, 95.0, 70.0]},\n"
+                "    x='x', y=['c'], y_auto_domain=True, y_format='${v:.0f}',\n"
+                "    hlines=[{'y': 100.0, 'label': '$100 Parity'}],\n"
+                "    vspans=[{'x0': '2024', 'x1': '2026', 'label': 'Post-Parity'}],\n"
+                "    width=600, height=320,\n"
+                ")\n"
+                "assert '$100 Parity' in lc.to_svg() and 'Post-Parity' in lc.to_svg()\n"
+                "result = lc.render_canvas()\n"
+            ),
+            repaired_code="",
+        ),
+        BenchmarkTask(
+            task_id="V35_9",
+            category="v3.5 Craft & Determinism",
+            title="SlopeChart & Heatmap Editorial Vector Charts",
+            prompt="Build a SlopeChart and Heatmap and embed both in a Typst Document `result`.",
+            verifier=lambda ns: _verify_document_pdf(ns, min_pages=1) and None,
+            turn1_code=(
+                "from openstudio.charts import Heatmap, SlopeChart\n"
+                "sl = SlopeChart(['A', 'B'], [40.0, 60.0], [90.0, 82.0], title='Lift')\n"
+                "hm = Heatmap([[0.9, 0.2], [0.3, 0.8]], ['X', 'Y'], ['R1', 'R2'], title='Map')\n"
+                "assert '<svg' in sl.to_svg() and '<svg' in hm.to_svg()\n"
+                "result = Document.from_markdown('# Editorial\\n', style='SwissEditorial')\n"
+                "with result.transaction('add'):\n"
+                "    result.add_canvas_embed(sl, width=380.0)\n"
+                "    result.add_canvas_embed(hm, width=380.0)\n"
+                "assert result.render_pdf_bytes(backend='typst').startswith(b'%PDF-')\n"
+            ),
+            repaired_code="",
+        ),
+        BenchmarkTask(
+            task_id="V35_10",
+            category="v3.5 Craft & Determinism",
+            title="Scene.from_spec() 2.0 (17 Blocks) + Spec-to-Typst Bridge",
+            prompt="Compile a Scene.from_spec() 2.0 spec with DraftingFrame to Document `result`.",
+            verifier=lambda ns: _verify_document_pdf(ns, min_pages=1) and None,
+            turn1_code=(
+                "from openstudio import Scene\n"
+                "sc = Scene.from_spec({\n"
+                "    'style': 'MidnightPro', 'width': 800, 'height': 1000,\n"
+                "    'blocks': [\n"
+                "        {'type': 'DraftingFrame', 'title_block': 'V3.5'},\n"
+                "        {'type': 'SplitHero', 'title': 'Spec 2.0', 'subtitle': 'Unified'},\n"
+                "        {'type': 'HeroIllustrationBlock', 'kind': 'geometric_prism'},\n"
+                "    ],\n"
+                "})\n"
+                "result = sc.to_document(size='A4', title='Spec 2.0 Brief')\n"
+                "assert result.render_pdf_bytes(backend='typst').startswith(b'%PDF-')\n"
+            ),
+            repaired_code="",
+        ),
     ]
 
 

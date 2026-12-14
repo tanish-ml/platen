@@ -200,6 +200,9 @@ class Style:
             "sans": "'Inter', 'DejaVu Sans', sans-serif",
             "serif": "'Source Serif 4', 'DejaVu Sans', serif",
             "mono": "'JetBrains Mono', 'DejaVu Sans', monospace",
+            "display_geo": "'Space Grotesk', 'Inter', sans-serif",
+            "display_condensed": "'Barlow Condensed', 'Inter', sans-serif",
+            "display_serif": "'Playfair Display', 'Source Serif 4', serif",
         }
         return mapping.get(role.lower(), f"'{role}', 'Inter', sans-serif")
 

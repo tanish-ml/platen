@@ -594,6 +594,14 @@ def create_mcp_server(*, runtime: WorkspaceRuntime | None = None) -> MCPServer:
         status = "ERROR" if not ok else ("WARN" if warnings else "OK")
         audit_ms = round((time.perf_counter() - t_audit) * 1000.0, 2)
 
+        from openstudio.core.perf import GLOBAL_TELEMETRY
+
+        unknown_icon_count = sum(1 for w in warnings if w.get("code") == "OS-W206")
+        GLOBAL_TELEMETRY.record(
+            render_ms=render_ms,
+            unknown_icon_warnings=unknown_icon_count,
+            os_errors=len(errors),
+        )
         result: dict[str, Any] = {
             "ok": ok,
             "status": status,
@@ -603,6 +611,7 @@ def create_mcp_server(*, runtime: WorkspaceRuntime | None = None) -> MCPServer:
             "errors": errors,
             "warnings": warnings,
             "fix_log": payload.get("fix_log"),
+            "telemetry": GLOBAL_TELEMETRY.snapshot(),
             "timings": {
                 "compile_ms": compile_ms,
                 "render_ms": render_ms,

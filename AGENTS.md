@@ -18,6 +18,7 @@ Inside any `HtmlBlock`, use these 7 offline tags (full list via `tag_schema_summ
 | :--- | :--- | :--- |
 | `<os-icon>` | `name`, `size`, `color`, `stroke-width` (40+ offline icons; unknown names emit `OS-W206`) | `<os-icon name="trending-down" size="20" />` |
 | `<os-motif>` | `kind` (36 SVG motifs), `width`, `height`, `opacity`, `blend`, `role` (`backdrop`/`foreground`/`frame`) | `<os-motif kind="orbital_rings" width="360" height="360" opacity="0.24" role="backdrop" />` |
+| `<os-illustration>` | `kind` (22 multi-layered SVG hero illustrations), `width`, `height`, `seed`, `detail` (`low`/`medium`/`high`), `accent` | `<os-illustration kind="black_hole_lensing" width="480" height="360" detail="medium" />` |
 | `<os-boolean>` | `op` (`subtract`/`intersect`/`union`/`xor`), `shapes`, `width`, `height`, `fill`, `stroke` | `<os-boolean op="subtract" shapes="circle+circle" width="120" height="120" />` |
 | `<os-shader>` | `kind` (`grain`/`scanlines`/`risograph`/`halftone`), `opacity`, `blend`, `seed` | `<os-shader kind="grain" opacity="0.18" blend="multiply" />` |
 | `<os-chart>` | `type` (`line`/`bar`/`area`/`donut`/`confusion`), `title`, `data` or inner JSON, `y-auto`, `clamp-zero` | `<os-chart type="line" title="Latency" y-auto="true">{"x":["Q1","Q2"],"ms":[120,74]}</os-chart>` |

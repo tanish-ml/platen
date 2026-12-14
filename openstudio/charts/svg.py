@@ -226,7 +226,50 @@ def render_line_chart_svg(chart: Any) -> str:
             )
         )
 
+    # Optional shaded vertical event spans (vspans) & vertical reference lines (vlines)
+    def _resolve_x_coord(raw_x: Any) -> float:
+        if isinstance(raw_x, str) and raw_x in chart.labels:
+            idx = chart.labels.index(raw_x)
+            return xs[idx] if idx < len(xs) else pad_l
+        idx_i = max(0, min(len(xs) - 1, int(raw_x))) if xs else 0
+        return xs[idx_i] if xs else pad_l
+
+    for vs in getattr(chart, "vspans", []) or []:
+        x_start = _resolve_x_coord(vs.get("x0", vs.get("start", 0)))
+        x_end = _resolve_x_coord(vs.get("x1", vs.get("end", max(0, len(xs) - 1))))
+        if x_end < x_start:
+            x_start, x_end = x_end, x_start
+        v_col = str(vs.get("color") or st.palette.accent)
+        v_op = float(vs.get("opacity", 0.14))
+        parts.append(
+            f'<rect x="{x_start:.1f}" y="{pad_t:.1f}" width="{max(6.0, x_end - x_start):.1f}" '
+            f'height="{plot_h:.1f}" fill="{v_col}" opacity="{v_op:.2f}"/>'
+        )
+        if vs.get("label"):
+            parts.append(
+                f'<text x="{(x_start + x_end) / 2:.1f}" y="{pad_t + 14:.1f}" text-anchor="middle" '
+                f'font-family="JetBrains Mono, monospace" font-size="10" font-weight="700" '
+                f'fill="{v_col}">{_esc(str(vs["label"]))}</text>'
+            )
+
+    for vl in getattr(chart, "vlines", []) or []:
+        vx = _resolve_x_coord(vl.get("x", 0))
+        v_col = str(vl.get("color") or st.palette.accent_bright)
+        parts.append(
+            f'<line x1="{vx:.1f}" y1="{pad_t:.1f}" x2="{vx:.1f}" y2="{pad_t + plot_h:.1f}" '
+            f'stroke="{v_col}" stroke-width="1.5" stroke-dasharray="5 4"/>'
+        )
+        if vl.get("label"):
+            parts.append(
+                f'<text x="{vx + 6:.1f}" y="{pad_t + 14:.1f}" '
+                f'font-family="JetBrains Mono, monospace" '
+                f'font-size="10" font-weight="700" fill="{v_col}">{_esc(str(vl["label"]))}</text>'
+            )
+
     # Horizontal gridlines + primary Y ticks
+    from openstudio.charts.editorial import format_chart_value
+
+    y_fmt = getattr(chart, "y_format", None)
     for tick_i in range(5):
         frac = tick_i / 4.0
         gy = pad_t + plot_h * (1.0 - frac)
@@ -235,8 +278,31 @@ def render_line_chart_svg(chart: Any) -> str:
             f'stroke="{st.palette.border_subtle}" stroke-width="1" opacity="0.65"/>'
             f'<text x="{pad_l - 10:.1f}" y="{gy + 4:.1f}" text-anchor="end" '
             f'font-family="JetBrains Mono, monospace" font-size="11" '
-            f'fill="{st.palette.text_secondary}">{_fmt_tick(lo + (hi - lo) * frac)}</text>'
+            f'fill="{st.palette.text_secondary}">'
+            f"{_esc(format_chart_value(lo + (hi - lo) * frac, y_fmt))}</text>"
         )
+
+    # Optional horizontal reference lines (hlines)
+    for hl in getattr(chart, "hlines", []) or []:
+        hy_val = float(hl.get("y", 0.0))
+        if lo <= hy_val <= hi:
+            hy = pad_t + plot_h * (1.0 - (hy_val - lo) / (hi - lo))
+            h_col = str(hl.get("color") or st.palette.accent)
+            parts.append(
+                f'<line x1="{pad_l:.1f}" y1="{hy:.1f}" x2="{pad_l + plot_w:.1f}" y2="{hy:.1f}" '
+                f'stroke="{h_col}" stroke-width="1.6" stroke-dasharray="6 4"/>'
+            )
+            if hl.get("label"):
+                lbl_s = str(hl["label"])
+                pw_box = len(lbl_s) * 6.5 + 14.0
+                parts.append(
+                    f'<rect x="{pad_l + 6:.1f}" y="{hy - 20:.1f}" width="{pw_box:.1f}" '
+                    f'height="16" rx="4" fill="{st.palette.surface}" stroke="{h_col}" '
+                    f'stroke-width="1"/>'
+                    f'<text x="{pad_l + 13:.1f}" y="{hy - 9:.1f}" '
+                    f'font-family="JetBrains Mono, monospace" font-size="9.5" font-weight="700" '
+                    f'fill="{h_col}">{_esc(lbl_s)}</text>'
+                )
 
     # Optional confidence / error band (fill_between)
     if chart.band_low and chart.band_high and len(xs) >= 2:
@@ -282,20 +348,24 @@ def render_line_chart_svg(chart: Any) -> str:
         for px, py in pts:
             parts.append(f'<circle cx="{px:.1f}" cy="{py:.1f}" r="3.8" fill="{col}"/>')
         if chart.direct_labels and pts and vals:
-            end_labels.append((pts[-1][0] + 8.0, pts[-1][1], f"{vals[-1]:.1f}", col))
+            end_labels.append(
+                (pts[-1][0] + 8.0, pts[-1][1], format_chart_value(vals[-1], y_fmt), col)
+            )
 
     # Optional secondary Y-axis series
     if chart.secondary_y:
         sec_vals = [v for vals in chart.secondary_y.values() for v in vals] or [0.0, 1.0]
         s_lo, s_hi = _compute_y_domain(sec_vals, y_auto_domain=True, clamp_zero=chart.clamp_zero)
         sec_col = palette[len(chart.series)]
+        sec_fmt = getattr(chart, "secondary_y_format", None)
         for tick_i in range(5):
             frac = tick_i / 4.0
             gy = pad_t + plot_h * (1.0 - frac)
             parts.append(
                 f'<text x="{pad_l + plot_w + 10:.1f}" y="{gy + 4:.1f}" '
                 f'font-family="JetBrains Mono, monospace" font-size="11" '
-                f'fill="{sec_col}">{_fmt_tick(s_lo + (s_hi - s_lo) * frac)}</text>'
+                f'fill="{sec_col}">'
+                f"{_esc(format_chart_value(s_lo + (s_hi - s_lo) * frac, sec_fmt))}</text>"
             )
         for vals in chart.secondary_y.values():
             pts = [

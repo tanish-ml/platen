@@ -79,7 +79,7 @@ def _cmd_doctor() -> int:
     )
     headless_isolated = proc.returncode == 0
     host_env = probe_host_environment()
-    from openstudio.core.perf import benchmark_turn1_render
+    from openstudio.core.perf import GLOBAL_TELEMETRY, benchmark_turn1_render
 
     turn1_perf = benchmark_turn1_render()
     report = {
@@ -92,6 +92,7 @@ def _cmd_doctor() -> int:
         "canvas_smoke_shape": list(arr.shape),
         "document_pdf_ok": pdf_ok,
         "turn1_perf": turn1_perf,
+        "telemetry": GLOBAL_TELEMETRY.snapshot(),
         "host_environment": host_env.to_dict(),
         "status": (
             "OK"

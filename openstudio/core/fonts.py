@@ -91,6 +91,29 @@ _MONO_MAP: dict[FontStyle, tuple[str, ...]] = {
 _SYMBOL_MAP: dict[FontStyle, tuple[str, ...]] = {
     style: ("DejaVuSans.ttf", "Vera.ttf") for style in FontStyle
 }
+_DISPLAY_GEO_MAP: dict[FontStyle, tuple[str, ...]] = {
+    style: ("SpaceGrotesk-Bold.ttf", "Inter-Bold.ttf", "VeraBd.ttf") for style in FontStyle
+}
+_DISPLAY_CONDENSED_MAP: dict[FontStyle, tuple[str, ...]] = {
+    FontStyle.REGULAR: ("BarlowCondensed-SemiBold.ttf", "Inter-Bold.ttf", "VeraBd.ttf"),
+    FontStyle.MEDIUM: ("BarlowCondensed-SemiBold.ttf", "Inter-Bold.ttf", "VeraBd.ttf"),
+    FontStyle.SEMIBOLD: ("BarlowCondensed-SemiBold.ttf", "BarlowCondensed-Bold.ttf", "VeraBd.ttf"),
+    FontStyle.BOLD: ("BarlowCondensed-Bold.ttf", "BarlowCondensed-SemiBold.ttf", "VeraBd.ttf"),
+    FontStyle.ITALIC: ("BarlowCondensed-SemiBold.ttf", "VeraIt.ttf"),
+    FontStyle.BOLD_ITALIC: ("BarlowCondensed-Bold.ttf", "VeraBI.ttf"),
+}
+_DISPLAY_SERIF_MAP: dict[FontStyle, tuple[str, ...]] = {
+    FontStyle.REGULAR: ("PlayfairDisplay-Bold.ttf", "SourceSerif4-Bold.ttf", "VeraSeBd.ttf"),
+    FontStyle.MEDIUM: ("PlayfairDisplay-Bold.ttf", "SourceSerif4-Bold.ttf", "VeraSeBd.ttf"),
+    FontStyle.SEMIBOLD: ("PlayfairDisplay-Bold.ttf", "SourceSerif4-Bold.ttf", "VeraSeBd.ttf"),
+    FontStyle.BOLD: ("PlayfairDisplay-Bold.ttf", "SourceSerif4-Bold.ttf", "VeraSeBd.ttf"),
+    FontStyle.ITALIC: ("PlayfairDisplay-BoldItalic.ttf", "SourceSerif4-Italic.ttf", "VeraSeIt.ttf"),
+    FontStyle.BOLD_ITALIC: (
+        "PlayfairDisplay-BoldItalic.ttf",
+        "PlayfairDisplay-Bold.ttf",
+        "VeraBI.ttf",
+    ),
+}
 
 _FAMILY_CANDIDATES: dict[str, dict[FontStyle, tuple[str, ...]]] = {
     "sans": _INTER_MAP,
@@ -104,6 +127,15 @@ _FAMILY_CANDIDATES: dict[str, dict[FontStyle, tuple[str, ...]]] = {
     "symbol": _SYMBOL_MAP,
     "dejavu": _SYMBOL_MAP,
     "dejavu sans": _SYMBOL_MAP,
+    "display_geo": _DISPLAY_GEO_MAP,
+    "space grotesk": _DISPLAY_GEO_MAP,
+    "space_grotesk": _DISPLAY_GEO_MAP,
+    "display_condensed": _DISPLAY_CONDENSED_MAP,
+    "barlow condensed": _DISPLAY_CONDENSED_MAP,
+    "barlow_condensed": _DISPLAY_CONDENSED_MAP,
+    "display_serif": _DISPLAY_SERIF_MAP,
+    "playfair display": _DISPLAY_SERIF_MAP,
+    "playfair_display": _DISPLAY_SERIF_MAP,
 }
 
 
@@ -493,6 +525,12 @@ class FontRegistry:
             ("JetBrains Mono", "JetBrainsMono-Regular.ttf", 400, "normal"),
             ("JetBrains Mono", "JetBrainsMono-Medium.ttf", 500, "normal"),
             ("JetBrains Mono", "JetBrainsMono-Bold.ttf", 700, "normal"),
+            ("Space Grotesk", "SpaceGrotesk-Bold.ttf", 500, "normal"),
+            ("Space Grotesk", "SpaceGrotesk-Bold.ttf", 700, "normal"),
+            ("Barlow Condensed", "BarlowCondensed-SemiBold.ttf", 600, "normal"),
+            ("Barlow Condensed", "BarlowCondensed-Bold.ttf", 700, "normal"),
+            ("Playfair Display", "PlayfairDisplay-Bold.ttf", 700, "normal"),
+            ("Playfair Display", "PlayfairDisplay-BoldItalic.ttf", 700, "italic"),
             ("DejaVu Sans", "DejaVuSans.ttf", 400, "normal"),
         ]
         blocks: list[str] = []
