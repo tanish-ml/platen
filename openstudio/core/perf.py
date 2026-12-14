@@ -2,8 +2,14 @@
 
 from __future__ import annotations
 
+import re
 import time
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
+
+from PIL import Image
 
 from openstudio.canvas.browser_pool import GLOBAL_BROWSER_POOL, BrowserPool
 from openstudio.canvas.html_block import HtmlBlock
@@ -108,8 +114,164 @@ def benchmark_turn1_render(
     }
 
 
+@dataclass(frozen=True, slots=True)
+class BatchItemResult:
+    """Per-item render and audit telemetry emitted by :func:`render_batch`."""
+
+    label: str
+    output_path: Path
+    render_ms: float
+    error_count: int = 0
+    warning_count: int = 0
+    warnings: tuple[dict[str, Any], ...] = ()
+    fix_log: dict[str, Any] | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize this item result into a JSON-compatible dictionary."""
+        return {
+            "label": self.label,
+            "output_path": str(self.output_path),
+            "render_ms": round(self.render_ms, 2),
+            "error_count": self.error_count,
+            "warning_count": self.warning_count,
+            "warnings": list(self.warnings),
+            "fix_log": self.fix_log,
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class BatchRenderReport:
+    """Aggregate report returned by :func:`render_batch`."""
+
+    items: tuple[BatchItemResult, ...]
+    total_ms: float
+    contact_sheet_path: Path | None = None
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize this batch report into a JSON-compatible dictionary."""
+        return {
+            "item_count": len(self.items),
+            "total_ms": round(self.total_ms, 2),
+            "contact_sheet_path": str(self.contact_sheet_path) if self.contact_sheet_path else None,
+            "items": [it.to_dict() for it in self.items],
+            "metadata": dict(self.metadata),
+        }
+
+
+def render_batch(
+    items: Mapping[str, Any] | Sequence[tuple[str, Any]],
+    *,
+    out_dir: str | Path,
+    auto_fix: bool = False,
+    contact_sheet_path: str | Path | None = None,
+    columns: int = 2,
+    thumb_width: int = 540,
+    pool: BrowserPool | None = None,
+) -> BatchRenderReport:
+    """Render multiple Canvases, Scenes, or HtmlBlocks in one warm ``BrowserPool`` lifecycle.
+
+    Guarantees strict cross-canvas cache isolation even when every item reuses identical
+    layer IDs (such as ``id="main_html"``), supports optional per-item ``auto_fix()``,
+    and optionally tiles all outputs into a labeled contact sheet PNG.
+    """
+    from openstudio.compiler import (
+        SpatialAST,
+        analyze_spatial_ast,
+        auto_fix_html_block,
+        lint_spatial_ast,
+    )
+    from openstudio.qa import render_contact_sheet
+
+    active_pool = pool if pool is not None else GLOBAL_BROWSER_POOL
+    dest_dir = Path(out_dir)
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    pairs = list(items.items()) if isinstance(items, Mapping) else list(items)
+
+    t_batch = time.perf_counter()
+    results: list[BatchItemResult] = []
+    rendered_imgs: list[Image.Image] = []
+    labels: list[str] = []
+
+    for idx, (label, item) in enumerate(pairs):
+        t0 = time.perf_counter()
+        safe_stem = re.sub(r"[^a-zA-Z0-9_-]+", "_", label.strip()).strip("_") or f"item_{idx + 1}"
+        out_path = dest_dir / f"{idx + 1:02d}_{safe_stem}.png"
+        fix_dict: dict[str, Any] | None = None
+        err_count = 0
+        warn_dicts: list[dict[str, Any]] = []
+
+        if isinstance(item, HtmlBlock):
+            blk = item
+            if auto_fix:
+                blk, fl = auto_fix_html_block(blk, max_passes=3)
+                fix_dict = fl.to_dict()
+                err_count = len(fl.remaining_errors)
+                warn_dicts = [w.to_dict() for w in fl.warnings]
+            else:
+                ast = SpatialAST.from_html_block(blk)
+                err_count = len(analyze_spatial_ast(ast))
+                warn_dicts = [w.to_dict() for w in lint_spatial_ast(ast, style_name=ast.style_name)]
+            img = blk.render_image(pool=active_pool)
+            img.save(out_path, format="PNG")
+        else:
+            canvas_obj = (
+                item.render_canvas()
+                if hasattr(item, "render_canvas") and callable(item.render_canvas)
+                else item
+            )
+            if auto_fix and hasattr(canvas_obj, "auto_fix") and callable(canvas_obj.auto_fix):
+                fl = canvas_obj.auto_fix(max_passes=3)
+                fix_dict = fl.to_dict()
+                err_count = len(fl.remaining_errors)
+                warn_dicts = [w.to_dict() for w in fl.warnings]
+            elif hasattr(canvas_obj, "layers"):
+                ast = SpatialAST.from_canvas(canvas_obj)
+                err_count = len(analyze_spatial_ast(ast))
+                warn_dicts = [w.to_dict() for w in lint_spatial_ast(ast)]
+            img = canvas_obj.render_image()
+            img.save(out_path, format="PNG")
+
+        elapsed_ms = (time.perf_counter() - t0) * 1000.0
+        results.append(
+            BatchItemResult(
+                label=label,
+                output_path=out_path.resolve(),
+                render_ms=elapsed_ms,
+                error_count=err_count,
+                warning_count=len(warn_dicts),
+                warnings=tuple(warn_dicts),
+                fix_log=fix_dict,
+            )
+        )
+        rendered_imgs.append(img.convert("RGBA"))
+        labels.append(label)
+
+    sheet_out: Path | None = None
+    if contact_sheet_path is not None and rendered_imgs:
+        sheet_p = Path(contact_sheet_path)
+        sheet_p.parent.mkdir(parents=True, exist_ok=True)
+        render_contact_sheet(
+            rendered_imgs,
+            output_path=sheet_p,
+            columns=columns,
+            thumb_width=thumb_width,
+            labels=labels,
+        )
+        sheet_out = sheet_p.resolve()
+
+    return BatchRenderReport(
+        items=tuple(results),
+        total_ms=(time.perf_counter() - t_batch) * 1000.0,
+        contact_sheet_path=sheet_out,
+    )
+
+
 __all__ = [
     "TURN1_WARM_BUDGET_MS",
+    "BatchItemResult",
+    "BatchRenderReport",
     "benchmark_turn1_render",
     "prewarm_browser_pool",
+    "render_batch",
 ]

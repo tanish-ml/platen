@@ -9,6 +9,8 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from openstudio.cli import main as cli_main
 from openstudio.core.fonts import FontRegistry
 from openstudio.core.perf import TURN1_WARM_BUDGET_MS, benchmark_turn1_render
@@ -79,6 +81,7 @@ def test_mcp_plan_design_and_render_and_audit_zero_stdout_leakage(tmp_path: Path
     assert Path(render_data["contact_sheet_path"]).is_file()
 
 
+@pytest.mark.slow
 def test_openstudio_doctor_reports_turn1_perf() -> None:
     """Verify openstudio doctor includes turn1_perf cold/warm timings and passes."""
     buf = io.StringIO()

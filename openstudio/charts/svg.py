@@ -10,7 +10,7 @@ from typing import Any
 
 from PIL import Image
 
-from openstudio.charts.core import _compute_y_domain, _resolve_style, _series_palette
+from openstudio.charts.core import _compute_y_domain, _fmt_tick, _resolve_style, _series_palette
 from openstudio.core.fonts import FontRegistry, FontStyle
 from openstudio.styles.core import Style
 
@@ -193,6 +193,7 @@ def render_line_chart_svg(chart: Any) -> str:
         y_min=chart.y_min,
         y_max=chart.y_max,
         y_auto_domain=chart.y_auto_domain,
+        clamp_zero=chart.clamp_zero,
     )
 
     parts: list[str] = []
@@ -234,7 +235,7 @@ def render_line_chart_svg(chart: Any) -> str:
             f'stroke="{st.palette.border_subtle}" stroke-width="1" opacity="0.65"/>'
             f'<text x="{pad_l - 10:.1f}" y="{gy + 4:.1f}" text-anchor="end" '
             f'font-family="JetBrains Mono, monospace" font-size="11" '
-            f'fill="{st.palette.text_secondary}">{lo + (hi - lo) * frac:.1f}</text>'
+            f'fill="{st.palette.text_secondary}">{_fmt_tick(lo + (hi - lo) * frac)}</text>'
         )
 
     # Optional confidence / error band (fill_between)
@@ -286,7 +287,7 @@ def render_line_chart_svg(chart: Any) -> str:
     # Optional secondary Y-axis series
     if chart.secondary_y:
         sec_vals = [v for vals in chart.secondary_y.values() for v in vals] or [0.0, 1.0]
-        s_lo, s_hi = _compute_y_domain(sec_vals, y_auto_domain=True)
+        s_lo, s_hi = _compute_y_domain(sec_vals, y_auto_domain=True, clamp_zero=chart.clamp_zero)
         sec_col = palette[len(chart.series)]
         for tick_i in range(5):
             frac = tick_i / 4.0
@@ -294,7 +295,7 @@ def render_line_chart_svg(chart: Any) -> str:
             parts.append(
                 f'<text x="{pad_l + plot_w + 10:.1f}" y="{gy + 4:.1f}" '
                 f'font-family="JetBrains Mono, monospace" font-size="11" '
-                f'fill="{sec_col}">{s_lo + (s_hi - s_lo) * frac:.1f}</text>'
+                f'fill="{sec_col}">{_fmt_tick(s_lo + (s_hi - s_lo) * frac)}</text>'
             )
         for vals in chart.secondary_y.values():
             pts = [
@@ -435,7 +436,7 @@ def render_bar_chart_svg(chart: Any) -> str:
             f'stroke="{st.palette.border_subtle}" stroke-width="1" opacity="0.65"/>'
             f'<text x="{pad_l - 10:.1f}" y="{gy + 4:.1f}" text-anchor="end" '
             f'font-family="JetBrains Mono, monospace" font-size="11" '
-            f'fill="{st.palette.text_secondary}">{lo + (hi - lo) * frac:.1f}</text>'
+            f'fill="{st.palette.text_secondary}">{_fmt_tick(lo + (hi - lo) * frac)}</text>'
         )
     for s_idx, vals in enumerate(chart.series.values()):
         col = palette[s_idx]

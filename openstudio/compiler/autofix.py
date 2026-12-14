@@ -102,6 +102,11 @@ def _apply_canvas_patch(canvas: Canvas, diag: SpatialDiagnostic, patch_idx: int 
         canvas.update_layer(layer.id, font_size=new_size)
         return f"font_size -> {new_size}px"
 
+    if patch.action == "soften_motif":
+        new_op = max(0.05, min(0.30, float(patch.delta.get("to_opacity", 0.22))))
+        canvas.update_layer(layer.id, opacity=new_op)
+        return f"motif opacity -> {new_op:.2f}"
+
     return None
 
 

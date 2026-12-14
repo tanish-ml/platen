@@ -230,6 +230,73 @@ def analyze_spatial_ast(
                 )
             )
 
+    # 2b. OS-E002 [ElementOverlap] between text nodes and opaque foreground motifs
+    fg_motifs = [
+        n
+        for n in ast.nodes
+        if n.role == "motif"
+        and n.metadata.get("motif_role") == "foreground"
+        and n.alpha_coverage > 0.30
+    ]
+    for motif in fg_motifs:
+        for tnode in text_nodes:
+            inter = tnode.bounds.intersection(motif.bounds)
+            if inter is None or inter.width <= 4.0 or inter.height <= 4.0:
+                continue
+            nudge_y = round(inter.height + 12.0, 1)
+            patches_m: list[RepairPatch] = [
+                RepairPatch(
+                    action="soften_motif",
+                    target_id=motif.node_id,
+                    delta={"from_opacity": round(motif.alpha_coverage, 2), "to_opacity": 0.22},
+                    rationale=(
+                        f"Soften foreground motif '{motif.node_id}' opacity to 0.22 (backdrop) "
+                        f"to clear collision with '{tnode.node_id}'."
+                    ),
+                    css_rule=(
+                        f'[data-os-id="{motif.node_id}"] {{ opacity: 0.22 !important; }}'
+                        if motif.engine == "html"
+                        else None
+                    ),
+                    priority=1,
+                ),
+                RepairPatch(
+                    action="shift_y",
+                    target_id=tnode.node_id,
+                    delta={"dy": nudge_y},
+                    rationale=(
+                        f"Shift '{tnode.node_id}' y +{nudge_y:.0f}px below motif '{motif.node_id}'."
+                    ),
+                    css_rule=(
+                        f'[data-os-id="{tnode.node_id}"] '
+                        f"{{ margin-top: {nudge_y:.0f}px !important; }}"
+                        if tnode.engine == "html"
+                        else None
+                    ),
+                    priority=2,
+                ),
+            ]
+            diags.append(
+                SpatialDiagnostic(
+                    code="OS-E002",
+                    slug="ElementOverlap",
+                    target_id=motif.node_id,
+                    other_id=tnode.node_id,
+                    severity=inter.height,
+                    message=(
+                        f"OS-E002 [ElementOverlap]: foreground motif '{motif.node_id}' collides "
+                        f"with text '{tnode.node_id}' ({inter.width:.1f}x{inter.height:.1f}px) "
+                        "-> set role='backdrop' / opacity<=0.25 or shift text."
+                    ),
+                    measured={
+                        "overlap_dx": round(inter.width, 2),
+                        "overlap_dy": round(inter.height, 2),
+                        "motif_kind": motif.metadata.get("motif_kind", "motif"),
+                    },
+                    patches=tuple(patches_m),
+                )
+            )
+
     # 3. OS-E003 [LowContrast] on all text nodes (including micro-eyebrows inside HtmlBlock)
     for node in text_nodes:
         if not node.fg_color or not node.bg_color:

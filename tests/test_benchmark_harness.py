@@ -4,8 +4,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from agent_kit.benchmark_runner import BenchmarkRunner, OfflineOracleProvider
 from agent_kit.evals.benchmark_tasks import get_benchmark_tasks
+
+pytestmark = pytest.mark.slow
 
 
 def test_offline_oracle_benchmark_suite_and_report(tmp_path: Path) -> None:

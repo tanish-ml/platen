@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import io
 import math
 from collections.abc import Sequence
@@ -892,7 +893,25 @@ class CanvasRenderer:
                     "eff_opacity": round(eff_opacity, 5),
                 }
                 if isinstance(layer, ImageLayer):
-                    key_payload["src_obj_id"] = id(layer.source)
+                    src = layer.source
+                    if isinstance(src, Image.Image):
+                        key_payload["src_hash"] = hashlib.blake2b(
+                            src.tobytes(), digest_size=16
+                        ).hexdigest()
+                        key_payload["src_meta"] = (src.mode, src.size)
+                    elif isinstance(src, np.ndarray):
+                        key_payload["src_hash"] = hashlib.blake2b(
+                            np.ascontiguousarray(src).tobytes(), digest_size=16
+                        ).hexdigest()
+                        key_payload["src_meta"] = (str(src.dtype), tuple(src.shape))
+                    else:
+                        p = Path(src)
+                        st = p.stat() if p.exists() else None
+                        key_payload["src_hash"] = (
+                            f"{p.resolve()}:{st.st_mtime_ns}:{st.st_size}"
+                            if st is not None
+                            else str(src)
+                        )
                 cache_key = compute_content_key(key_payload)
                 cached_entry = cache.get(cache_key)
 

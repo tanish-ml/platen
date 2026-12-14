@@ -11,6 +11,21 @@ Read this manual end-to-end before writing or modifying any OpenStudio script. E
 
 ---
 
+### `<os-*>` HTML-Native Tag Quick-Reference
+Inside any `HtmlBlock`, use these 7 offline tags (full list via `tag_schema_summary()` or `plan_design()`):
+
+| Tag | Key Attributes | Example |
+| :--- | :--- | :--- |
+| `<os-icon>` | `name`, `size`, `color`, `stroke-width` (40+ offline icons; unknown names emit `OS-W206`) | `<os-icon name="trending-down" size="20" />` |
+| `<os-motif>` | `kind` (36 SVG motifs), `width`, `height`, `opacity`, `blend`, `role` (`backdrop`/`foreground`/`frame`) | `<os-motif kind="orbital_rings" width="360" height="360" opacity="0.24" role="backdrop" />` |
+| `<os-boolean>` | `op` (`subtract`/`intersect`/`union`/`xor`), `shapes`, `width`, `height`, `fill`, `stroke` | `<os-boolean op="subtract" shapes="circle+circle" width="120" height="120" />` |
+| `<os-shader>` | `kind` (`grain`/`scanlines`/`risograph`/`halftone`), `opacity`, `blend`, `seed` | `<os-shader kind="grain" opacity="0.18" blend="multiply" />` |
+| `<os-chart>` | `type` (`line`/`bar`/`area`/`donut`/`confusion`), `title`, `data` or inner JSON, `y-auto`, `clamp-zero` | `<os-chart type="line" title="Latency" y-auto="true">{"x":["Q1","Q2"],"ms":[120,74]}</os-chart>` |
+| `<os-math>` | `display` (`block`/`inline`), `font-size`, `color`, inner LaTeX | `<os-math>E = mc^2</os-math>` |
+| `<os-image>` | `src` (jailed `workspace/` or `packs/`), `width`, `height`, `fit`, `radius` | `<os-image src="workspace/photo.png" width="420" height="280" fit="cover" />` |
+
+---
+
 ## 1. Core Mental Model
 
 OpenStudio replaces fragile GUI automation with two composable, deterministic headless engines coordinated by an optional live telemetry `Session`:

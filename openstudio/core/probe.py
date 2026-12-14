@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import importlib.util
 import platform
 import shutil
@@ -328,6 +329,7 @@ def _dir_size_mb(root: Path) -> float:
     return total / (1024.0 * 1024.0)
 
 
+@functools.lru_cache(maxsize=1)
 def probe_host_environment() -> HostEnvironmentReport:
     """Probe all host binaries, optional extras, and package footprint budget compliance.
 

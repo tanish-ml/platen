@@ -53,8 +53,8 @@ jobs:
       - name: Verify strict headless isolation (zero PySide6 in openstudio)
         run: python -c "import sys, openstudio; assert 'PySide6' not in sys.modules"
 
-      - name: Run full pytest suite (offscreen Qt & Agg Matplotlib)
+      - name: Run full pytest suite in parallel (offscreen Qt & Agg Matplotlib)
         env:
           QT_QPA_PLATFORM: offscreen
           MPLBACKEND: Agg
-        run: pytest -v
+        run: pytest -n auto -q

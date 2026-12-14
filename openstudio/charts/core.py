@@ -158,12 +158,18 @@ def _check_x_label_collisions(
         prev_lbl = lbl
 
 
+def _fmt_tick(val: float) -> str:
+    """Format a numeric axis tick cleanly, normalizing ``-0.0`` to ``'0.0'``."""
+    return "0.0" if abs(val) < 1e-9 else f"{val:.1f}"
+
+
 def _compute_y_domain(
     all_vals: Sequence[float],
     *,
     y_min: float | None = None,
     y_max: float | None = None,
     y_auto_domain: bool = False,
+    clamp_zero: bool = True,
 ) -> tuple[float, float]:
     """Compute ``(lo, hi)`` Y-axis bounds with explicit overrides or padded auto-zoom."""
     vals = list(all_vals) if all_vals else [0.0, 1.0]
@@ -173,10 +179,16 @@ def _compute_y_domain(
         span = max(data_max - data_min, abs(data_max) * 0.1, 1e-6)
         pad = span * 0.12
         lo = data_min - pad if y_min is None else float(y_min)
+        if y_min is None and clamp_zero and data_min >= 0.0:
+            lo = max(0.0, lo)
         hi = data_max + pad if y_max is None else float(y_max)
     else:
         lo = min(0.0, data_min) if y_min is None else float(y_min)
         hi = max(data_max, lo + 1e-6) if y_max is None else float(y_max)
+    if abs(lo) < 1e-9:
+        lo = 0.0
+    if abs(hi) < 1e-9:
+        hi = 0.0
     if hi <= lo:
         hi = lo + 1e-6
     return lo, hi
@@ -306,6 +318,7 @@ class BarChart:
     y_min: float | None = None
     y_max: float | None = None
     y_auto_domain: bool = False
+    clamp_zero: bool = True
     show_legend: bool | None = None
     annotations: list[dict[str, Any]] = field(default_factory=list)
     direct_labels: bool = False
@@ -328,6 +341,7 @@ class BarChart:
         y_min: float | None = None,
         y_max: float | None = None,
         y_auto_domain: bool = False,
+        clamp_zero: bool = True,
         show_legend: bool | None = None,
         annotations: list[dict[str, Any]] | None = None,
         direct_labels: bool = False,
@@ -347,6 +361,7 @@ class BarChart:
             y_min=y_min,
             y_max=y_max,
             y_auto_domain=y_auto_domain,
+            clamp_zero=clamp_zero,
             show_legend=show_legend,
             annotations=list(annotations) if annotations else [],
             direct_labels=direct_labels,
@@ -381,7 +396,11 @@ class BarChart:
         n_series = max(1, len(self.series))
         all_vals = [v for vals in self.series.values() for v in vals] or [1.0]
         lo, hi = _compute_y_domain(
-            all_vals, y_min=self.y_min, y_max=self.y_max, y_auto_domain=self.y_auto_domain
+            all_vals,
+            y_min=self.y_min,
+            y_max=self.y_max,
+            y_auto_domain=self.y_auto_domain,
+            clamp_zero=self.clamp_zero,
         )
         group_w = plot_w / n_groups
         centers = [pad_l + (i + 0.5) * group_w for i in range(len(self.labels))]
@@ -504,6 +523,7 @@ class LineChart:
     y_min: float | None = None
     y_max: float | None = None
     y_auto_domain: bool = False
+    clamp_zero: bool = True
     show_legend: bool | None = None
     annotations: list[dict[str, Any]] = field(default_factory=list)
     direct_labels: bool = False
@@ -529,6 +549,7 @@ class LineChart:
         y_min: float | None = None,
         y_max: float | None = None,
         y_auto_domain: bool = False,
+        clamp_zero: bool = True,
         show_legend: bool | None = None,
         annotations: list[dict[str, Any]] | None = None,
         direct_labels: bool = False,
@@ -551,6 +572,7 @@ class LineChart:
             y_min=y_min,
             y_max=y_max,
             y_auto_domain=y_auto_domain,
+            clamp_zero=clamp_zero,
             show_legend=show_legend,
             annotations=list(annotations) if annotations else [],
             direct_labels=direct_labels,
@@ -594,7 +616,11 @@ class LineChart:
 
         all_vals = [v for vals in self.series.values() for v in vals] or [0.0, 1.0]
         lo, hi = _compute_y_domain(
-            all_vals, y_min=self.y_min, y_max=self.y_max, y_auto_domain=self.y_auto_domain
+            all_vals,
+            y_min=self.y_min,
+            y_max=self.y_max,
+            y_auto_domain=self.y_auto_domain,
+            clamp_zero=self.clamp_zero,
         )
 
         with c.transaction("render_line_chart", validate_bounds=False):

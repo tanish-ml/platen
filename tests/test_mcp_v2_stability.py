@@ -10,10 +10,13 @@ import os
 from pathlib import Path
 from typing import Any
 
+import pytest
 from PIL import Image
 
 from openstudio.mcp_server import WorkspaceRuntime, create_mcp_server
 from openstudio.sandbox import SandboxPolicy
+
+pytestmark = pytest.mark.slow
 
 
 def _extract_tool_json(call_result: Any) -> dict[str, Any]:

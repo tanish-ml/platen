@@ -228,10 +228,12 @@ class HtmlBlock:
 
         cache_key: str | None = None
         if self.use_cache and cache is not None:
+            import hashlib
+
             cache_key = compute_content_key(
                 {
                     "kind": "html_block",
-                    "markup": self.markup,
+                    "full_html_sha256": hashlib.sha256(full_html.encode("utf-8")).hexdigest(),
                     "style_hash": st.style_hash(),
                     "width": self.width,
                     "height": self.height,

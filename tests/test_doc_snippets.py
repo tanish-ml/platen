@@ -28,6 +28,7 @@ from openstudio import (
 )
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+pytestmark = pytest.mark.slow
 DOC_FILES = (
     REPO_ROOT / "AGENTS.md",
     REPO_ROOT / "USERMANUAL.md",

@@ -59,6 +59,9 @@ class DesignPlan:
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize this ``DesignPlan`` into a compact JSON-ready dictionary for MCP/agents."""
+        from openstudio.canvas.html_tags import tag_schema_summary
+
+        summary = tag_schema_summary()
         return {
             "intent": self.intent,
             "medium": self.medium,
@@ -76,6 +79,11 @@ class DesignPlan:
             },
             "aspect_targets": list(self.aspect_targets),
             "idioms": [idiom.to_dict() for idiom in self.idioms],
+            "tag_guidance": {
+                "registered_tags": summary["registered_tags"],
+                "valid_motifs": summary["valid_motifs"],
+                "valid_icons": summary["valid_icons"],
+            },
         }
 
 

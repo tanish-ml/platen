@@ -29,6 +29,7 @@ from openstudio.charts import (
     LineChart,
 )
 from openstudio.cookbook import plan_design
+from openstudio.core.perf import render_batch
 from openstudio.document import Document
 from openstudio.packs import icon
 from openstudio.qa import diff_visual, render_contact_sheet
@@ -122,5 +123,6 @@ __all__ = [
     "icon",
     "plan_design",
     "reformat",
+    "render_batch",
     "render_contact_sheet",
 ]

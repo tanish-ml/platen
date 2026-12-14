@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from openstudio.document.doc import Document
 
 _OPEN_TAG_RE = re.compile(
-    r"<(h[1-6]|p|div|span|section|header|footer|button|a|li|img|svg|table)\b([^>]*)>",
+    r"<(h[1-6]|p|div|span|section|header|footer|button|a|li|img|svg|table|os-motif)\b([^>]*)>",
     flags=re.IGNORECASE,
 )
 _HEX_RE = re.compile(r"#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{3})\b")
@@ -180,6 +180,7 @@ class SpatialAST:
     nodes: tuple[SpatialNode, ...]
     background: str = "#0B1120"
     style_name: str | None = None
+    metadata: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize the complete ``SpatialAST`` to a JSON-compatible dictionary."""
@@ -267,31 +268,40 @@ class SpatialAST:
                     layer.opacity
                 )
                 alpha_cov = float(np.mean(alpha_arr >= 128.0))
+                role_img = _infer_role(layer.id, y_frac=y_frac)
+                img_meta: dict[str, Any] = {}
+                if role_img == "motif":
+                    img_meta["motif_role"] = "backdrop" if layer.opacity <= 0.30 else "foreground"
                 nodes.append(
                     SpatialNode(
                         node_id=layer.id,
                         engine="canvas",
-                        role=_infer_role(layer.id, y_frac=y_frac),
+                        role=role_img,
                         bounds=b,
                         z_index=layer.z_index,
                         alpha_coverage=alpha_cov,
                         is_text=False,
+                        metadata=img_meta,
                     )
                 )
             elif isinstance(layer, ShapeLayer):
                 fill_hex = layer.fill if isinstance(layer.fill, str) else None
+                role_shp = _infer_role(layer.id, y_frac=y_frac)
+                shp_meta: dict[str, Any] = {"shape_kind": layer.shape_kind}
+                if role_shp == "motif":
+                    shp_meta["motif_role"] = "backdrop" if layer.opacity <= 0.30 else "foreground"
                 nodes.append(
                     SpatialNode(
                         node_id=layer.id,
                         engine="canvas",
-                        role=_infer_role(layer.id, y_frac=y_frac),
+                        role=role_shp,
                         bounds=b,
                         z_index=layer.z_index,
                         alpha_coverage=float(layer.opacity) if layer.fill is not None else 0.0,
                         fg_color=fill_hex,
                         bg_color=bg_hex,
                         is_text=False,
-                        metadata={"shape_kind": layer.shape_kind},
+                        metadata=shp_meta,
                     )
                 )
         return cls(
@@ -418,6 +428,58 @@ class SpatialAST:
             if top_override is None:
                 cursor_y = ny + est_h + 12.0
 
+        # Collect <os-motif> elements so foreground motifs can be checked for text collisions.
+        from openstudio.canvas.html_tags import collect_unknown_icon_warnings
+
+        motif_re = re.compile(r"<os-motif\b([^>]*)/?>", flags=re.IGNORECASE)
+        attr_kv_re = re.compile(r"""([a-zA-Z_-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')""")
+        for m_idx, m in enumerate(motif_re.finditer(tagged)):
+            m_attrs = {
+                kv.group(1).lower(): (
+                    kv.group(2) if kv.group(2) is not None else (kv.group(3) or "")
+                )
+                for kv in attr_kv_re.finditer(m.group(1) or "")
+            }
+            m_style = m_attrs.get("style", "")
+            m_kind = m_attrs.get("kind", "orbital").strip().lower()
+            m_w = float(m_attrs.get("width", min(w, 480.0)))
+            m_h = float(m_attrs.get("height", min(h, 480.0)))
+            m_op = float(m_attrs.get("opacity", 0.35))
+            m_blend = m_attrs.get("blend", "normal").strip().lower()
+            exp_role = m_attrs.get("role", "").strip().lower()
+            if exp_role in {"backdrop", "foreground", "frame"}:
+                m_role = exp_role
+            elif (
+                m_kind in {"registration_marks", "crop_brackets"}
+                and m_w >= w * 0.85
+                and m_h >= h * 0.85
+            ):
+                m_role = "frame"
+            elif m_op <= 0.30 or m_blend in {"multiply", "screen", "overlay", "soft-light"}:
+                m_role = "backdrop"
+            else:
+                m_role = "foreground"
+            mx = _extract_px(m_style, "left")
+            my = _extract_px(m_style, "top")
+            nodes.append(
+                SpatialNode(
+                    node_id=m_attrs.get("data-os-id") or f"motif-{m_idx + 1}",
+                    engine="html",
+                    role="motif",
+                    bounds=Rect(
+                        mx if mx is not None else 0.0,
+                        my if my is not None else 0.0,
+                        m_w,
+                        m_h,
+                    ),
+                    z_index=len(nodes) + 1,
+                    alpha_coverage=m_op,
+                    is_text=False,
+                    metadata={"motif_role": m_role, "motif_kind": m_kind},
+                )
+            )
+
+        tag_warnings = collect_unknown_icon_warnings(block.markup)
         return cls(
             width=w,
             height=h,
@@ -425,6 +487,7 @@ class SpatialAST:
             nodes=tuple(nodes),
             background=collector.items[0]["bg"] if collector.items else root_bg,
             style_name=st.name,
+            metadata={"tag_warnings": tag_warnings} if tag_warnings else {},
         )
 
     @classmethod

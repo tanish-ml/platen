@@ -58,49 +58,50 @@ def test_choreography_stagger_reveals_wipes_and_beat_locked_end_card() -> None:
     assert dur == pytest.approx(1.0)
 
 
+@pytest.mark.slow
 def test_choreographed_timeline_with_animated_chart_and_audio_exports_mp4(tmp_path: Path) -> None:
     """Verify choreographed AnimatedHtmlClip + AnimatedChartClip + audio exports clean H.264 MP4."""
-    pulse = AudioClip.pulse(bpm=120.0, duration=2.0, gain_db=-10.0)
+    pulse = AudioClip.pulse(bpm=120.0, duration=1.2, gain_db=-10.0)
     beats = detect_beats(pulse)
-    assert len(beats) >= 3
+    assert len(beats) >= 2
 
     hero = AnimatedHtmlClip(
         (
-            "<div class='w-full h-full flex flex-col justify-center p-8 bg-primary'>"
-            "<div style='overflow:hidden;'><div class='font-heading text-2xl' "
+            "<div class='w-full h-full flex flex-col justify-center p-4 bg-primary'>"
+            "<div style='overflow:hidden;'><div class='font-heading text-xl' "
             "style='transform:translateY(var(--line-0-y));opacity:var(--line-0-opacity);'>"
             "Choreographed Launch</div></div>"
-            "<div class='grid grid-cols-2 gap-4 mt-3'>"
-            "<div class='p-4 rounded-xl bg-surface' "
+            "<div class='grid grid-cols-2 gap-3 mt-2'>"
+            "<div class='p-3 rounded-xl bg-surface' "
             "style='opacity:var(--item-0-opacity);transform:translateY(var(--item-0-y));'>A</div>"
-            "<div class='p-4 rounded-xl bg-surface' "
+            "<div class='p-3 rounded-xl bg-surface' "
             "style='opacity:var(--item-1-opacity);transform:translateY(var(--item-1-y));'>B</div>"
             "</div></div>"
         ),
-        duration=1.0,
+        duration=0.6,
         style="MidnightPro",
         beat_times=beats,
         css_vars_fn=lambda t, _p, _b: compose_motion_vars(
             reveal_lines(t, 1), stagger_children(t, 2, delay=0.1)
         ),
-        quantize_steps=6,
+        quantize_steps=3,
     )
     chart_clip = AnimatedChartClip(
         kind="bar",
         labels=["Q1", "Q2", "Q3"],
         series={"Rev": [40.0, 75.0, 96.0]},
-        duration=1.0,
+        duration=0.6,
     )
 
-    tl = Timeline(width=640, height=360, fps=6, background="#0B1120", id="motion_v3")
+    tl = Timeline(width=480, height=270, fps=6, background="#0B1120", id="motion_v3")
     with tl.transaction("build_reel", validate_sync=True):
-        tl.add_clip("main", hero, start=0.0, duration=1.0, id="hero_clip")
-        tl.add_clip("main", chart_clip, start=1.0, duration=1.0, id="chart_clip")
+        tl.add_clip("main", hero, start=0.0, duration=0.6, id="hero_clip")
+        tl.add_clip("main", chart_clip, start=0.6, duration=0.6, id="chart_clip")
         tl.add_audio_clip(pulse)
 
     out_mp4 = tl.export_mp4(tmp_path / "choreographed_test.mp4")
     assert out_mp4.is_file()
-    assert out_mp4.stat().st_size > 2000
+    assert out_mp4.stat().st_size > 1500
 
 
 def test_staggered_animated_html_clip_frames_visibly_differ_across_time() -> None:

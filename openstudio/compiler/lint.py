@@ -40,6 +40,20 @@ def lint_spatial_ast(
     warnings: list[AestheticWarning] = []
     content_nodes = [n for n in ast.nodes if n.role != "motif" and n.bounds.area > 0.0]
     if not content_nodes:
+        for tw in ast.metadata.get("tag_warnings", []):
+            if isinstance(tw, dict) and tw.get("code") == "OS-W206":
+                warnings.append(
+                    AestheticWarning(
+                        code="OS-W206",
+                        slug="UnknownIcon",
+                        target_id=str(tw.get("requested", "icon")),
+                        message=str(tw.get("message", "OS-W206 [UnknownIcon]")),
+                        measured={
+                            "requested": tw.get("requested"),
+                            "suggestions": tw.get("suggestions", []),
+                        },
+                    )
+                )
         return warnings
 
     # OS-W201 [MarginAsymmetry]: check outer horizontal margin balance of overall content bbox.
@@ -55,7 +69,8 @@ def lint_spatial_ast(
                 target_id="canvas",
                 message=(
                     f"OS-W201 [MarginAsymmetry]: outer horizontal margins differ by {asym:.1f}px "
-                    f"(left={min_left:.1f}px, right={right_margin:.1f}px)."
+                    f"(left={min_left:.1f}px, right={right_margin:.1f}px). "
+                    f"Suggestion: balance horizontal padding by ~{asym / 2.0:.0f}px."
                 ),
                 measured={"left_px": round(min_left, 1), "right_px": round(right_margin, 1)},
             )
@@ -71,7 +86,9 @@ def lint_spatial_ast(
                 target_id=content_nodes[0].node_id,
                 message=(
                     f"OS-W202 [DeadSpace]: top {min_top / ast.height * 100:.0f}% of frame "
-                    f"({min_top:.0f}px) is empty."
+                    f"({min_top:.0f}px) is empty. "
+                    f"Suggestion: reduce top offset by "
+                    f"~{max(24.0, min_top - ast.height * 0.12):.0f}px."
                 ),
                 measured={"top_empty_ratio": round(min_top / ast.height, 3)},
             )
@@ -140,6 +157,22 @@ def lint_spatial_ast(
                         f"{accent_area / canvas_area * 100:.1f}% of frame (> 20% Von Restorff cap)."
                     ),
                     measured={"accent_area_ratio": round(accent_area / canvas_area, 3)},
+                )
+            )
+
+    # OS-W206 [UnknownIcon]: unmapped <os-icon> names with close-match suggestions.
+    for tw in ast.metadata.get("tag_warnings", []):
+        if isinstance(tw, dict) and tw.get("code") == "OS-W206":
+            warnings.append(
+                AestheticWarning(
+                    code="OS-W206",
+                    slug="UnknownIcon",
+                    target_id=str(tw.get("requested", "icon")),
+                    message=str(tw.get("message", "OS-W206 [UnknownIcon]")),
+                    measured={
+                        "requested": tw.get("requested"),
+                        "suggestions": tw.get("suggestions", []),
+                    },
                 )
             )
 

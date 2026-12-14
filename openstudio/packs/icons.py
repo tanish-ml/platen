@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import difflib
 import re
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -81,7 +82,133 @@ _BUILTIN_ICON_PATHS: dict[str, str] = {
         '<polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/>'
     ),
     "terminal": '<polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/>',
+    "trending-down": (
+        '<polyline points="22 17 13.5 8.5 8.5 13.5 2 7"/><polyline points="16 17 22 17 22 11"/>'
+    ),
+    "trending-up": (
+        '<polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/>'
+    ),
+    "activity": '<polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>',
+    "bar-chart-2": (
+        '<line x1="18" y1="20" x2="18" y2="10"/>'
+        '<line x1="12" y1="20" x2="12" y2="4"/>'
+        '<line x1="6" y1="20" x2="6" y2="14"/>'
+    ),
+    "line-chart": ('<path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/>'),
+    "pie-chart": (
+        '<path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/>'
+    ),
+    "database": (
+        '<ellipse cx="12" cy="5" rx="9" ry="3"/>'
+        '<path d="M3 5v14a9 3 0 0 0 18 0V5"/>'
+        '<path d="M3 12a9 3 0 0 0 18 0"/>'
+    ),
+    "arrow-up-right": ('<line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/>'),
+    "check-circle": (
+        '<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>'
+    ),
+    "alert-triangle": (
+        '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/>'
+        '<line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>'
+    ),
+    "calendar": (
+        '<rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>'
+        '<line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/>'
+        '<line x1="3" y1="10" x2="21" y2="10"/>'
+    ),
+    "map-pin": (
+        '<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>'
+    ),
+    "music": (
+        '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>'
+    ),
+    "radio": (
+        '<circle cx="12" cy="12" r="2"/>'
+        '<path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49"/>'
+        '<path d="M19.07 4.93a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14"/>'
+    ),
+    "orbit": (
+        '<circle cx="12" cy="12" r="3"/>'
+        '<circle cx="19" cy="5" r="2"/><circle cx="5" cy="19" r="2"/>'
+        '<path d="M10.4 21.9a10 10 0 0 0 9.941-15.416"/>'
+        '<path d="M13.5 2.1a10 10 0 0 0-9.841 15.416"/>'
+    ),
+    "ticket": (
+        '<path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7'
+        'a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/>'
+        '<path d="M13 5v2"/><path d="M13 17v2"/><path d="M13 11v2"/>'
+    ),
+    "coffee": (
+        '<path d="M17 8h1a4 4 0 1 1 0 8h-1"/>'
+        '<path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/>'
+        '<line x1="6" y1="2" x2="6" y2="4"/><line x1="10" y1="2" x2="10" y2="4"/>'
+        '<line x1="14" y1="2" x2="14" y2="4"/>'
+    ),
+    "leaf": (
+        '<path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 '
+        '0 5.5-4.78 10-10 10Z"/>'
+        '<path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/>'
+    ),
+    "sun": (
+        '<circle cx="12" cy="12" r="4"/>'
+        '<path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/>'
+        '<path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/>'
+        '<path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>'
+    ),
+    "moon": '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+    "sliders": (
+        '<line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/>'
+        '<line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/>'
+        '<line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/>'
+        '<line x1="2" y1="14" x2="6" y2="14"/><line x1="10" y1="8" x2="14" y2="8"/>'
+        '<line x1="18" y1="16" x2="22" y2="16"/>'
+    ),
+    "volume-2": (
+        '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>'
+        '<path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>'
+        '<path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>'
+    ),
+    "target": (
+        '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/>'
+        '<circle cx="12" cy="12" r="2"/>'
+    ),
 }
+
+
+def is_known_icon(
+    name: str,
+    *,
+    packs_dir: Path | None = None,
+    manager: PackManager | None = None,
+) -> bool:
+    """Return ``True`` if ``name`` resolves to a bundled or cached-pack SVG icon."""
+    slug = name.strip().lower().replace("_", "-")
+    if slug in _BUILTIN_ICON_PATHS:
+        return True
+    search_root = (
+        manager.packs_dir
+        if manager is not None
+        else (packs_dir if packs_dir is not None else Path.home() / ".openstudio" / "packs")
+    )
+    if search_root.is_dir():
+        for pack_name in ("lucide-core", "tabler-core"):
+            if (search_root / pack_name / f"{slug}.svg").is_file():
+                return True
+    return False
+
+
+def suggest_icons(name: str, *, n: int = 3) -> list[str]:
+    """Return up to ``n`` closest built-in icon slugs for an unknown icon name."""
+    slug = name.strip().lower().replace("_", "-")
+    matches = difflib.get_close_matches(slug, _BUILTIN_ICON_PATHS.keys(), n=n, cutoff=0.35)
+    if len(matches) < n:
+        for fallback in ("sparkles", "activity", "zap"):
+            if fallback not in matches:
+                matches.append(fallback)
+            if len(matches) >= n:
+                break
+    return matches[:n]
+
 
 _OS_ICON_TAG_RE = re.compile(
     r"""<os-icon\b([^>]*?)/?>(?:</os-icon>)?""",
@@ -194,4 +321,10 @@ def list_builtin_icons() -> tuple[str, ...]:
     return tuple(sorted(_BUILTIN_ICON_PATHS))
 
 
-__all__ = ["expand_os_icons", "icon", "list_builtin_icons"]
+__all__ = [
+    "expand_os_icons",
+    "icon",
+    "is_known_icon",
+    "list_builtin_icons",
+    "suggest_icons",
+]

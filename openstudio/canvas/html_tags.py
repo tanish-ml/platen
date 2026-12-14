@@ -150,6 +150,10 @@ class _IconTagRenderer:
         stroke_width = _as_float(attrs, "stroke-width", 2.0, lo=0.5, hi=12.0)
         color = attrs.get("color") or None
         css_class = attrs.get("class", "")
+        from openstudio.packs.icons import is_known_icon, suggest_icons
+
+        unknown = not is_known_icon(name)
+        suggestions = suggest_icons(name, n=3) if unknown else []
         svg = render_icon_svg(
             name,
             color=color,
@@ -158,9 +162,26 @@ class _IconTagRenderer:
             style=style,
             css_class=css_class,
         )
-        return TagRenderResult(
-            html=svg, width=size, height=size, kind="svg", metadata={"name": name}
-        )
+        meta: dict[str, Any] = {"name": name}
+        if unknown:
+            safe_name = html_lib.escape(name.strip())
+            safe_sugg = html_lib.escape(",".join(suggestions))
+            svg = svg.replace(
+                "<svg ",
+                f'<svg data-os-unknown-icon="{safe_name}" data-os-icon-suggestions="{safe_sugg}" ',
+                1,
+            )
+            meta["warning"] = {
+                "code": "OS-W206",
+                "slug": "UnknownIcon",
+                "requested": name,
+                "suggestions": suggestions,
+                "message": (
+                    f"OS-W206 [UnknownIcon]: unknown icon {name!r}; "
+                    f"did you mean {', '.join(repr(s) for s in suggestions)}?"
+                ),
+            }
+        return TagRenderResult(html=svg, width=size, height=size, kind="svg", metadata=meta)
 
 
 class _MotifTagRenderer:
@@ -183,17 +204,40 @@ class _MotifTagRenderer:
         color = attrs.get("color") or style.palette.accent_bright
         css_class = attrs.get("class", "")
         extra_style = attrs.get("style", "")
+        explicit_role = attrs.get("role", "").strip().lower()
+        if explicit_role in {"backdrop", "foreground", "frame"}:
+            motif_role = explicit_role
+        elif (
+            kind in {"registration_marks", "crop_brackets"}
+            and w >= context.width * 0.85
+            and h >= context.height * 0.85
+        ):
+            motif_role = "frame"
+        elif opacity <= 0.30 or blend in {"multiply", "screen", "overlay", "soft-light"}:
+            motif_role = "backdrop"
+        else:
+            motif_role = "foreground"
+        data_os_id = attrs.get("data-os-id", "")
+        id_attr = f' data-os-id="{html_lib.escape(data_os_id)}"' if data_os_id else ""
+        role_attrs = (
+            f' data-os-motif-role="{motif_role}" data-os-motif-kind="{html_lib.escape(kind)}"'
+            f"{id_attr}"
+        )
 
         if kind == "orbital":
             svg = self._render_orbital_svg(w, h, color, style.palette.border_subtle, seed)
             wrap = (
-                f'<div class="os-motif {html_lib.escape(css_class)}" '
+                f'<div class="os-motif {html_lib.escape(css_class)}"{role_attrs} '
                 f'style="display:inline-block;width:{w}px;height:{h}px;'
                 f"opacity:{opacity:.3f};mix-blend-mode:{html_lib.escape(blend)};"
                 f'{extra_style}">{svg}</div>'
             )
             return TagRenderResult(
-                html=wrap, width=w, height=h, kind="svg", metadata={"kind": kind}
+                html=wrap,
+                width=w,
+                height=h,
+                kind="svg",
+                metadata={"kind": kind, "role": motif_role},
             )
 
         from openstudio.motifs.library import render_parametric_motif
@@ -203,13 +247,17 @@ class _MotifTagRenderer:
         )
         if parametric_svg is not None:
             wrap = (
-                f'<div class="os-motif {html_lib.escape(css_class)}" '
+                f'<div class="os-motif {html_lib.escape(css_class)}"{role_attrs} '
                 f'style="display:inline-block;width:{w}px;height:{h}px;'
                 f"opacity:{opacity:.3f};mix-blend-mode:{html_lib.escape(blend)};"
                 f'{extra_style}">{parametric_svg}</div>'
             )
             return TagRenderResult(
-                html=wrap, width=w, height=h, kind="svg", metadata={"kind": kind}
+                html=wrap,
+                width=w,
+                height=h,
+                kind="svg",
+                metadata={"kind": kind, "role": motif_role},
             )
 
         from openstudio.canvas.project import Canvas
@@ -483,11 +531,26 @@ class _ChartTagRenderer:
 
         raw_data = attrs.get("data") or inner_html.strip()
         ds_key = attrs.get("dataset")
+        if title:
+            title = html_lib.unescape(title)
+        clamp_zero = _as_bool(attrs, "clamp-zero", True)
         payload: Any = None
         if ds_key and ds_key in context.datasets:
             payload = context.datasets[ds_key]
         elif raw_data:
-            payload = json.loads(raw_data)
+            cleaned = html_lib.unescape(raw_data).strip()
+            try:
+                payload = json.loads(cleaned)
+            except json.JSONDecodeError as exc:
+                # Tolerate trailing commas in hand-authored JSON before raising a clean diagnostic.
+                relaxed = re.sub(r",\s*([}\]])", r"\1", cleaned)
+                try:
+                    payload = json.loads(relaxed)
+                except json.JSONDecodeError:
+                    raise ValueError(
+                        f"Invalid JSON in <os-chart> (line {exc.lineno}, col {exc.colno}): "
+                        f"{exc.msg}. Ensure double-quoted JSON keys/strings or pass dataset='key'."
+                    ) from exc
 
         if chart_type == "confusion":
             if isinstance(payload, Mapping) and "y_true" in payload and "y_pred" in payload:
@@ -542,6 +605,7 @@ class _ChartTagRenderer:
                     y_min=y_min,
                     y_max=y_max,
                     y_auto_domain=y_auto,
+                    clamp_zero=clamp_zero,
                     show_legend=show_legend,
                     annotations=anns,
                     direct_labels=direct_labels,
@@ -557,6 +621,7 @@ class _ChartTagRenderer:
                     y_min=y_min,
                     y_max=y_max,
                     y_auto_domain=y_auto,
+                    clamp_zero=clamp_zero,
                     show_legend=show_legend,
                     annotations=anns,
                     direct_labels=direct_labels,
@@ -572,6 +637,7 @@ class _ChartTagRenderer:
                     y_min=y_min,
                     y_max=y_max,
                     y_auto_domain=y_auto,
+                    clamp_zero=clamp_zero,
                     show_legend=show_legend,
                     annotations=anns,
                     direct_labels=direct_labels,
@@ -836,12 +902,174 @@ def expand_os_tags(
     return _OS_TAG_RE.sub(_replace, markup)
 
 
+def collect_unknown_icon_warnings(markup: str) -> list[dict[str, Any]]:
+    """Scan ``markup`` for unmapped ``<os-icon>`` names and return ``OS-W206`` warning dicts."""
+    from openstudio.packs.icons import is_known_icon, suggest_icons
+
+    warnings: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for m in _OS_TAG_RE.finditer(markup):
+        if m.group(1).strip().lower() != "icon":
+            continue
+        attrs = _parse_attrs(m.group(2) or "")
+        name = attrs.get("name", "sparkles").strip()
+        if not name or name in seen:
+            continue
+        if not is_known_icon(name):
+            seen.add(name)
+            sugg = suggest_icons(name, n=3)
+            warnings.append(
+                {
+                    "code": "OS-W206",
+                    "slug": "UnknownIcon",
+                    "requested": name,
+                    "suggestions": sugg,
+                    "message": (
+                        f"OS-W206 [UnknownIcon]: unknown icon {name!r}; "
+                        f"did you mean {', '.join(repr(s) for s in sugg)}?"
+                    ),
+                }
+            )
+    return warnings
+
+
+def tag_schema_summary() -> dict[str, Any]:
+    """Return an auto-generated schema manifest of all ``<os-*>`` tags, motifs, and icons."""
+    from openstudio.motifs.library import list_motifs
+    from openstudio.packs.icons import list_builtin_icons
+
+    tag_specs: dict[str, dict[str, Any]] = {
+        "os-icon": {
+            "attributes": {
+                "name": "str (built-in Lucide slug, default 'sparkles')",
+                "size": "int px (default 24)",
+                "color": "hex color (inherits style.palette.accent_bright)",
+                "stroke-width": "float (default 2.0)",
+                "class": "str CSS classes",
+            },
+            "example": '<os-icon name="trending-down" size="20" />',
+        },
+        "os-motif": {
+            "attributes": {
+                "kind": (
+                    "str (one of 36 parametric motifs or voronoi|lsystem|contour|orbital|halftone)"
+                ),
+                "width": "int px (default <= 480)",
+                "height": "int px (default <= 480)",
+                "seed": "int (default 42)",
+                "opacity": "float 0..1 (default 0.35)",
+                "blend": "str CSS mix-blend-mode (default 'normal')",
+                "role": "'backdrop' | 'foreground' | 'frame' (auto-inferred if omitted)",
+                "color": "hex color (inherits style.palette.accent_bright)",
+            },
+            "example": (
+                '<os-motif kind="orbital_rings" width="360" height="360" '
+                'opacity="0.24" role="backdrop" />'
+            ),
+        },
+        "os-boolean": {
+            "attributes": {
+                "op": "'subtract' | 'intersect' | 'union' | 'xor' (default 'subtract')",
+                "shapes": "str (e.g. 'circle+circle', 'rect+circle')",
+                "width": "int px (default 180)",
+                "height": "int px (default 180)",
+                "fill": "hex color",
+                "stroke": "hex color",
+            },
+            "example": (
+                '<os-boolean op="subtract" shapes="circle+circle" width="120" height="120" />'
+            ),
+        },
+        "os-shader": {
+            "attributes": {
+                "kind": "'grain' | 'scanlines' | 'risograph' | 'halftone' (default 'grain')",
+                "opacity": "float 0..1 (default 0.25)",
+                "blend": "str CSS mix-blend-mode (default 'multiply')",
+                "seed": "int (default 42)",
+            },
+            "example": '<os-shader kind="grain" opacity="0.18" blend="multiply" />',
+        },
+        "os-chart": {
+            "attributes": {
+                "type": "'line' | 'bar' | 'area' | 'donut' | 'confusion' (default 'line')",
+                "title": "str chart title (HTML entities auto-unescaped)",
+                "width": "int px (default 560)",
+                "height": "int px (default 300)",
+                "data": "JSON string OR pass JSON inside <os-chart>...</os-chart> OR dataset='key'",
+                "y-auto": "bool (default true)",
+                "clamp-zero": "bool (default true; clamps non-negative Y-axis >= 0.0)",
+                "transparent": "bool (default true)",
+                "direct-labels": "bool (default false)",
+            },
+            "example": (
+                '<os-chart type="line" title="Latency" y-auto="true">'
+                '{"x":["Q1","Q2"],"ms":[120,74]}</os-chart>'
+            ),
+        },
+        "os-math": {
+            "attributes": {
+                "display": "'block' | 'inline' (default 'block')",
+                "font-size": "int pt (default 32 block / 20 inline)",
+                "color": "hex color",
+                "tex": "LaTeX string (or place LaTeX inside <os-math>...</os-math>)",
+            },
+            "example": "<os-math>E = mc^2</os-math>",
+        },
+        "os-image": {
+            "attributes": {
+                "src": "jailed workspace/ or packs/ file path",
+                "width": "int px",
+                "height": "int px",
+                "fit": "'cover' | 'contain' (default 'cover')",
+                "radius": "int px (default 12)",
+            },
+            "example": (
+                '<os-image src="workspace/photo.png" width="420" height="280" fit="cover" />'
+            ),
+        },
+    }
+
+    registered = [f"os-{t}" for t in list_registered_tags()]
+    for tag in registered:
+        tag_specs.setdefault(tag, {"attributes": {}, "example": f"<{tag} />"})
+
+    return {
+        "registered_tags": registered,
+        "tags": tag_specs,
+        "valid_motifs": list(list_motifs()),
+        "valid_icons": list(list_builtin_icons()),
+    }
+
+
+def format_tag_schema_markdown() -> str:
+    """Format :func:`tag_schema_summary` as a concise Markdown quick-reference."""
+    summary = tag_schema_summary()
+    lines = ["| Tag | Key Attributes | Example |", "| :--- | :--- | :--- |"]
+    for tag, spec in summary["tags"].items():
+        attrs = ", ".join(f"`{k}`" for k in spec.get("attributes", {}))
+        ex = str(spec.get("example", "")).replace("|", "\\|")
+        lines.append(f"| `<{tag}>` | {attrs} | `{ex}` |")
+    lines.append("")
+    lines.append(
+        f"**Valid Motifs ({len(summary['valid_motifs'])}):** "
+        + ", ".join(f"`{m}`" for m in summary["valid_motifs"])
+    )
+    lines.append(
+        f"**Built-in Icons ({len(summary['valid_icons'])}):** "
+        + ", ".join(f"`{i}`" for i in summary["valid_icons"])
+    )
+    return "\n".join(lines)
+
+
 __all__ = [
     "TagRenderContext",
     "TagRenderResult",
     "TagRenderer",
+    "collect_unknown_icon_warnings",
     "expand_os_tags",
+    "format_tag_schema_markdown",
     "get_tag_renderer",
     "list_registered_tags",
     "register_tag",
+    "tag_schema_summary",
 ]

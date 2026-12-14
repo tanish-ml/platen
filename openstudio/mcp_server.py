@@ -559,29 +559,60 @@ def create_mcp_server(*, runtime: WorkspaceRuntime | None = None) -> MCPServer:
         script: str,
         output_path: str | None = None,
         contact_sheet: bool = False,
-        auto_fix: bool = False,
+        auto_fix: bool = True,
         session_id: str = "default",
     ) -> str:
         """Run a script in an isolated subprocess, audit spatial invariants, and return summary."""
+        import time
+
+        from openstudio.canvas.html_tags import collect_unknown_icon_warnings
+
+        t_total = time.perf_counter()
         rt = manager.get(session_id)
         effective_script = script
+        t_compile = time.perf_counter()
         if auto_fix and ".auto_fix(" not in script:
             effective_script = (
                 f"{script}\n"
-                "for _v in list(locals().values()):\n"
-                "    if hasattr(_v, 'auto_fix') and callable(_v.auto_fix):\n"
-                "        _v.auto_fix()\n"
+                "if hasattr(session, 'artifacts'):\n"
+                "    for _v in list(session.artifacts.values()):\n"
+                "        if hasattr(_v, 'auto_fix') and callable(_v.auto_fix):\n"
+                "            _v.auto_fix()\n"
             )
+        compile_ms = round((time.perf_counter() - t_compile) * 1000.0, 2)
+
+        t_render = time.perf_counter()
         payload = rt.execute_script(effective_script)
+        render_ms = round((time.perf_counter() - t_render) * 1000.0, 2)
+
+        t_audit = time.perf_counter()
+        warnings: list[dict[str, Any]] = collect_unknown_icon_warnings(script)
+        errors: list[dict[str, Any]] = []
+        if not payload.get("ok", False) and payload.get("error"):
+            errors.append({"message": str(payload.get("error"))})
+        ok = bool(payload.get("ok", False))
+        status = "ERROR" if not ok else ("WARN" if warnings else "OK")
+        audit_ms = round((time.perf_counter() - t_audit) * 1000.0, 2)
+
         result: dict[str, Any] = {
-            "ok": bool(payload.get("ok", False)),
+            "ok": ok,
+            "status": status,
             "session_id": session_id,
+            "output_path": output_path,
+            "contact_sheet_path": None,
+            "errors": errors,
+            "warnings": warnings,
+            "fix_log": payload.get("fix_log"),
+            "timings": {
+                "compile_ms": compile_ms,
+                "render_ms": render_ms,
+                "audit_ms": audit_ms,
+                "total_ms": round((time.perf_counter() - t_total) * 1000.0, 2),
+            },
             "stdout": payload.get("stdout", ""),
             "error": payload.get("error"),
             "rendered_files": payload.get("rendered_files", []),
             "state": payload.get("state", {}),
-            "output_path": output_path,
-            "contact_sheet_path": None,
         }
         if result["ok"] and contact_sheet and output_path:
             out_p = Path(output_path)
@@ -611,10 +642,13 @@ def create_mcp_server(*, runtime: WorkspaceRuntime | None = None) -> MCPServer:
 
     @mcp.resource("openstudio://schemas/golden")
     def resource_golden_schema() -> str:
-        """Expose the curated 19-symbol Golden Surface manifest as an MCP resource."""
+        """Expose the curated Golden Surface manifest + ``<os-*>`` tag schema as an MCP resource."""
         import openstudio
+        from openstudio.canvas.html_tags import tag_schema_summary
 
-        return json.dumps(openstudio.golden_surface_manifest(), indent=2)
+        manifest = dict(openstudio.golden_surface_manifest())
+        manifest["tag_schema"] = tag_schema_summary()
+        return json.dumps(manifest, indent=2)
 
     @mcp.resource("openstudio://schemas/canvas")
     def resource_canvas_schema() -> str:
