@@ -272,6 +272,18 @@ class SpatialAST:
                 img_meta: dict[str, Any] = {}
                 if role_img == "motif":
                     img_meta["motif_role"] = "backdrop" if layer.opacity <= 0.30 else "foreground"
+                is_full_bleed = (
+                    abs(b.left) <= 2.0
+                    and abs(b.top) <= 2.0
+                    and abs(b.right - float(canvas.width)) <= 2.0
+                    and abs(b.bottom - float(canvas.height)) <= 2.0
+                )
+                html_blocks_map = getattr(canvas, "_html_blocks", None)
+                is_html_wrapper = isinstance(html_blocks_map, dict) and layer.id in html_blocks_map
+                if is_full_bleed:
+                    img_meta["full_bleed"] = True
+                if is_html_wrapper:
+                    img_meta["html_block"] = True
                 nodes.append(
                     SpatialNode(
                         node_id=layer.id,

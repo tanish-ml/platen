@@ -197,6 +197,9 @@ def auto_fix_canvas(
     final_ast = SpatialAST.from_canvas(canvas)
     remaining = tuple(analyze_spatial_ast(final_ast, padding=padding))
     warnings = tuple(lint_spatial_ast(final_ast))
+    from openstudio.core.perf import GLOBAL_TELEMETRY
+
+    GLOBAL_TELEMETRY.record(autofix_repairs=len(applied), os_errors=len(remaining))
     return FixLog(
         passes_run=passes_run,
         applied_fixes=tuple(applied),
@@ -264,6 +267,9 @@ def auto_fix_html_block(
         if (d.code, d.target_id) not in patched_targets
     )
     warnings = tuple(lint_spatial_ast(final_ast, style_name=final_ast.style_name))
+    from openstudio.core.perf import GLOBAL_TELEMETRY
+
+    GLOBAL_TELEMETRY.record(autofix_repairs=len(applied), os_errors=len(remaining))
     return (
         patched_block,
         FixLog(

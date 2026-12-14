@@ -12,6 +12,7 @@ import numpy as np
 from openstudio.styles.core import Style
 
 DetailLevel = Literal["low", "medium", "high"]
+FrameMode = Literal["none", "card"]
 _Builder = Callable[[int, int, str, str, str, str, str, int, int, int], str]
 
 
@@ -417,20 +418,12 @@ def _botanical_still_life(
     w: int, h: int, acc: str, acc2: str, sub: str, surf: str, txt: str, seed: int, det: int, v: int
 ) -> str:
     cx = w * 0.5
-    pad_x = w * 0.08
-    pad_y = h * 0.07
-    halo_r = min(w, h) * 0.30
+    halo_r = min(w, h) * 0.32
     parts: list[str] = [
-        # Archival print outer & inner hairline framing with corner ticks
-        f'<rect x="{pad_x:.1f}" y="{pad_y:.1f}" width="{w - 2 * pad_x:.1f}" '
-        f'height="{h - 2 * pad_y:.1f}" fill="{surf}" fill-opacity="0.40" '
-        f'stroke="{sub}" stroke-width="1.2"/>',
-        f'<rect x="{pad_x + 7:.1f}" y="{pad_y + 7:.1f}" width="{w - 2 * pad_x - 14:.1f}" '
-        f'height="{h - 2 * pad_y - 14:.1f}" stroke="{sub}" stroke-width="0.7" opacity="0.65"/>',
-        # Soft risograph sun/moon disc behind botanical stems
-        f'<circle cx="{cx + w * 0.04:.1f}" cy="{h * 0.42:.1f}" r="{halo_r:.1f}" '
+        # Soft risograph sun/moon disc behind botanical stems (frameless by default)
+        f'<circle cx="{cx + w * 0.04:.1f}" cy="{h * 0.44:.1f}" r="{halo_r:.1f}" '
         f'fill="{acc2}" fill-opacity="0.16"/>',
-        f'<circle cx="{cx + w * 0.04:.1f}" cy="{h * 0.42:.1f}" r="{halo_r * 0.72:.1f}" '
+        f'<circle cx="{cx + w * 0.04:.1f}" cy="{h * 0.44:.1f}" r="{halo_r * 0.72:.1f}" '
         f'stroke="{acc2}" stroke-width="0.9" stroke-dasharray="3 4" opacity="0.5"/>',
     ]
 
@@ -597,8 +590,6 @@ def _editorial_architecture(
     w: int, h: int, acc: str, acc2: str, sub: str, surf: str, txt: str, seed: int, det: int, v: int
 ) -> str:
     parts: list[str] = [
-        f'<rect x="{w * 0.10:.1f}" y="{h * 0.12:.1f}" width="{w * 0.80:.1f}" '
-        f'height="{h * 0.76:.1f}" stroke="{sub}" stroke-width="1.6"/>',
         f'<path d="M{w * 0.16:.1f} {h * 0.88:.1f} V{h * 0.30:.1f} L{w * 0.50:.1f} {h * 0.16:.1f} '
         f'L{w * 0.84:.1f} {h * 0.30:.1f} V{h * 0.88:.1f}" fill="{surf}" '
         f'fill-opacity="0.55" stroke="{txt}" stroke-width="2.2"/>',
@@ -896,8 +887,14 @@ def render_illustration_svg(
     detail: DetailLevel = "medium",
     variant: int = 0,
     accent: str | None = None,
+    frame: FrameMode = "none",
 ) -> str | None:
-    """Render a parametric multi-layered SVG hero illustration harmonized to ``style``."""
+    """Render a parametric multi-layered SVG hero illustration harmonized to ``style``.
+
+    By default ``frame="none"`` renders frameless transparent SVG artwork with no
+    outer card border ``<rect>`` so illustrations composite cleanly onto any surface.
+    Pass ``frame="card"`` to add an archival double-hairline card frame.
+    """
     slug = kind.strip().lower().replace("-", "_")
     builder = ILLUSTRATION_CATALOG.get(slug)
     if builder is None:
@@ -908,9 +905,11 @@ def render_illustration_svg(
     sub = st.palette.border_subtle
     surf = st.palette.surface
     txt = st.palette.text_primary
-    return builder(
-        max(64, int(width)),
-        max(64, int(height)),
+    iw = max(64, int(width))
+    ih = max(64, int(height))
+    svg = builder(
+        iw,
+        ih,
         acc,
         acc2,
         sub,
@@ -920,11 +919,25 @@ def render_illustration_svg(
         _detail_factor(detail),
         int(variant),
     )
+    if frame == "card":
+        pad_x = iw * 0.04
+        pad_y = ih * 0.04
+        card_svg = (
+            f'<rect data-os-illustration-frame="card" x="{pad_x:.1f}" y="{pad_y:.1f}" '
+            f'width="{iw - 2 * pad_x:.1f}" height="{ih - 2 * pad_y:.1f}" rx="10" '
+            f'fill="{surf}" fill-opacity="0.35" stroke="{sub}" stroke-width="1.2"/>'
+        )
+        if "</defs>" in svg:
+            svg = svg.replace("</defs>", f"</defs>{card_svg}", 1)
+        else:
+            svg = svg.replace('fill="none">', f'fill="none">{card_svg}', 1)
+    return svg
 
 
 __all__ = [
     "ILLUSTRATION_CATALOG",
     "DetailLevel",
+    "FrameMode",
     "is_known_illustration",
     "list_illustrations",
     "render_illustration_svg",

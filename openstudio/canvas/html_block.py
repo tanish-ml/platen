@@ -276,11 +276,15 @@ class HtmlBlock:
         cache: RenderCache | None = GLOBAL_RENDER_CACHE,
     ) -> Image.Image:
         """Render this ``HtmlBlock`` into an RGBA Pillow image with ``RenderCache`` memoization."""
+        import time
+
+        t0 = time.perf_counter()
         st = self._resolved_style()
         active_pool = pool if pool is not None else GLOBAL_BROWSER_POOL
         full_html = self.build_document()
         # Always enforce OS-E601 sandbox validation before cache lookup.
         active_pool.policy.validate_html_markup(full_html)
+        unknown_icons = full_html.count("data-os-unknown-icon=")
 
         cache_key: str | None = None
         if self.use_cache and cache is not None:
@@ -305,6 +309,13 @@ class HtmlBlock:
                 and isinstance(cached[0], Image.Image)
             ):
                 self.last_render_backend = str(cached[1])
+                from openstudio.core.perf import GLOBAL_TELEMETRY
+
+                GLOBAL_TELEMETRY.record(
+                    render_ms=(time.perf_counter() - t0) * 1000.0,
+                    cache_hits=1,
+                    unknown_icon_warnings=unknown_icons,
+                )
                 return cached[0].copy()
 
         img, dom_nodes = active_pool.render_html(
@@ -320,6 +331,13 @@ class HtmlBlock:
             audit_dom_nodes(dom_nodes, width=self.width, height=self.height)
         if self.use_cache and cache is not None and cache_key is not None:
             cache.put(cache_key, (img, self.last_render_backend))
+        from openstudio.core.perf import GLOBAL_TELEMETRY
+
+        GLOBAL_TELEMETRY.record(
+            render_ms=(time.perf_counter() - t0) * 1000.0,
+            cache_misses=1,
+            unknown_icon_warnings=unknown_icons,
+        )
         return img.copy()
 
 

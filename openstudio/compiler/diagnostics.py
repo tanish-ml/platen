@@ -100,10 +100,12 @@ def analyze_spatial_ast(
     safe_rect = Rect(0.0, 0.0, ast.width, ast.height).inset(padding)
 
     # 1. OS-E001 [BoundsOverflow]
+    full_frame_rect = Rect(0.0, 0.0, ast.width, ast.height)
     for node in ast.nodes:
         if node.role == "motif":
             continue
-        deltas = node.bounds.overflow_deltas(safe_rect)
+        target_rect = full_frame_rect if node.metadata.get("full_bleed") else safe_rect
+        deltas = node.bounds.overflow_deltas(target_rect)
         max_over = max(deltas.values())
         if max_over > 1.0:
             shift_x = deltas["left"] - deltas["right"]

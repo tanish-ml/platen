@@ -164,6 +164,7 @@ def render_batch(
     *,
     out_dir: str | Path,
     auto_fix: bool = False,
+    prefix_index: bool = False,
     contact_sheet_path: str | Path | None = None,
     columns: int = 2,
     thumb_width: int = 540,
@@ -192,11 +193,17 @@ def render_batch(
     results: list[BatchItemResult] = []
     rendered_imgs: list[Image.Image] = []
     labels: list[str] = []
+    used_stems: set[str] = set()
 
     for idx, (label, item) in enumerate(pairs):
         t0 = time.perf_counter()
         safe_stem = re.sub(r"[^a-zA-Z0-9_-]+", "_", label.strip()).strip("_") or f"item_{idx + 1}"
-        out_path = dest_dir / f"{idx + 1:02d}_{safe_stem}.png"
+        has_num_prefix = bool(re.match(r"^\d+[_-]", safe_stem))
+        stem = f"{idx + 1:02d}_{safe_stem}" if (prefix_index and not has_num_prefix) else safe_stem
+        if stem in used_stems:
+            stem = f"{stem}_{idx + 1:02d}"
+        used_stems.add(stem)
+        out_path = dest_dir / f"{stem}.png"
         fix_dict: dict[str, Any] | None = None
         err_count = 0
         warn_dicts: list[dict[str, Any]] = []
@@ -220,6 +227,10 @@ def render_batch(
                 if hasattr(item, "render_canvas") and callable(item.render_canvas)
                 else item
             )
+            if hasattr(canvas_obj, "_materialize_html_blocks") and callable(
+                canvas_obj._materialize_html_blocks
+            ):
+                canvas_obj._materialize_html_blocks(pool=active_pool)
             if auto_fix and hasattr(canvas_obj, "auto_fix") and callable(canvas_obj.auto_fix):
                 fl = canvas_obj.auto_fix(max_passes=3)
                 fix_dict = fl.to_dict()
@@ -233,6 +244,10 @@ def render_batch(
             img.save(out_path, format="PNG")
 
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
+        GLOBAL_TELEMETRY.record(
+            render_ms=elapsed_ms if not isinstance(item, HtmlBlock) else 0.0,
+            os_errors=err_count if not auto_fix else 0,
+        )
         results.append(
             BatchItemResult(
                 label=label,
@@ -273,6 +288,8 @@ class SessionTelemetry:
 
     tool_calls: int = 0
     render_ms_total: float = 0.0
+    cache_hits: int = 0
+    cache_misses: int = 0
     autofix_repairs: int = 0
     unknown_icon_warnings: int = 0
     os_errors: int = 0
@@ -281,13 +298,17 @@ class SessionTelemetry:
         self,
         *,
         render_ms: float = 0.0,
+        cache_hits: int = 0,
+        cache_misses: int = 0,
         autofix_repairs: int = 0,
         unknown_icon_warnings: int = 0,
         os_errors: int = 0,
     ) -> None:
-        """Record metrics from a single tool call or render pass."""
+        """Record metrics from a single tool call or SDK render/audit pass."""
         self.tool_calls += 1
         self.render_ms_total += max(0.0, float(render_ms))
+        self.cache_hits += max(0, int(cache_hits))
+        self.cache_misses += max(0, int(cache_misses))
         self.autofix_repairs += max(0, int(autofix_repairs))
         self.unknown_icon_warnings += max(0, int(unknown_icon_warnings))
         self.os_errors += max(0, int(os_errors))
@@ -295,13 +316,16 @@ class SessionTelemetry:
     def snapshot(self) -> dict[str, Any]:
         """Return a JSON-serializable telemetry snapshot including global cache hit ratio."""
         cstats = GLOBAL_RENDER_CACHE.stats()
-        hits = int(cstats.get("hits", 0))
-        misses = int(cstats.get("misses", 0))
+        hits = max(self.cache_hits, int(cstats.get("hits", 0)))
+        misses = max(self.cache_misses, int(cstats.get("misses", 0)))
         total = hits + misses
         ratio = round(hits / total, 4) if total > 0 else 0.0
         return {
             "tool_calls": self.tool_calls,
             "render_ms": round(self.render_ms_total, 2),
+            "render_ms_total": round(self.render_ms_total, 2),
+            "cache_hits": hits,
+            "cache_misses": misses,
             "cache_hit_ratio": ratio,
             "autofix_repairs": self.autofix_repairs,
             "unknown_icon_warnings": self.unknown_icon_warnings,
@@ -310,6 +334,11 @@ class SessionTelemetry:
 
 
 GLOBAL_TELEMETRY: SessionTelemetry = SessionTelemetry()
+
+
+def telemetry_summary() -> dict[str, Any]:
+    """Return a JSON-serializable snapshot of ``GLOBAL_TELEMETRY``."""
+    return GLOBAL_TELEMETRY.snapshot()
 
 
 __all__ = [
@@ -321,4 +350,5 @@ __all__ = [
     "benchmark_turn1_render",
     "prewarm_browser_pool",
     "render_batch",
+    "telemetry_summary",
 ]

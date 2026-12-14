@@ -881,6 +881,7 @@ class _IllustrationTagRenderer:
         del inner_html
         from openstudio.illustrations.library import (
             DetailLevel,
+            FrameMode,
             is_known_illustration,
             render_illustration_svg,
             suggest_illustrations,
@@ -895,6 +896,8 @@ class _IllustrationTagRenderer:
         detail: DetailLevel = (
             raw_detail if raw_detail in ("low", "medium", "high") else "medium"  # type: ignore[assignment]
         )
+        raw_frame = attrs.get("frame", "none").strip().lower()
+        frame: FrameMode = "card" if raw_frame == "card" else "none"
         accent = attrs.get("accent") or attrs.get("color") or None
         css_class = attrs.get("class", "")
         extra_style = attrs.get("style", "")
@@ -911,9 +914,10 @@ class _IllustrationTagRenderer:
             detail=detail,
             variant=variant,
             accent=accent,
+            frame=frame,
         )
         assert svg is not None
-        meta: dict[str, Any] = {"kind": eff_kind, "detail": detail, "seed": seed}
+        meta: dict[str, Any] = {"kind": eff_kind, "detail": detail, "seed": seed, "frame": frame}
         warn_attr = ""
         if unknown:
             warn_attr = (
@@ -1094,6 +1098,7 @@ def tag_schema_summary() -> dict[str, Any]:
                 "seed": "int (default 42)",
                 "detail": "'low' | 'medium' | 'high' (default 'medium')",
                 "variant": "int (default 0)",
+                "frame": "'none' | 'card' (default 'none'; frameless transparent compositing)",
                 "accent": "optional hex color override",
             },
             "example": (

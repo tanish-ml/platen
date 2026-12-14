@@ -21,6 +21,7 @@ from openstudio.canvas import (
     SurfaceShader,
     reformat,
 )
+from openstudio.canvas.html_tags import tag_schema_summary
 from openstudio.charts import (
     AreaChart,
     BarChart,
@@ -29,7 +30,7 @@ from openstudio.charts import (
     LineChart,
 )
 from openstudio.cookbook import plan_design
-from openstudio.core.perf import render_batch
+from openstudio.core.perf import GLOBAL_TELEMETRY, render_batch, telemetry_summary
 from openstudio.document import Document
 from openstudio.packs import icon
 from openstudio.qa import diff_visual, render_contact_sheet
@@ -102,6 +103,7 @@ def __dir__() -> list[str]:
 
 
 __all__ = [
+    "GLOBAL_TELEMETRY",
     "GOLDEN_API",
     "AnimatedHtmlClip",
     "AreaChart",
@@ -125,4 +127,6 @@ __all__ = [
     "reformat",
     "render_batch",
     "render_contact_sheet",
+    "tag_schema_summary",
+    "telemetry_summary",
 ]

@@ -595,7 +595,7 @@
       },
       {
         "name": "add_html_block",
-        "summary": "Mount a sandboxed, ``RenderCache``-backed ``HtmlBlock`` onto the RGBA backplane.",
+        "summary": "Mount a sandboxed, ``RenderCache``-backed ``HtmlBlock`` onto the RGBA backplane. When ``defer=True`` (the default), Chromium rasterization is deferred until ``render_image()``, ``export_png()``, ``auto_fix()``, or ``render_batch()`` so building multi-canvas suites stays instantaneous while enforcing ``OS-E601`` sandbox validation immediately.",
         "parameters": [
           {
             "name": "markup",
@@ -655,6 +655,14 @@
           },
           {
             "name": "audit_dom",
+            "annotation": "bool",
+            "kind": "keyword_only",
+            "required": false,
+            "default": true,
+            "description": ""
+          },
+          {
+            "name": "defer",
             "annotation": "bool",
             "kind": "keyword_only",
             "required": false,

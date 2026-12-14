@@ -346,8 +346,21 @@ class Canvas:
             clone_fn=_clone_layer_map,
         )
         self._flex_containers: dict[str, FlexContainer] = {}
+        self._html_blocks: dict[str, HtmlBlock] = {}
+        self._deferred_html_blocks: dict[str, HtmlBlock] = {}
         if session is not None:
             session.register(self)
+
+    def _materialize_html_blocks(self, *, pool: Any = None) -> None:
+        """Rasterize any deferred ``HtmlBlock`` layers on demand before render/audit/export."""
+        if not self._deferred_html_blocks:
+            return
+        pending = list(self._deferred_html_blocks.items())
+        for layer_id, block in pending:
+            self._deferred_html_blocks.pop(layer_id, None)
+            layer = self._graph.state.get(layer_id)
+            if isinstance(layer, ImageLayer):
+                layer.source = block.render_image(pool=pool)
 
     def _layers_dict(self) -> dict[str, Layer]:
         """Return internal layer mapping for layout container reflow."""
@@ -1920,9 +1933,18 @@ class Canvas:
         style: Any = None,
         css_vars: dict[str, str] | None = None,
         audit_dom: bool = True,
+        defer: bool = True,
         id: str | None = None,
     ) -> ImageLayer:
-        """Mount a sandboxed, ``RenderCache``-backed ``HtmlBlock`` onto the RGBA backplane."""
+        """Mount a sandboxed, ``RenderCache``-backed ``HtmlBlock`` onto the RGBA backplane.
+
+        When ``defer=True`` (the default), Chromium rasterization is deferred until
+        ``render_image()``, ``export_png()``, ``auto_fix()``, or ``render_batch()`` so
+        building multi-canvas suites stays instantaneous while enforcing ``OS-E601``
+        sandbox validation immediately.
+        """
+        from openstudio.canvas.browser_pool import GLOBAL_BROWSER_POOL
+
         block = HtmlBlock(
             markup=markup,
             width=int(width),
@@ -1931,16 +1953,35 @@ class Canvas:
             css_vars=dict(css_vars or {}),
             audit_dom=audit_dom,
         )
+        # Always enforce OS-E601 sandbox validation eagerly on add_html_block().
+        GLOBAL_BROWSER_POOL.policy.validate_html_markup(markup)
+        layer_id = id if id is not None else f"html_{uuid4().hex[:8]}"
+        if defer:
+            placeholder = Image.new("RGBA", (1, 1), (0, 0, 0, 0))
+            layer = self.add_image(
+                placeholder,
+                x=x,
+                y=y,
+                width=float(width),
+                height=float(height),
+                fit="fill",
+                id=layer_id,
+            )
+            self._html_blocks[layer_id] = block
+            self._deferred_html_blocks[layer_id] = block
+            return layer
         img = block.render_image()
-        return self.add_image(
+        layer = self.add_image(
             img,
             x=x,
             y=y,
             width=float(width),
             height=float(height),
             fit="fill",
-            id=id if id is not None else f"html_{uuid4().hex[:8]}",
+            id=layer_id,
         )
+        self._html_blocks[layer_id] = block
+        return layer
 
     def add_latex_block(
         self,
@@ -2212,6 +2253,8 @@ class Canvas:
         layer = self.get_layer(layer_id)
         self._assert_unlocked(layer)
         del self._graph.state[layer_id]
+        self._html_blocks.pop(layer_id, None)
+        self._deferred_html_blocks.pop(layer_id, None)
 
     def reorder_layer(self, layer_id: str, z_index: int) -> Layer:
         """Assign a new ``z_index`` stacking value to an existing layer."""
@@ -2591,6 +2634,8 @@ class Canvas:
             for layer in self.layers
             if layer.visible and not isinstance(layer, (GroupLayer, AdjustmentLayer))
         ]
+        if len(visible_layers) > 1 and self._deferred_html_blocks:
+            self._materialize_html_blocks()
         for idx, occluder in enumerate(visible_layers):
             if occluder.opacity < 0.85 or occluder.blend_mode != BlendMode.NORMAL:
                 continue
@@ -2822,6 +2867,7 @@ class Canvas:
 
     def assert_contrast(self, layer_id: str, *, min_ratio: float = 4.5) -> float:
         """Verify that a text, equation, or group layer meets WCAG contrast over its backdrop."""
+        self._materialize_html_blocks()
         layer = self.get_layer(layer_id)
         if isinstance(layer, GroupLayer):
             ratios: list[float] = []
@@ -2897,6 +2943,7 @@ class Canvas:
 
     def auto_fix(self, *, max_passes: int = 3, padding: float = 16.0) -> Any:
         """Transactionally self-heal ``OS-E001``..``OS-E003`` violations and return a ``FixLog``."""
+        self._materialize_html_blocks()
         from openstudio.compiler.autofix import auto_fix_canvas
 
         return auto_fix_canvas(self, max_passes=max_passes, padding=padding)
@@ -2937,10 +2984,12 @@ class Canvas:
 
     def render_image(self) -> Image.Image:
         """Render the current canvas scene graph into an RGBA ``PIL.Image.Image``."""
+        self._materialize_html_blocks()
         return CanvasRenderer.render_image(self._width, self._height, self._background, self.layers)
 
     def render_array(self) -> NDArray[np.uint8]:
         """Render the current canvas scene graph into an ``(H, W, 4)`` RGBA NumPy array."""
+        self._materialize_html_blocks()
         return CanvasRenderer.render_array(self._width, self._height, self._background, self.layers)
 
     def export_png(self, path: str | Path, *, scale: float = 1.0) -> Path:
@@ -3267,6 +3316,7 @@ class Canvas:
         """
         out_path = Path(path)
         out_path.parent.mkdir(parents=True, exist_ok=True)
+        self._materialize_html_blocks()
         svg_text = CanvasRenderer.render_svg_string(
             self._width, self._height, self._background, self.layers
         )
@@ -3275,6 +3325,7 @@ class Canvas:
 
     def to_project_dict(self) -> dict[str, Any]:
         """Serialize the complete canvas into a portable ``.osproj`` dictionary."""
+        self._materialize_html_blocks()
         return {
             "format": "openstudio.osproj",
             "schema_version": "1.0",
