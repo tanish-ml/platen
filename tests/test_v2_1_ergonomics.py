@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from openstudio import (
+from platen import (
     AnimatedHtmlClip,
     BarChart,
     BulletList,
@@ -19,7 +19,7 @@ from openstudio import (
     Table,
     Timeline,
 )
-from openstudio.core.fonts import FontRegistry
+from platen.core.fonts import FontRegistry
 
 
 def test_style_remix_instance_lineage_and_multi_parent_resolve() -> None:
@@ -40,7 +40,7 @@ def test_style_remix_instance_lineage_and_multi_parent_resolve() -> None:
 
 
 def test_os_e006_alpha_aware_surface_shader_and_params() -> None:
-    """Verify SurfaceShader accepts opacity/blend_mode and never false-positives OS-E006."""
+    """Verify SurfaceShader accepts opacity/blend_mode and never false-positives PL-E006."""
     canvas = Canvas(640, 400, background="#0B1120", id="shader_test")
     with canvas.transaction("html_and_shader", validate_bounds=False):
         canvas.add_html_block(
@@ -69,10 +69,10 @@ def test_os_e006_alpha_aware_surface_shader_and_params() -> None:
         )
         assert shader_mul.opacity == pytest.approx(0.45)
 
-    # Must NOT raise OS-E006 for translucent SurfaceShader overlays.
+    # Must NOT raise PL-E006 for translucent SurfaceShader overlays.
     canvas.assert_no_full_occlusion()
 
-    # A truly opaque solid full-canvas shape on top MUST still raise OS-E006.
+    # A truly opaque solid full-canvas shape on top MUST still raise PL-E006.
     with (
         pytest.raises(CanvasOcclusionError),
         canvas.transaction("opaque_blocker", validate_bounds=False),
@@ -125,7 +125,7 @@ def test_charts_y_domain_legends_annotations_direct_labels_and_transparent_bg() 
 
 
 def test_markdown_high_dpi_math_ordered_lists_gfm_bold_tables_and_unicode_math() -> None:
-    """Verify Markdown $$math$$ >= 220 DPI (no OS-W102), ordered lists, bold tables, and R^n."""
+    """Verify Markdown $$math$$ >= 220 DPI (no PL-W102), ordered lists, bold tables, and R^n."""
     md = (
         "# Vector Space Analysis\n\n"
         "Consider a vector $x \\in \\mathbb{R}^n$ with norm $\\|x\\|_2 \\leq 1$.\n\n"
@@ -159,10 +159,10 @@ def test_markdown_high_dpi_math_ordered_lists_gfm_bold_tables_and_unicode_math()
     assert list(tables[0].headers) == ["Metric", "Value"]
     assert [list(r) for r in tables[0].rows] == [["Throughput", "94.6%"]]
 
-    # Check preflight_audit produces ZERO OS-W102 low-DPI warnings for default $$...$$ math!
+    # Check preflight_audit produces ZERO PL-W102 low-DPI warnings for default $$...$$ math!
     audit = doc.preflight_audit()
-    low_dpi_warnings = [w for w in audit["warnings"] if w.get("code") == "OS-W102"]
-    assert low_dpi_warnings == [], f"Unexpected OS-W102 warnings: {low_dpi_warnings}"
+    low_dpi_warnings = [w for w in audit["warnings"] if w.get("code") == "PL-W102"]
+    assert low_dpi_warnings == [], f"Unexpected PL-W102 warnings: {low_dpi_warnings}"
 
 
 def test_animated_html_clip_timeline_css_vars_beats_and_quantize_cache() -> None:

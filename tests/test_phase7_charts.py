@@ -8,7 +8,7 @@ from typing import Any
 import numpy as np
 import pytest
 
-from openstudio import (
+from platen import (
     AreaChart,
     BarChart,
     ConfusionMatrix,
@@ -25,7 +25,7 @@ from openstudio import (
     SandboxPolicy,
     Sparkline,
 )
-from openstudio.sandbox import SCIENTIFIC_WHITELIST
+from platen.sandbox import SCIENTIFIC_WHITELIST
 
 
 class _FakeDataFrame:
@@ -65,7 +65,7 @@ def test_core_charts_from_df_and_ndarray() -> None:
 
 
 def test_chart_label_collision_os_e002_and_contrast_os_e003() -> None:
-    """Verify narrow chart tick collisions raise OS-E002 and low-contrast series raises OS-E003."""
+    """Verify narrow chart tick collisions raise PL-E002 and low-contrast series raises PL-E003."""
     crowded = BarChart(
         labels=["VeryLongCategoryNameOne", "VeryLongCategoryNameTwo", "VeryLongCategoryNameThree"],
         series={"s": [10.0, 20.0, 30.0]},
@@ -75,7 +75,7 @@ def test_chart_label_collision_os_e002_and_contrast_os_e003() -> None:
     )
     with pytest.raises(LayerOverlapError) as exc_ov:
         crowded.render_canvas()
-    assert exc_ov.value.code == "OS-E002"
+    assert exc_ov.value.code == "PL-E002"
 
     low_contrast = BarChart(
         labels=["A", "B"],
@@ -86,7 +86,7 @@ def test_chart_label_collision_os_e002_and_contrast_os_e003() -> None:
     )
     with pytest.raises(ContrastError) as exc_ct:
         low_contrast.render_canvas()
-    assert exc_ct.value.code == "OS-E003"
+    assert exc_ct.value.code == "PL-E003"
 
 
 def test_ml_visualizers_render_cleanly() -> None:

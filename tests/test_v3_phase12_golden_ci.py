@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from openstudio import Canvas, Document, LineChart, Style, diff_visual
-from openstudio.blocks import Scene
-from openstudio.charts import FacetGrid
-from openstudio.motifs import render_parametric_motif
+from platen import Canvas, Document, LineChart, Style, diff_visual
+from platen.blocks import Scene
+from platen.charts import FacetGrid
+from platen.motifs import render_parametric_motif
 
 
 def test_golden_visual_determinism_svg_charts_and_motifs() -> None:

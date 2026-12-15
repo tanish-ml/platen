@@ -6,9 +6,9 @@ import hashlib
 
 import pypdfium2 as pdfium
 
-from openstudio import Document, Style
-from openstudio.canvas.html_tags import expand_os_tags
-from openstudio.document.typst_backend import (
+from platen import Document, Style
+from platen.canvas.html_tags import expand_os_tags
+from platen.document.typst_backend import (
     MITEX_VERSION,
     TYPST_PACKAGES_DIR,
     compile_markdown_pdf,
@@ -17,7 +17,7 @@ from openstudio.document.typst_backend import (
 
 
 def test_vendored_mitex_package_exists_and_os_math_emits_inline_svg() -> None:
-    """Verify vendored mitex exists locally and <os-math> returns clean inline <svg>."""
+    """Verify vendored mitex exists locally and <pl-math> returns clean inline <svg>."""
     mitex_dir = TYPST_PACKAGES_DIR / "preview" / "mitex" / MITEX_VERSION
     assert (mitex_dir / "mitex.wasm").is_file()
     assert (mitex_dir / "LICENSE").is_file()
@@ -31,7 +31,7 @@ def test_vendored_mitex_package_exists_and_os_math_emits_inline_svg() -> None:
     assert "</svg>" in svg
 
     expanded = expand_os_tags(
-        r'<os-math display="block">\begin{bmatrix} 1 & 0 \\ 0 & 1 \end{bmatrix}</os-math>',
+        r'<pl-math display="block">\begin{bmatrix} 1 & 0 \\ 0 & 1 \end{bmatrix}</pl-math>',
         style=Style.get("MidnightPro"),
         cache=None,
     )

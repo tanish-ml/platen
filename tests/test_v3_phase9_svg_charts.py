@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pypdfium2 as pdfium
 
-from openstudio import (
+from platen import (
     AreaChart,
     BarChart,
     ConfusionMatrix,
@@ -12,8 +12,8 @@ from openstudio import (
     LineChart,
     Style,
 )
-from openstudio.canvas.html_tags import expand_os_tags
-from openstudio.charts import (
+from platen.canvas.html_tags import expand_os_tags
+from platen.charts import (
     FacetGrid,
     FeatureImportance,
     FlowDiagram,
@@ -22,8 +22,8 @@ from openstudio.charts import (
     Sparkline,
     dodge_label_positions,
 )
-from openstudio.charts.svg import compute_header_and_legend_layout
-from openstudio.document.typst_backend import compile_markdown_pdf
+from platen.charts.svg import compute_header_and_legend_layout
+from platen.document.typst_backend import compile_markdown_pdf
 
 
 def test_beta_qa_fixes_typst_alerts_no_duplicate_figure_and_wrapped_code() -> None:
@@ -140,9 +140,9 @@ def test_all_10_charts_emit_svg_with_bands_dual_y_facet_grid_and_os_chart() -> N
     fg_svg = fg.to_svg()
     assert fg_svg.count("<svg") >= 3
 
-    # Verify <os-chart> emits inline <svg> directly through TagRenderer.
+    # Verify <pl-chart> emits inline <svg> directly through TagRenderer.
     expanded = expand_os_tags(
-        '<os-chart type="line" width="420" height="220" />', style=st, cache=None
+        '<pl-chart type="line" width="420" height="220" />', style=st, cache=None
     )
     assert "<svg" in expanded
     assert 'data-chart-type="line"' in expanded

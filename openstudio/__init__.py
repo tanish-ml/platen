@@ -1,132 +1,75 @@
-"""OpenStudio headless AI-native creative and document productivity SDK.
-
-The top-level namespace exposes the curated **Golden Surface** (``GOLDEN_API``) of
-first-class primitives for Turn-1 design generation, while all power-user and low-level
-modules remain cleanly organized under :mod:`openstudio.advanced` (with 100% backward-compatible
-lazy top-level resolution via ``__getattr__``).
-"""
+"""Backward-compatible deprecation shim forwarding ``openstudio`` imports to ``platen``."""
 
 from __future__ import annotations
 
-import inspect
+import importlib
+import importlib.abc
+import importlib.machinery
+import importlib.util
+import sys
+import warnings
+from types import ModuleType
 from typing import Any
 
-from openstudio import advanced as _advanced
-from openstudio.blocks import Scene
-from openstudio.canvas import (
-    Canvas,
-    HtmlBlock,
-    LatexBlock,
-    MeshGradient,
-    SurfaceShader,
-    reformat,
-)
-from openstudio.canvas.html_tags import tag_schema_summary
-from openstudio.charts import (
-    AreaChart,
-    BarChart,
-    ConfusionMatrix,
-    DonutChart,
-    LineChart,
-)
-from openstudio.cookbook import plan_design
-from openstudio.core.perf import GLOBAL_TELEMETRY, render_batch, telemetry_summary
-from openstudio.document import Document
-from openstudio.packs import icon
-from openstudio.qa import diff_visual, render_contact_sheet
-from openstudio.styles import Style
-from openstudio.timeline import AnimatedHtmlClip, Timeline
+import platen as _platen
 
-GOLDEN_API: tuple[str, ...] = (
-    "Canvas",
-    "Document",
-    "Timeline",
-    "Style",
-    "HtmlBlock",
-    "AnimatedHtmlClip",
-    "LatexBlock",
-    "LineChart",
-    "BarChart",
-    "AreaChart",
-    "DonutChart",
-    "ConfusionMatrix",
-    "MeshGradient",
-    "SurfaceShader",
-    "reformat",
-    "render_contact_sheet",
-    "diff_visual",
-    "plan_design",
-    "icon",
-    "Scene",
+warnings.warn(
+    "The 'openstudio' package name is deprecated in v4.0; import 'platen' instead.",
+    DeprecationWarning,
+    stacklevel=2,
 )
 
 
-def golden_surface_manifest() -> dict[str, Any]:
-    """Return a compact JSON-serializable manifest of the curated Golden Surface API.
+class _AliasLoader(importlib.abc.Loader):
+    """Return the already-imported ``platen.*`` module for ``openstudio.*``."""
 
-    Returns
-    -------
-    dict[str, Any]
-        Dictionary containing ``version``, ``symbol_count``, ``symbols`` (signature + summary),
-        and ``advanced_module`` guidance for progressive MCP discovery.
-    """
-    entries: list[dict[str, str]] = []
-    g = globals()
-    for name in GOLDEN_API:
-        obj = g.get(name)
-        if obj is None:
-            continue
+    def __init__(self, target_module: ModuleType) -> None:
+        self._target = target_module
+
+    def create_module(self, spec: importlib.machinery.ModuleSpec) -> ModuleType:
+        sys.modules[spec.name] = self._target
+        return self._target
+
+    def exec_module(self, module: ModuleType) -> None:
+        return None
+
+
+class _OpenStudioAliasFinder(importlib.abc.MetaPathFinder):
+    """Forward ``openstudio.*`` submodule imports transparently to ``platen.*``."""
+
+    def find_spec(
+        self,
+        fullname: str,
+        path: Any = None,
+        target: ModuleType | None = None,
+    ) -> importlib.machinery.ModuleSpec | None:
+        del path, target
+        if not fullname.startswith("openstudio."):
+            return None
+        platen_name = "platen." + fullname[len("openstudio.") :]
         try:
-            sig = str(inspect.signature(obj))
-        except (TypeError, ValueError):
-            sig = "(...)"
-        doc = (inspect.getdoc(obj) or "").splitlines()[0] if inspect.getdoc(obj) else ""
-        entries.append({"name": name, "signature": f"{name}{sig}", "summary": doc})
-    return {
-        "version": "3.0.0-alpha",
-        "symbol_count": len(entries),
-        "symbols": entries,
-        "advanced_module": "openstudio.advanced",
-    }
+            mod = importlib.import_module(platen_name)
+        except ImportError:
+            return None
+        return importlib.util.spec_from_loader(
+            fullname,
+            _AliasLoader(mod),
+            is_package=hasattr(mod, "__path__"),
+        )
+
+
+if not any(isinstance(f, _OpenStudioAliasFinder) for f in sys.meta_path):
+    sys.meta_path.insert(0, _OpenStudioAliasFinder())
 
 
 def __getattr__(name: str) -> Any:
-    """Resolve backward-compatible V1/V2 symbols lazily from :mod:`openstudio.advanced`."""
-    if hasattr(_advanced, name):
-        return getattr(_advanced, name)
-    raise AttributeError(f"module 'openstudio' has no attribute {name!r}")
+    """Forward attribute lookups from ``openstudio`` to ``platen``."""
+    return getattr(_platen, name)
 
 
 def __dir__() -> list[str]:
-    """Advertise only the curated Golden Surface + manifest helper during introspection."""
-    return sorted([*GOLDEN_API, "GOLDEN_API", "advanced", "golden_surface_manifest"])
+    """Return ``dir(platen)`` for interactive introspection."""
+    return dir(_platen)
 
 
-__all__ = [
-    "GLOBAL_TELEMETRY",
-    "GOLDEN_API",
-    "AnimatedHtmlClip",
-    "AreaChart",
-    "BarChart",
-    "Canvas",
-    "ConfusionMatrix",
-    "Document",
-    "DonutChart",
-    "HtmlBlock",
-    "LatexBlock",
-    "LineChart",
-    "MeshGradient",
-    "Scene",
-    "Style",
-    "SurfaceShader",
-    "Timeline",
-    "diff_visual",
-    "golden_surface_manifest",
-    "icon",
-    "plan_design",
-    "reformat",
-    "render_batch",
-    "render_contact_sheet",
-    "tag_schema_summary",
-    "telemetry_summary",
-]
+__all__ = list(getattr(_platen, "__all__", []))

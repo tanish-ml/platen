@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from openstudio import Scene
-from openstudio.blocks import BLOCK_REGISTRY
+from platen import Scene
+from platen.blocks import BLOCK_REGISTRY
 
 
 def test_scene_from_spec_v2_17_blocks_and_typst_document_bridge(tmp_path: Path) -> None:
@@ -77,8 +77,8 @@ def test_scene_from_spec_v2_17_blocks_and_typst_document_bridge(tmp_path: Path) 
 
 def test_drafting_frame_safe_area_prevents_metric_row_and_header_overlap() -> None:
     """Verify DraftingFrame chrome never overlaps top EditorialMasthead or bottom MetricRow."""
-    from openstudio.compiler.ast import SpatialAST
-    from openstudio.compiler.diagnostics import analyze_spatial_ast
+    from platen.compiler.ast import SpatialAST
+    from platen.compiler.diagnostics import analyze_spatial_ast
 
     spec = {
         "style": "MidnightPro",
@@ -120,8 +120,8 @@ def test_drafting_frame_safe_area_prevents_metric_row_and_header_overlap() -> No
     scene = Scene.from_spec(spec)
     html_block = scene.to_html_block()
     ast = SpatialAST.from_html_block(html_block)
-    overlaps = [d for d in analyze_spatial_ast(ast) if d.code == "OS-E002"]
-    assert not overlaps, f"Unexpected OS-E002 overlaps with DraftingFrame: {overlaps}"
+    overlaps = [d for d in analyze_spatial_ast(ast) if d.code == "PL-E002"]
+    assert not overlaps, f"Unexpected PL-E002 overlaps with DraftingFrame: {overlaps}"
 
     title_nodes = [n for n in ast.nodes if "ASTRO-01" in (n.text or "")]
     metric_nodes = [n for n in ast.nodes if "56/56" in (n.text or "")]

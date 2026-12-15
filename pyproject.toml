@@ -3,9 +3,9 @@ requires = ["setuptools>=68.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "openstudio-design"
-version = "3.5.0rc1"
-description = "AI-native headless deterministic design compiler (Canvas, Document/Typst, Timeline, Spatial AST, auto_fix, SVG Charts, Styles, HtmlBlock, MCP server, and optional live Studio)."
+name = "platen"
+version = "4.0.0a1"
+description = "Platen — AI-native headless deterministic design compiler (Canvas, Document/Typst, Timeline, Spatial AST, auto_fix, SVG Charts, Styles, HtmlBlock, MCP server, and optional live Studio)."
 readme = "README.md"
 license = { text = "Apache-2.0" }
 requires-python = ">=3.11"
@@ -45,17 +45,16 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/openstudio-ai/openstudio"
-Repository = "https://github.com/openstudio-ai/openstudio"
-Issues = "https://github.com/openstudio-ai/openstudio/issues"
+Homepage = "https://github.com/platen-ai/platen"
+Repository = "https://github.com/platen-ai/platen"
+Issues = "https://github.com/platen-ai/platen/issues"
 
 [project.scripts]
-openstudio = "openstudio.cli:main"
-openstudio-mcp = "openstudio.mcp_server:run_stdio_server"
-openstudio-design-mcp = "openstudio.mcp_server:run_stdio_server"
+platen = "platen.cli:main"
+platen-mcp = "platen.mcp_server:run_stdio_server"
 
 [project.optional-dependencies]
-web = [
+browser = [
     "playwright>=1.48.0",
 ]
 latex = [
@@ -84,10 +83,10 @@ dev = [
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["openstudio*", "desktop_app*", "agent_kit*"]
+include = ["platen*", "openstudio*", "desktop_app*", "agent_kit*"]
 
 [tool.setuptools.package-data]
-openstudio = [
+platen = [
     "assets/fonts/*.ttf",
     "assets/fonts/*.txt",
     "assets/typst_packages/preview/mitex/0.2.8/*",
@@ -111,7 +110,7 @@ strict = true
 warn_unreachable = true
 
 [[tool.mypy.overrides]]
-module = ["reportlab.*", "pypdfium2.*", "docx.*", "imageio.*", "imageio_ffmpeg.*", "matplotlib.*"]
+module = ["reportlab.*", "pypdfium2.*", "docx.*", "imageio.*", "imageio_ffmpeg.*", "matplotlib.*", "platen._takumi"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
@@ -120,4 +119,5 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 markers = [
     "slow: heavy end-to-end, benchmark, doc-snippet, or full MP4 tests",
+    "browser: tests requiring Chromium/Playwright browser runtime",
 ]

@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from openstudio import (
+from platen import (
     Canvas,
     ConicGradient,
     FontStyle,

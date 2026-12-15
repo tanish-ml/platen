@@ -10,22 +10,22 @@ from pathlib import Path
 
 from PIL import Image
 
-from openstudio.cli import build_mcp_client_config, run_setup
-from openstudio.cli import main as cli_main
-from openstudio.core.ipc import ViewportEvent
+from platen.cli import build_mcp_client_config, run_setup
+from platen.cli import main as cli_main
+from platen.core.ipc import ViewportEvent
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_pyproject_uvx_packaging_and_core_footprint() -> None:
-    """Verify collision-free openstudio-design metadata, entry points, and <= 150 MB core size."""
+    """Verify collision-free platen metadata, entry points, and <= 150 MB core size."""
     data = tomllib.loads((_REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     project = data["project"]
-    assert project["name"] == "openstudio-design"
+    assert project["name"] == "platen"
     scripts = project["scripts"]
-    assert scripts["openstudio"] == "openstudio.cli:main"
-    assert scripts["openstudio-mcp"] == "openstudio.mcp_server:run_stdio_server"
-    assert scripts["openstudio-design-mcp"] == "openstudio.mcp_server:run_stdio_server"
+    assert scripts["platen"] == "platen.cli:main"
+    assert scripts["platen-mcp"] == "platen.mcp_server:run_stdio_server"
+    assert scripts["platen-mcp"] == "platen.mcp_server:run_stdio_server"
 
     core_deps = " ".join(project["dependencies"]).lower()
     assert "pyside6" not in core_deps
@@ -33,29 +33,27 @@ def test_pyproject_uvx_packaging_and_core_footprint() -> None:
     assert "pyside6" in " ".join(project["optional-dependencies"]["desktop"]).lower()
 
     # Core openstudio/ source + bundled assets footprint must stay <= 150 MB
-    total_bytes = sum(
-        p.stat().st_size for p in (_REPO_ROOT / "openstudio").rglob("*") if p.is_file()
-    )
+    total_bytes = sum(p.stat().st_size for p in (_REPO_ROOT / "platen").rglob("*") if p.is_file())
     assert total_bytes / (1024 * 1024) <= 150.0
 
 
 def test_openstudio_setup_check_and_uvx_mcp_config(capsys: object) -> None:
     """Verify `openstudio setup --check` and `init-mcp --uvx` emit valid structured JSON."""
     report = run_setup(check=True, install_browser=False)
-    assert report["package_name"] == "openstudio-design"
-    assert report["import_name"] == "openstudio"
+    assert report["package_name"] == "platen"
+    assert report["import_name"] == "platen"
     assert report["typst_ready"] is True
     assert report["mitex_vendored"] is True
     assert report["bundled_fonts_ready"] is True
-    assert report["uvx_mcp_command"] == "uvx openstudio-design-mcp"
+    assert report["uvx_mcp_command"] == "uvx platen-mcp"
 
     rc = cli_main(["setup", "--check"])
     assert rc == 0
 
     cfg = build_mcp_client_config("claude", use_uvx=True)
-    server = cfg["mcpServers"]["openstudio"]  # type: ignore[index]
+    server = cfg["mcpServers"]["platen"]  # type: ignore[index]
     assert server["command"] == "uvx"
-    assert server["args"] == ["openstudio-design-mcp"]
+    assert server["args"] == ["platen-mcp"]
 
 
 def test_studio_gui_v3_ux_buckets_pipeline_shortcuts_and_peak_end(tmp_path: Path) -> None:
@@ -97,7 +95,7 @@ def test_studio_gui_v3_ux_buckets_pipeline_shortcuts_and_peak_end(tmp_path: Path
             timestamp=1700000000.0,
             state={"kind": "canvas", "id": "demo", "version": 1, "layers": []},
             preview_png_b64=b64,
-            diagnostics={"code": "OS-E003", "message": "LowContrast"},
+            diagnostics={"code": "PL-E003", "message": "LowContrast"},
         )
         win.apply_event(diag_event)
         assert win.pipeline_stage == "3. auto_fix()"

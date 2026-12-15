@@ -8,8 +8,8 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-import openstudio
-from openstudio import (
+import platen
+from platen import (
     GLOBAL_TELEMETRY,
     GOLDEN_API,
     Canvas,
@@ -18,12 +18,12 @@ from openstudio import (
     tag_schema_summary,
     telemetry_summary,
 )
-from openstudio.canvas.html_tags import expand_os_tags
-from openstudio.illustrations.library import render_illustration_svg
+from platen.canvas.html_tags import expand_os_tags
+from platen.illustrations.library import render_illustration_svg
 
 
 def test_full_bleed_html_block_passes_auto_fix_and_render_batch(tmp_path: Path) -> None:
-    """Full-bleed 1080x1350 HtmlBlock must not trigger OS-E001 false positives under auto_fix."""
+    """Full-bleed 1080x1350 HtmlBlock must not trigger PL-E001 false positives under auto_fix."""
     st = Style.get("MidnightPro")
     c = Canvas(1080, 1350, background=st.palette.bg_primary, id="full_bleed_poster")
     c.add_html_block(
@@ -53,20 +53,20 @@ def test_full_bleed_html_block_passes_auto_fix_and_render_batch(tmp_path: Path) 
 def test_top_level_exports_and_sdk_telemetry_hooks(tmp_path: Path) -> None:
     """Top-level exports work, GOLDEN_API stays <= 20, and direct SDK calls update telemetry."""
     assert len(GOLDEN_API) <= 20
-    assert openstudio.tag_schema_summary is tag_schema_summary
-    assert openstudio.GLOBAL_TELEMETRY is GLOBAL_TELEMETRY
-    assert openstudio.telemetry_summary is telemetry_summary
-    assert openstudio.render_batch is render_batch
+    assert platen.tag_schema_summary is tag_schema_summary
+    assert platen.GLOBAL_TELEMETRY is GLOBAL_TELEMETRY
+    assert platen.telemetry_summary is telemetry_summary
+    assert platen.render_batch is render_batch
 
     schema = tag_schema_summary()
-    assert "os-illustration" in schema["tags"]
-    assert "frame" in schema["tags"]["os-illustration"]["attributes"]
+    assert "pl-illustration" in schema["tags"]
+    assert "frame" in schema["tags"]["pl-illustration"]["attributes"]
 
     before = telemetry_summary()
     c = Canvas(600, 400, background="#0B1120", id="telemetry_sdk_test")
     c.add_html_block(
         '<div class="w-full h-full p-6 bg-primary text-primary">'
-        '<os-icon name="totally_unknown_icon_xyz" size="20" />'
+        '<pl-icon name="totally_unknown_icon_xyz" size="20" />'
         "<p>SDK telemetry hook check</p></div>",
         width=600,
         height=400,
@@ -87,7 +87,7 @@ def test_top_level_exports_and_sdk_telemetry_hooks(tmp_path: Path) -> None:
 
 
 def test_os_illustration_defaults_to_frameless_and_supports_card_frame() -> None:
-    """<os-illustration> defaults to frame='none' (no outer rect) and supports frame='card'."""
+    """<pl-illustration> defaults to frame='none' (no outer rect) and supports frame='card'."""
     st = Style.get("WarmStudio")
     frameless_bot = render_illustration_svg("botanical_still_life", width=400, height=320, style=st)
     assert frameless_bot is not None
@@ -97,26 +97,26 @@ def test_os_illustration_defaults_to_frameless_and_supports_card_frame() -> None
         "editorial_architecture", width=400, height=320, style=st
     )
     assert frameless_arch is not None
-    assert 'data-os-illustration-frame="card"' not in frameless_arch
+    assert 'data-pl-illustration-frame="card"' not in frameless_arch
 
     card_bot = render_illustration_svg(
         "botanical_still_life", width=400, height=320, style=st, frame="card"
     )
     assert card_bot is not None
-    assert 'data-os-illustration-frame="card"' in card_bot
+    assert 'data-pl-illustration-frame="card"' in card_bot
 
     expanded_default = expand_os_tags(
-        '<os-illustration kind="botanical_still_life" width="320" height="260" />',
+        '<pl-illustration kind="botanical_still_life" width="320" height="260" />',
         style=st,
     )
     assert "<svg" in expanded_default
     assert "<rect " not in expanded_default
 
     expanded_card = expand_os_tags(
-        '<os-illustration kind="botanical_still_life" width="320" height="260" frame="card" />',
+        '<pl-illustration kind="botanical_still_life" width="320" height="260" frame="card" />',
         style=st,
     )
-    assert 'data-os-illustration-frame="card"' in expanded_card
+    assert 'data-pl-illustration-frame="card"' in expanded_card
 
 
 def test_render_batch_filename_prefix_and_deferred_10_canvas_build(tmp_path: Path) -> None:

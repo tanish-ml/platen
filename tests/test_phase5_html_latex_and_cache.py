@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from openstudio import (
+from platen import (
     Anchor,
     BrowserPool,
     BrowserSandboxPolicy,
@@ -23,7 +23,7 @@ from openstudio import (
 
 
 def test_browser_sandbox_policy_blocks_ssrf_scripts_and_allows_packs_root(tmp_path: Path) -> None:
-    """Verify OS-E601 blocks scripts, SSRF, remote @import, and unjailed file:/// URIs."""
+    """Verify PL-E601 blocks scripts, SSRF, remote @import, and unjailed file:/// URIs."""
     policy = BrowserSandboxPolicy(
         workspace_root=tmp_path / "workspace",
         packs_root=tmp_path / ".openstudio" / "packs",
@@ -47,7 +47,7 @@ def test_browser_sandbox_policy_blocks_ssrf_scripts_and_allows_packs_root(tmp_pa
     ]:
         with pytest.raises(SandboxSecurityError) as exc_info:
             policy.validate_html_markup(bad_html)
-        assert exc_info.value.code == "OS-E601"
+        assert exc_info.value.code == "PL-E601"
         assert "[SandboxSecurity]" in str(exc_info.value)
 
 
@@ -83,14 +83,14 @@ def test_html_block_tailwind_lite_dom_auditor_and_render_cache() -> None:
     assert img2.size == (640, 320)
     assert cache.stats()["hits"] == 1
 
-    # DOM-to-Auditor bridge catches OS-E001 overflow and OS-E003 low contrast.
+    # DOM-to-Auditor bridge catches PL-E001 overflow and PL-E003 low contrast.
     with pytest.raises(SpatialBoundsError) as exc_b:
         audit_dom_nodes(
             [{"id": "wide", "rect": {"x": 0, "y": 0, "width": 900, "height": 40}}],
             width=640,
             height=320,
         )
-    assert exc_b.value.code == "OS-E001"
+    assert exc_b.value.code == "PL-E001"
 
     with pytest.raises(ContrastError) as exc_c:
         audit_dom_nodes(
@@ -105,11 +105,11 @@ def test_html_block_tailwind_lite_dom_auditor_and_render_cache() -> None:
             width=640,
             height=320,
         )
-    assert exc_c.value.code == "OS-E003"
+    assert exc_c.value.code == "PL-E003"
 
 
 def test_latex_block_sandbox_offline_render_and_cache() -> None:
-    """Verify LatexBlock blocks dangerous TeX macros (OS-E601), renders offline, and caches."""
+    """Verify LatexBlock blocks dangerous TeX macros (PL-E601), renders offline, and caches."""
     for dangerous in [
         r"\immediate\write18{rm -rf /}",
         r"\write18{echo pwned}",
@@ -117,7 +117,7 @@ def test_latex_block_sandbox_offline_render_and_cache() -> None:
     ]:
         with pytest.raises(SandboxSecurityError) as exc_info:
             LatexBlock(dangerous).render_image()
-        assert exc_info.value.code == "OS-E601"
+        assert exc_info.value.code == "PL-E601"
 
     cache = RenderCache(max_entries=16)
     eq = LatexBlock(r"\Delta E = \sum_{i=1}^{n} \frac{1}{2} m v_i^2", font_size=34, style="ArtDeco")

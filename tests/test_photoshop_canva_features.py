@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from openstudio import (
+from platen import (
     BlendMode,
     Canvas,
     CurvesAdjustment,

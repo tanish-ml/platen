@@ -11,9 +11,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
-import openstudio
+import platen
 from agent_kit.evals.benchmark_tasks import BenchmarkTask, get_benchmark_tasks
-from openstudio.core.errors import OpenStudioError
+from platen.core.errors import OpenStudioError
 
 
 class ModelProvider(Protocol):
@@ -179,19 +179,19 @@ class BenchmarkRunner:
         if self._artifacts_dir is None:
             return
         self._artifacts_dir.mkdir(parents=True, exist_ok=True)
-        if isinstance(obj, openstudio.Canvas):
+        if isinstance(obj, platen.Canvas):
             obj.export_png(self._artifacts_dir / f"{task_id}.png")
-        elif isinstance(obj, openstudio.Document):
+        elif isinstance(obj, platen.Document):
             obj.export_pdf(self._artifacts_dir / f"{task_id}.pdf")
-        elif isinstance(obj, openstudio.Timeline):
+        elif isinstance(obj, platen.Timeline):
             obj.export_gif(self._artifacts_dir / f"{task_id}.gif")
 
     def _base_namespace(self) -> dict[str, Any]:
-        ns: dict[str, Any] = {"openstudio": openstudio}
-        for sym in openstudio.advanced.__all__:
-            ns[sym] = getattr(openstudio.advanced, sym)
-        for sym in openstudio.__all__:
-            ns[sym] = getattr(openstudio, sym)
+        ns: dict[str, Any] = {"platen": platen}
+        for sym in platen.advanced.__all__:
+            ns[sym] = getattr(platen.advanced, sym)
+        for sym in platen.__all__:
+            ns[sym] = getattr(platen, sym)
         return ns
 
     def run_task(self, task: BenchmarkTask) -> TaskResult:

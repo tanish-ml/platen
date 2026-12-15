@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from openstudio import (
+from platen import (
     ContrastError,
     InvalidTransactionError,
     LayerNotFoundError,
@@ -19,8 +19,8 @@ from openstudio import (
     Session,
     SpatialBoundsError,
 )
-from openstudio.core.graph import StateDiff, TransactionRecord, VersionedStateGraph
-from openstudio.core.ipc import IPCBroadcaster, LocalWebSocketHub, ViewportEvent
+from platen.core.graph import StateDiff, TransactionRecord, VersionedStateGraph
+from platen.core.ipc import IPCBroadcaster, LocalWebSocketHub, ViewportEvent
 
 
 def _event(label: str = "edit", version: int = 1) -> ViewportEvent:
@@ -48,12 +48,12 @@ def test_core_transaction_graph_scaffold() -> None:
     graph: VersionedStateGraph[dict[str, int]] = VersionedStateGraph({"count": 0})
     diff = StateDiff(added=("layer_1",))
     errors_under_test = [
-        (SpatialBoundsError("Out of bounds.", suggestion="align_to"), "OS-E001"),
-        (LayerOverlapError("Overlapping.", suggestion="place_below"), "OS-E002"),
-        (ContrastError("Low contrast.", suggestion="update_layer"), "OS-E003"),
-        (LayerNotFoundError("Unknown layer.", suggestion="inspect_state"), "OS-E004"),
-        (LayoutOverflowError("Page overflow.", suggestion="add_page"), "OS-E101"),
-        (InvalidTransactionError("Nested tx.", suggestion="flatten"), "OS-E201"),
+        (SpatialBoundsError("Out of bounds.", suggestion="align_to"), "PL-E001"),
+        (LayerOverlapError("Overlapping.", suggestion="place_below"), "PL-E002"),
+        (ContrastError("Low contrast.", suggestion="update_layer"), "PL-E003"),
+        (LayerNotFoundError("Unknown layer.", suggestion="inspect_state"), "PL-E004"),
+        (LayoutOverflowError("Page overflow.", suggestion="add_page"), "PL-E101"),
+        (InvalidTransactionError("Nested tx.", suggestion="flatten"), "PL-E201"),
     ]
     session = Session(enable_ipc=False)
     assert graph.version == 0
@@ -205,7 +205,7 @@ def test_validator_spatial_bounds_error_rolls_back() -> None:
 
     with pytest.raises(SpatialBoundsError) as excinfo, graph.transaction(validator=validator) as s:
         s["a"]["items"].append(3)
-    assert excinfo.value.code == "OS-E001"
+    assert excinfo.value.code == "PL-E001"
     assert graph.state["a"]["items"] == [1, 2]
     assert graph.version == 0
 
@@ -261,7 +261,7 @@ def test_nested_transaction_raises_e201() -> None:
         graph.transaction("inner"),
     ):
         pass
-    assert excinfo.value.code == "OS-E201"
+    assert excinfo.value.code == "PL-E201"
     assert excinfo.value.remediation is not None
     assert "Do not nest" in excinfo.value.remediation
     state["b"] = 3
@@ -278,7 +278,7 @@ def test_ipc_event_model_diagnostics_field() -> None:
         artifact_kind="canvas",
         version=0,
         timestamp=1.0,
-        diagnostics={"code": "OS-E001"},
+        diagnostics={"code": "PL-E001"},
     )
     assert ViewportEvent.model_validate_json(event2.model_dump_json()) == event2
 

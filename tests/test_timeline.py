@@ -1,4 +1,4 @@
-"""Unit and 3-way cross-app integration tests for ``openstudio.Timeline``."""
+"""Unit and 3-way cross-app integration tests for ``platen.Timeline``."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from openstudio import (
+from platen import (
     Anchor,
     Canvas,
     Document,
@@ -17,7 +17,7 @@ from openstudio import (
     TimelineOverlapError,
     Transition,
 )
-from openstudio.timeline.keyframes import evaluate_easing, interpolate_keyframes
+from platen.timeline.keyframes import evaluate_easing, interpolate_keyframes
 
 
 def test_keyframe_easing_and_interpolation() -> None:
@@ -50,7 +50,7 @@ def test_timeline_overlap_rollback_and_undo_redo() -> None:
     with pytest.raises(TimelineOverlapError) as exc_info, tl.transaction("overlap_attempt"):
         tl.add_clip("main", "#22C55E", start=0.5, duration=1.0, id="clip_b")
 
-    assert exc_info.value.code == "OS-E301"
+    assert exc_info.value.code == "PL-E301"
     assert exc_info.value.details["overlap_seconds"] == pytest.approx(0.5)
     assert tl.version == 1
     assert len(tl.tracks[0].clips) == 1
@@ -123,7 +123,7 @@ def test_three_way_canvas_timeline_document_pipeline(tmp_path: Path) -> None:
 
 def test_phase13_camera2d_captions_srt_mp4_and_sync_rollback(tmp_path: Path) -> None:
     """Verify Camera2D zoom/pan, captions, SRT/MP4 export, and TimelineSyncError rollback."""
-    from openstudio import AudioCue, Caption, FontStyle, TimelineSyncError
+    from platen import AudioCue, Caption, FontStyle, TimelineSyncError
 
     scene = Canvas(width=320, height=180, background="#0F172A", id="cam_scene")
     with scene.transaction("draw_scene"):
@@ -167,7 +167,7 @@ def test_phase13_camera2d_captions_srt_mp4_and_sync_rollback(tmp_path: Path) -> 
     assert len(mp4_bytes) > 1000
     assert b"ftyp" in mp4_bytes[:32]
 
-    # Verify AudioCue overrun raises TimelineSyncError (OS-E302) and rolls back cleanly
+    # Verify AudioCue overrun raises TimelineSyncError (PL-E302) and rolls back cleanly
     pre_version = tl.version
     with (
         pytest.raises(TimelineSyncError) as exc_info,
@@ -175,7 +175,7 @@ def test_phase13_camera2d_captions_srt_mp4_and_sync_rollback(tmp_path: Path) -> 
     ):
         tl.add_audio_cue(AudioCue(id="too_long", start=0.0, duration=2.5, label="overflow_vo"))
 
-    assert exc_info.value.code == "OS-E302"
+    assert exc_info.value.code == "PL-E302"
     assert tl.version == pre_version
     assert len(tl.audio_cues) == 1
     assert tl.audio_cues[0].id == "vo_intro"
@@ -183,7 +183,7 @@ def test_phase13_camera2d_captions_srt_mp4_and_sync_rollback(tmp_path: Path) -> 
 
 def test_phase17_choreography_audio_mux_widgets_and_parallel_render(tmp_path: Path) -> None:
     """Verify append_clip ripple, AudioTrack MP4 muxing, waveform, data widgets, and parallel."""
-    from openstudio import (
+    from platen import (
         AnimatedChartClip,
         AnimatedCounterClip,
         AudioClip,

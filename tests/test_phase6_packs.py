@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from openstudio import Canvas, HtmlBlock, PackIntegrityError, PackManager, icon
-from openstudio.cli import main as cli_main
+from platen import Canvas, HtmlBlock, PackIntegrityError, PackManager, icon
+from platen.cli import main as cli_main
 
 
 def test_pack_manager_list_and_offline_install_fallback(tmp_path: Path) -> None:
@@ -35,11 +35,11 @@ def test_pack_manager_list_and_offline_install_fallback(tmp_path: Path) -> None:
 
 
 def test_pack_manager_sha256_verification_failure_raises_os_e603(tmp_path: Path) -> None:
-    """Verify tampered payload bytes raise PackIntegrityError (OS-E603)."""
+    """Verify tampered payload bytes raise PackIntegrityError (PL-E603)."""
     mgr = PackManager(packs_dir=tmp_path / "packs")
     with pytest.raises(PackIntegrityError) as exc_info:
         mgr.install_pack("lucide-core", source_bytes=b"tampered-corrupt-bytes")
-    assert exc_info.value.code == "OS-E603"
+    assert exc_info.value.code == "PL-E603"
     assert exc_info.value.details["pack_name"] == "lucide-core"
 
     # Matching empty-bytes SHA-256 passes verification cleanly.
@@ -49,7 +49,7 @@ def test_pack_manager_sha256_verification_failure_raises_os_e603(tmp_path: Path)
 
 
 def test_icon_python_api_and_html_block_os_icon_expansion(tmp_path: Path) -> None:
-    """Verify ``icon()`` and ``<os-icon name='zap' />`` expand harmonized SVGs in HtmlBlock."""
+    """Verify ``icon()`` and ``<pl-icon name='zap' />`` expand harmonized SVGs in HtmlBlock."""
     svg = icon("zap", style="MidnightPro", size=28)
     assert svg.startswith("<svg")
     assert 'width="28"' in svg
@@ -57,13 +57,13 @@ def test_icon_python_api_and_html_block_os_icon_expansion(tmp_path: Path) -> Non
 
     markup = (
         '<div class="flex items-center gap-3 p-4 rounded-xl bg-surface">'
-        '<os-icon name="zap" size="24" />'
+        '<pl-icon name="zap" size="24" />'
         '<span class="text-primary font-heading">Fast Engine</span>'
         "</div>"
     )
     block = HtmlBlock(markup=markup, width=320, height=96, style="MidnightPro", use_cache=False)
     doc = block.build_document()
-    assert "<os-icon" not in doc
+    assert "<pl-icon" not in doc
     assert "<svg" in doc
 
     canvas = Canvas(400, 160, background="#0B1120", id="icon_canvas")

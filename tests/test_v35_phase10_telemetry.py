@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from openstudio.core.perf import SessionTelemetry
+from platen.core.perf import SessionTelemetry
 
 
 def test_session_telemetry_records_and_snapshots_cleanly() -> None:

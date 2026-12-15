@@ -7,13 +7,13 @@ from pathlib import Path
 
 import pytest
 
-from openstudio import SafeScriptExecutor, SandboxPolicy, SandboxSecurityError
-from openstudio.cli import main as cli_main
-from openstudio.mcp_server import SessionManager, WorkspaceRuntime
+from platen import SafeScriptExecutor, SandboxPolicy, SandboxSecurityError
+from platen.cli import main as cli_main
+from platen.mcp_server import SessionManager, WorkspaceRuntime
 
 
 def test_sandbox_blocks_dangerous_imports_and_builtins(tmp_path: Path) -> None:
-    """Verify AST validator rejects subprocess, socket, eval, and dunder escapes with OS-E601."""
+    """Verify AST validator rejects subprocess, socket, eval, and dunder escapes with PL-E601."""
     policy = SandboxPolicy(allowed_root=tmp_path, timeout_seconds=2.0)
     executor = SafeScriptExecutor(policy)
 
@@ -25,7 +25,7 @@ def test_sandbox_blocks_dangerous_imports_and_builtins(tmp_path: Path) -> None:
     ):
         with pytest.raises(SandboxSecurityError) as exc_info:
             executor.execute(bad_code, {})
-        assert exc_info.value.code == "OS-E601"
+        assert exc_info.value.code == "PL-E601"
         assert "line" in exc_info.value.details
 
 
@@ -39,10 +39,10 @@ def test_sandbox_enforces_path_jail_and_allows_workspace_files(tmp_path: Path) -
     policy = SandboxPolicy(allowed_root=jail, timeout_seconds=2.0)
     executor = SafeScriptExecutor(policy)
 
-    # Path traversal via relative ../secret.txt must fail with OS-E601.
+    # Path traversal via relative ../secret.txt must fail with PL-E601.
     with pytest.raises(SandboxSecurityError) as exc_info:
         executor.execute("open('../secret.txt', 'r').read()", {})
-    assert exc_info.value.code == "OS-E601"
+    assert exc_info.value.code == "PL-E601"
 
     # Reading/writing strictly inside allowed_root succeeds.
     ns: dict[str, object] = {}
@@ -57,22 +57,22 @@ def test_sandbox_enforces_path_jail_and_allows_workspace_files(tmp_path: Path) -
 
 
 def test_sandbox_enforces_wall_clock_timeout(tmp_path: Path) -> None:
-    """Verify infinite loops abort cleanly after policy.timeout_seconds with OS-E601."""
+    """Verify infinite loops abort cleanly after policy.timeout_seconds with PL-E601."""
     policy = SandboxPolicy(allowed_root=tmp_path, timeout_seconds=0.25)
     executor = SafeScriptExecutor(policy)
     with pytest.raises(SandboxSecurityError) as exc_info:
         executor.execute("while True:\n    pass\n", {})
-    assert exc_info.value.code == "OS-E601"
+    assert exc_info.value.code == "PL-E601"
     assert exc_info.value.details["timeout_seconds"] == pytest.approx(0.25)
 
 
 def test_mcp_runtime_sandbox_and_lru_session_manager(tmp_path: Path) -> None:
-    """Verify WorkspaceRuntime returns OS-E601 on unsafe code and SessionManager evicts LRU."""
+    """Verify WorkspaceRuntime returns PL-E601 on unsafe code and SessionManager evicts LRU."""
     rt = WorkspaceRuntime(preview_dir=tmp_path / "previews", enable_ipc=False)
     try:
         blocked = rt.execute_script("import subprocess\n")
         assert blocked["ok"] is False
-        assert blocked["error"]["code"] == "OS-E601"
+        assert blocked["error"]["code"] == "PL-E601"
     finally:
         rt.close()
 
@@ -103,11 +103,11 @@ def test_cli_init_mcp_outputs_and_writes_config(
     """Verify ``openstudio init-mcp`` outputs valid JSON config and supports ``--write``."""
     assert cli_main(["init-mcp", "--client", "claude"]) == 0
     stdout_payload = json.loads(capsys.readouterr().out)
-    assert "openstudio" in stdout_payload["mcpServers"]
-    assert stdout_payload["mcpServers"]["openstudio"]["args"] == ["-m", "openstudio.cli", "mcp"]
+    assert "platen" in stdout_payload["mcpServers"]
+    assert stdout_payload["mcpServers"]["platen"]["args"] == ["-m", "platen.cli", "mcp"]
 
     out_file = tmp_path / "cursor_mcp.json"
     assert cli_main(["init-mcp", "--client", "cursor", "--write", "--output", str(out_file)]) == 0
     assert out_file.exists()
     disk_payload = json.loads(out_file.read_text(encoding="utf-8"))
-    assert disk_payload["mcpServers"]["openstudio"]["args"] == ["-m", "openstudio.cli", "mcp"]
+    assert disk_payload["mcpServers"]["platen"]["args"] == ["-m", "platen.cli", "mcp"]

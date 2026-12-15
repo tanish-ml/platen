@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from openstudio import Document, LineChart, Style
-from openstudio.canvas.html_tags import expand_os_tags
-from openstudio.charts import Heatmap, SlopeChart
+from platen import Document, LineChart, Style
+from platen.canvas.html_tags import expand_os_tags
+from platen.charts import Heatmap, SlopeChart
 
 
 def test_hlines_vlines_vspans_and_unit_formatting_in_svg() -> None:
@@ -38,7 +38,7 @@ def test_hlines_vlines_vspans_and_unit_formatting_in_svg() -> None:
 
 
 def test_slope_chart_and_heatmap_svg_os_chart_and_typst_pdf(tmp_path: Path) -> None:
-    """Verify SlopeChart & Heatmap emit vector SVG, work in <os-chart>, and embed in Typst PDF."""
+    """Verify SlopeChart & Heatmap emit vector SVG, work in <pl-chart>, and embed in Typst PDF."""
     st = Style.get("MidnightPro")
     slope = SlopeChart(
         labels=["Core", "Edge", "Mobile"],
@@ -65,15 +65,15 @@ def test_slope_chart_and_heatmap_svg_os_chart_and_typst_pdf(tmp_path: Path) -> N
     hm_svg = hm.to_svg()
     assert "<svg" in hm_svg and "0.98" in hm_svg and "Reliability Correlation" in hm_svg
 
-    # Inline <os-chart type="slope"> and <os-chart type="heatmap">
+    # Inline <pl-chart type="slope"> and <pl-chart type="heatmap">
     out_s = expand_os_tags(
-        '<os-chart type="slope" title="Lift">'
-        '{"labels":["A","B"],"left":[20,40],"right":[80,60]}</os-chart>',
+        '<pl-chart type="slope" title="Lift">'
+        '{"labels":["A","B"],"left":[20,40],"right":[80,60]}</pl-chart>',
         style=st,
     )
     out_h = expand_os_tags(
-        '<os-chart type="heatmap" title="Matrix">'
-        '{"matrix":[[1,2],[3,4]],"x_labels":["X","Y"],"y_labels":["R1","R2"]}</os-chart>',
+        '<pl-chart type="heatmap" title="Matrix">'
+        '{"matrix":[[1,2],[3,4]],"x_labels":["X","Y"],"y_labels":["R1","R2"]}</pl-chart>',
         style=st,
     )
     assert "<svg" in out_s and "<svg" in out_h

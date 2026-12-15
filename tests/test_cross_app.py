@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from openstudio import (
+from platen import (
     Anchor,
     Canvas,
     CanvasEmbed,
@@ -17,7 +17,7 @@ from openstudio import (
     Paragraph,
     Session,
 )
-from openstudio.core.ipc import LocalWebSocketHub
+from platen.core.ipc import LocalWebSocketHub
 
 
 def _build_chart_canvas(session: Session | None = None) -> Canvas:
@@ -59,7 +59,7 @@ def test_zero_copy_canvas_embed_in_document_without_temp_files(
         doc.add_grid(
             blocks=[
                 Paragraph(
-                    "The chart on the right is a live openstudio.Canvas composited directly "
+                    "The chart on the right is a live platen.Canvas composited directly "
                     "into the vector PDF stream via in-memory RGBA buffers.",
                     font_size=12.0,
                 ),

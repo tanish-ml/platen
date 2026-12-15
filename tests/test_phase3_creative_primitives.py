@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from openstudio import (
+from platen import (
     Anchor,
     Canvas,
     MeshGradient,
@@ -41,7 +41,7 @@ def test_mesh_gradient_image_frame_scrim_and_stickers(tmp_path: Path) -> None:
             scrim_opacity=0.85,
             id="hero_frame",
         )
-        # White caption overlaid at bottom of bright photo passes OS-E003 thanks to bottom scrim!
+        # White caption overlaid at bottom of bright photo passes PL-E003 thanks to bottom scrim!
         canvas.add_text(
             "SCRIM PROTECTED CAPTION",
             x=84,

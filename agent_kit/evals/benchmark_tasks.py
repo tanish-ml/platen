@@ -8,7 +8,7 @@ from typing import Any
 
 import numpy as np
 
-from openstudio import Canvas, Document, Timeline
+from platen import Canvas, Document, Timeline
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,7 +47,7 @@ class BenchmarkTask:
 
 def _verify_canvas_non_uniform(ns: dict[str, Any], min_layers: int = 2) -> Canvas:
     obj = ns.get("result")
-    assert isinstance(obj, Canvas), "Expected `result` to be an openstudio.Canvas."
+    assert isinstance(obj, Canvas), "Expected `result` to be an platen.Canvas."
     assert len(obj.layers) >= min_layers
     obj.assert_within_bounds(padding=0.0)
     arr = obj.render_array()
@@ -57,7 +57,7 @@ def _verify_canvas_non_uniform(ns: dict[str, Any], min_layers: int = 2) -> Canva
 
 def _verify_document_pdf(ns: dict[str, Any], min_pages: int = 1) -> Document:
     obj = ns.get("result")
-    assert isinstance(obj, Document), "Expected `result` to be an openstudio.Document."
+    assert isinstance(obj, Document), "Expected `result` to be an platen.Document."
     obj.verify_layout()
     pdf_bytes = obj.render_pdf_bytes()
     assert pdf_bytes.startswith(b"%PDF-")
@@ -68,7 +68,7 @@ def _verify_document_pdf(ns: dict[str, Any], min_pages: int = 1) -> Document:
 
 def _verify_timeline(ns: dict[str, Any], min_frames: int = 5) -> Timeline:
     obj = ns.get("result")
-    assert isinstance(obj, Timeline), "Expected `result` to be an openstudio.Timeline."
+    assert isinstance(obj, Timeline), "Expected `result` to be an platen.Timeline."
     obj.assert_no_track_overlaps()
     frames = obj.render_frames_array()
     assert frames.shape[0] >= min_frames
@@ -90,7 +90,7 @@ def _verify_svg_and_group(ns: dict[str, Any]) -> None:
     import tempfile
     from pathlib import Path
 
-    from openstudio import GroupLayer
+    from platen import GroupLayer
 
     obj = _verify_canvas_non_uniform(ns, min_layers=3)
     assert any(isinstance(layer, GroupLayer) for layer in obj.layers)
@@ -743,7 +743,7 @@ def get_benchmark_tasks() -> list[BenchmarkTask]:
         BenchmarkTask(
             task_id="S4",
             category="v2.0 Styles & Primitives",
-            title="Local MeshGradient Contrast Self-Repair (OS-E003)",
+            title="Local MeshGradient Contrast Self-Repair (PL-E003)",
             prompt="Place legible text on a bright cyan MeshGradient Canvas named `result`.",
             verifier=lambda ns: _verify_canvas_non_uniform(ns, min_layers=1) and None,
             turn1_code=(
@@ -773,14 +773,14 @@ def get_benchmark_tasks() -> list[BenchmarkTask]:
         BenchmarkTask(
             task_id="H1",
             category="v2.0 Hybrid & Packs",
-            title="HtmlBlock with <os-icon> Expansion",
-            prompt="Create a 520x240 Canvas named `result` containing an HtmlBlock with <os-icon>.",
+            title="HtmlBlock with <pl-icon> Expansion",
+            prompt="Create a 520x240 Canvas named `result` containing an HtmlBlock with <pl-icon>.",
             verifier=lambda ns: _verify_canvas_non_uniform(ns, min_layers=1) and None,
             turn1_code=(
                 "result = Canvas(520, 240, background='#0B1120', id='h1')\n"
                 "markup = (\n"
                 "    '<div class=\"flex items-center gap-3 p-4 rounded-xl bg-surface\">'\n"
-                '    \'<os-icon name="zap" size="24" />\'\n'
+                '    \'<pl-icon name="zap" size="24" />\'\n'
                 "    '<span class=\"text-primary\">Fast</span></div>'\n"
                 ")\n"
                 "with result.transaction('h1'):\n"
@@ -963,19 +963,19 @@ def get_benchmark_tasks() -> list[BenchmarkTask]:
         BenchmarkTask(
             task_id="V3_1",
             category="v3.0 Spatial Compiler & Blocks",
-            title="plan_design() + Inline <os-motif> & <os-chart> Bridge",
+            title="plan_design() + Inline <pl-motif> & <pl-chart> Bridge",
             prompt=(
                 "Call plan_design() for a technical poster and render an HtmlBlock with "
-                "<os-motif> and <os-chart> into Canvas `result`."
+                "<pl-motif> and <pl-chart> into Canvas `result`."
             ),
             verifier=lambda ns: _verify_canvas_non_uniform(ns, min_layers=1) and None,
             turn1_code=(
-                "from openstudio import plan_design\n"
+                "from platen import plan_design\n"
                 "plan = plan_design('technical launch poster', medium='poster')\n"
                 "result = Canvas(720, 520, background=plan.style.palette.bg_primary, id='v3_1')\n"
                 "with result.transaction('v3_1'):\n"
                 "    result.add_html_block(\n"
-                '        \'<div class="p-6"><os-motif kind="orbital" width="240" '
+                '        \'<div class="p-6"><pl-motif kind="orbital" width="240" '
                 'height="120" /><h1>V3 Bridge</h1></div>\',\n'
                 "        x=20, y=20, width=680, height=480, id='card',\n"
                 "    )\n"
@@ -988,7 +988,7 @@ def get_benchmark_tasks() -> list[BenchmarkTask]:
             title="Transactional Canvas.auto_fix() Contrast & Bounds Repair",
             prompt=(
                 "Build a Canvas with a low-contrast headline, run result.auto_fix(max_passes=3), "
-                "and verify zero remaining OS-E003 errors."
+                "and verify zero remaining PL-E003 errors."
             ),
             verifier=lambda ns: _verify_canvas_non_uniform(ns, min_layers=1) and None,
             turn1_code=(
@@ -1024,7 +1024,7 @@ def get_benchmark_tasks() -> list[BenchmarkTask]:
             prompt="Compile a declarative Scene.from_spec() poster into Canvas `result`.",
             verifier=lambda ns: _verify_canvas_non_uniform(ns, min_layers=1) and None,
             turn1_code=(
-                "from openstudio import Scene\n"
+                "from platen import Scene\n"
                 "result = Scene.from_spec({\n"
                 "    'style': 'MidnightPro', 'width': 800, 'height': 600,\n"
                 "    'blocks': [\n"
@@ -1045,7 +1045,7 @@ def get_benchmark_tasks() -> list[BenchmarkTask]:
             ),
             verifier=lambda ns: _verify_canvas_non_uniform(ns, min_layers=1) and None,
             turn1_code=(
-                "from openstudio.charts import FacetGrid\n"
+                "from platen.charts import FacetGrid\n"
                 "c = LineChart.from_df(\n"
                 "    {'x': ['A', 'B', 'C'], 'y': [80.0, 90.0, 96.0]},\n"
                 "    x='x', y=['y'], band_low=[77.0, 87.0, 93.0], band_high=[83.0, 93.0, 99.0],\n"
@@ -1064,13 +1064,12 @@ def get_benchmark_tasks() -> list[BenchmarkTask]:
             category="v3.0 Spatial Compiler & Blocks",
             title="Choreographed Motion Timeline with Spring Stagger",
             prompt=(
-                "Create a Timeline `result` using openstudio.motion spring stagger + "
-                "AnimatedHtmlClip."
+                "Create a Timeline `result` using platen.motion spring stagger + AnimatedHtmlClip."
             ),
             verifier=lambda ns: _verify_timeline(ns, min_frames=4) and None,
             turn1_code=(
-                "from openstudio import AnimatedHtmlClip\n"
-                "from openstudio.motion import (\n"
+                "from platen import AnimatedHtmlClip\n"
+                "from platen.motion import (\n"
                 "    compose_motion_vars, reveal_lines, stagger_children\n"
                 ")\n"
                 "result = Timeline(480, 270, fps=8, background='#0B1120', id='v3_6')\n"
@@ -1113,13 +1112,13 @@ def get_benchmark_tasks() -> list[BenchmarkTask]:
         BenchmarkTask(
             task_id="V35_2",
             category="v3.5 Craft & Determinism",
-            title="Non-Negative Y-Axis Clamping & <os-chart> Inner JSON",
-            prompt="Verify non-negative LineChart clamping and inner-HTML <os-chart> JSON.",
+            title="Non-Negative Y-Axis Clamping & <pl-chart> Inner JSON",
+            prompt="Verify non-negative LineChart clamping and inner-HTML <pl-chart> JSON.",
             verifier=lambda ns: _verify_canvas_non_uniform(ns, min_layers=1) and None,
             turn1_code=(
-                "from openstudio.canvas.html_tags import expand_os_tags\n"
-                'out = expand_os_tags(\'<os-chart type="line" title="A &amp; B | C" '
-                'y-auto="true">{"x":["Q1","Q2"],"v":[0.0,100.0],}</os-chart>\')\n'
+                "from platen.canvas.html_tags import expand_os_tags\n"
+                'out = expand_os_tags(\'<pl-chart type="line" title="A &amp; B | C" '
+                'y-auto="true">{"x":["Q1","Q2"],"v":[0.0,100.0],}</pl-chart>\')\n'
                 "assert '<svg' in out and '>-0.0<' not in out\n"
                 "lc = LineChart.from_df({'x':['A','B'],'v':[0.0,200.0]}, x='x', y=['v'], "
                 "y_auto_domain=True)\n"
@@ -1130,20 +1129,20 @@ def get_benchmark_tasks() -> list[BenchmarkTask]:
         BenchmarkTask(
             task_id="V35_3",
             category="v3.5 Craft & Determinism",
-            title="tag_schema_summary(), 40+ Offline Icons & OS-W206",
-            prompt="Verify tag_schema_summary(), distinct trending-down icon, and OS-W206 warning.",
+            title="tag_schema_summary(), 40+ Offline Icons & PL-W206",
+            prompt="Verify tag_schema_summary(), distinct trending-down icon, and PL-W206 warning.",
             verifier=lambda ns: _verify_canvas_non_uniform(ns, min_layers=1) and None,
             turn1_code=(
-                "from openstudio.canvas.html_tags import (\n"
+                "from platen.canvas.html_tags import (\n"
                 "    collect_unknown_icon_warnings, tag_schema_summary\n"
                 ")\n"
                 "s = tag_schema_summary()\n"
                 "assert len(s['valid_icons']) >= 35 and len(s['valid_illustrations']) >= 22\n"
-                "assert collect_unknown_icon_warnings('<os-icon name=\"no_such_icon\" />')[0]"
-                "['code'] == 'OS-W206'\n"
+                "assert collect_unknown_icon_warnings('<pl-icon name=\"no_such_icon\" />')[0]"
+                "['code'] == 'PL-W206'\n"
                 "result = Canvas(480, 260, background='#0B1120', id='v35_3')\n"
                 "with result.transaction('3'):\n"
-                '    result.add_html_block(\'<div><os-icon name="trending-down" size="28" />'
+                '    result.add_html_block(\'<div><pl-icon name="trending-down" size="28" />'
                 "</div>', x=0, y=0, width=480, height=260, id='i')\n"
             ),
             repaired_code="",
@@ -1151,7 +1150,7 @@ def get_benchmark_tasks() -> list[BenchmarkTask]:
         BenchmarkTask(
             task_id="V35_4",
             category="v3.5 Craft & Determinism",
-            title="Foreground-Motif OS-E002 Detection & auto_fix() Softening",
+            title="Foreground-Motif PL-E002 Detection & auto_fix() Softening",
             prompt="Heal a foreground motif colliding with a headline via Canvas.auto_fix().",
             verifier=lambda ns: _verify_canvas_non_uniform(ns, min_layers=2) and None,
             turn1_code=(
@@ -1175,7 +1174,7 @@ def get_benchmark_tasks() -> list[BenchmarkTask]:
             verifier=lambda ns: _verify_canvas_non_uniform(ns, min_layers=1) and None,
             turn1_code=(
                 "import tempfile\n"
-                "from openstudio import render_batch\n"
+                "from platen import render_batch\n"
                 "result = Canvas(400, 240, background='#0B1120', id='v35_5')\n"
                 "with result.transaction('5'):\n"
                 "    result.add_shape('rect', x=20, y=20, width=120, height=120, fill='#38BDF8')\n"
@@ -1188,13 +1187,13 @@ def get_benchmark_tasks() -> list[BenchmarkTask]:
         BenchmarkTask(
             task_id="V35_6",
             category="v3.5 Craft & Determinism",
-            title="Parametric Hero <os-illustration> Rendering",
-            prompt="Render a black_hole_lensing <os-illustration> into Canvas `result`.",
+            title="Parametric Hero <pl-illustration> Rendering",
+            prompt="Render a black_hole_lensing <pl-illustration> into Canvas `result`.",
             verifier=lambda ns: _verify_canvas_non_uniform(ns, min_layers=1) and None,
             turn1_code=(
                 "result = Canvas(520, 380, background='#0B1120', id='v35_6')\n"
                 "with result.transaction('6'):\n"
-                '    result.add_html_block(\'<os-illustration kind="black_hole_lensing" '
+                '    result.add_html_block(\'<pl-illustration kind="black_hole_lensing" '
                 'width="480" height="340" />\', x=20, y=20, width=480, height=340, id=\'bh\')\n'
             ),
             repaired_code="",
@@ -1203,15 +1202,15 @@ def get_benchmark_tasks() -> list[BenchmarkTask]:
             task_id="V35_7",
             category="v3.5 Craft & Determinism",
             title="Bundled SIL OFL Display Fonts & Optical fit-text",
-            prompt="Verify Space Grotesk, Barlow Condensed, Playfair Display, and data-os-fit.",
+            prompt="Verify Space Grotesk, Barlow Condensed, Playfair Display, and data-pl-fit.",
             verifier=lambda ns: _verify_canvas_non_uniform(ns, min_layers=1) and None,
             turn1_code=(
-                "from openstudio.core.fonts import FontRegistry, FontStyle\n"
+                "from platen.core.fonts import FontRegistry, FontStyle\n"
                 "for fam in ('display_geo', 'display_condensed', 'display_serif'):\n"
                 "    assert FontRegistry.resolve_ttf_path(fam, FontStyle.BOLD).is_file()\n"
                 "result = Canvas(520, 240, background='#0B1120', id='v35_7')\n"
                 "with result.transaction('7'):\n"
-                "    result.add_html_block('<h1 data-os-fit=\"true\">Fitted Display Title</h1>', "
+                "    result.add_html_block('<h1 data-pl-fit=\"true\">Fitted Display Title</h1>', "
                 "x=0, y=0, width=520, height=240, id='fit')\n"
             ),
             repaired_code="",
@@ -1244,7 +1243,7 @@ def get_benchmark_tasks() -> list[BenchmarkTask]:
             prompt="Build a SlopeChart and Heatmap and embed both in a Typst Document `result`.",
             verifier=lambda ns: _verify_document_pdf(ns, min_pages=1) and None,
             turn1_code=(
-                "from openstudio.charts import Heatmap, SlopeChart\n"
+                "from platen.charts import Heatmap, SlopeChart\n"
                 "sl = SlopeChart(['A', 'B'], [40.0, 60.0], [90.0, 82.0], title='Lift')\n"
                 "hm = Heatmap([[0.9, 0.2], [0.3, 0.8]], ['X', 'Y'], ['R1', 'R2'], title='Map')\n"
                 "assert '<svg' in sl.to_svg() and '<svg' in hm.to_svg()\n"
@@ -1263,7 +1262,7 @@ def get_benchmark_tasks() -> list[BenchmarkTask]:
             prompt="Compile a Scene.from_spec() 2.0 spec with DraftingFrame to Document `result`.",
             verifier=lambda ns: _verify_document_pdf(ns, min_pages=1) and None,
             turn1_code=(
-                "from openstudio import Scene\n"
+                "from platen import Scene\n"
                 "sc = Scene.from_spec({\n"
                 "    'style': 'MidnightPro', 'width': 800, 'height': 1000,\n"
                 "    'blocks': [\n"

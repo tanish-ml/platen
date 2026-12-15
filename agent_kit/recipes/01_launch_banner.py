@@ -1,10 +1,10 @@
-"""Golden Recipe 01: 1920x1080 product launch hero banner built with ``openstudio.Canvas``."""
+"""Golden Recipe 01: 1920x1080 product launch hero banner built with ``platen.Canvas``."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
-from openstudio import Anchor, BlendMode, Canvas, DropShadow, FontStyle
+from platen import Anchor, BlendMode, Canvas, DropShadow, FontStyle
 
 
 def build_launch_banner(output_path: str | Path = "workspace/01_launch_banner.png") -> Path:

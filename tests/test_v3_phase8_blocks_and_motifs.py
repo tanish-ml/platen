@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import json
 
-from openstudio import GOLDEN_API, Scene, Style
-from openstudio.blocks import (
+from platen import GOLDEN_API, Scene, Style
+from platen.blocks import (
     BLOCK_REGISTRY,
     BentoGrid,
     CalloutBanner,
@@ -20,12 +20,12 @@ from openstudio.blocks import (
     SplitHero,
     TimelineStrip,
 )
-from openstudio.canvas.html_tags import expand_os_tags
-from openstudio.motifs import list_motifs, render_parametric_motif
+from platen.canvas.html_tags import expand_os_tags
+from platen.motifs import list_motifs, render_parametric_motif
 
 
 def test_all_36_parametric_motifs_render_deterministic_svg_via_os_motif() -> None:
-    """Verify >= 35 offline parametric motifs render harmonized deterministic SVG via <os-motif>."""
+    """Verify >= 35 offline parametric motifs render harmonized deterministic SVG via <pl-motif>."""
     motifs = list_motifs()
     assert len(motifs) >= 35
     style = Style.get("MidnightPro")
@@ -36,14 +36,14 @@ def test_all_36_parametric_motifs_render_deterministic_svg_via_os_motif() -> Non
         assert svg_a == svg_b
         assert "<svg" in svg_a and "</svg>" in svg_a
 
-    # Verify integration directly through Phase 2's <os-motif> TagRenderer.
+    # Verify integration directly through Phase 2's <pl-motif> TagRenderer.
     expanded = expand_os_tags(
-        '<os-motif kind="isometric_grid" width="180" height="180" opacity="0.4" />',
+        '<pl-motif kind="isometric_grid" width="180" height="180" opacity="0.4" />',
         style=style,
         cache=None,
     )
     assert "<svg" in expanded
-    assert "<os-motif" not in expanded
+    assert "<pl-motif" not in expanded
 
 
 def test_all_12_semantic_blocks_render_across_portrait_and_landscape() -> None:

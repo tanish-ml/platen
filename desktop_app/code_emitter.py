@@ -4,13 +4,13 @@ from __future__ import annotations
 
 from typing import Any
 
-from openstudio.canvas.project import Canvas
-from openstudio.document.doc import Document
-from openstudio.timeline.sequence import Timeline
+from platen.canvas.project import Canvas
+from platen.document.doc import Document
+from platen.timeline.sequence import Timeline
 
 
 def _emit_canvas_code(state: dict[str, Any]) -> str:
-    """Emit clean, runnable ``openstudio.Canvas`` Python code from a state snapshot."""
+    """Emit clean, runnable ``platen.Canvas`` Python code from a state snapshot."""
     cid = str(state.get("id", "canvas_1"))
     w = int(state.get("width", 1280))
     h = int(state.get("height", 720))
@@ -18,7 +18,7 @@ def _emit_canvas_code(state: dict[str, Any]) -> str:
     bg_expr = repr(bg) if isinstance(bg, str) else '"#0F172A"'
 
     lines: list[str] = [
-        "from openstudio import Canvas, FontStyle, TextSpan",
+        "from platen import Canvas, FontStyle, TextSpan",
         "",
         f"canvas = Canvas(width={w}, height={h}, background={bg_expr}, id={cid!r})",
         'with canvas.transaction("studio_sync", validate_bounds=True):',
@@ -78,12 +78,12 @@ def _emit_canvas_code(state: dict[str, Any]) -> str:
 
 
 def _emit_document_code(state: dict[str, Any]) -> str:
-    """Emit clean, runnable ``openstudio.Document`` Python code from a state snapshot."""
+    """Emit clean, runnable ``platen.Document`` Python code from a state snapshot."""
     did = str(state.get("id", "doc_1"))
     title = str(state.get("title", "Untitled Document"))
     size_name = str((state.get("size") or {}).get("name", "A4"))
     lines: list[str] = [
-        "from openstudio import Document",
+        "from platen import Document",
         "",
         f"doc = Document(size={size_name!r}, title={title!r}, id={did!r})",
         'with doc.transaction("studio_sync", validate_layout=True):',
@@ -133,13 +133,13 @@ def _emit_document_code(state: dict[str, Any]) -> str:
 
 
 def _emit_timeline_code(state: dict[str, Any]) -> str:
-    """Emit clean, runnable ``openstudio.Timeline`` Python code from a state snapshot."""
+    """Emit clean, runnable ``platen.Timeline`` Python code from a state snapshot."""
     tid = str(state.get("id", "timeline_1"))
     w = int(state.get("width", 1280))
     h = int(state.get("height", 720))
     fps = int(state.get("fps", 30))
     lines: list[str] = [
-        "from openstudio import Timeline",
+        "from platen import Timeline",
         "",
         f"timeline = Timeline(width={w}, height={h}, fps={fps}, id={tid!r})",
         'with timeline.transaction("studio_sync"):',

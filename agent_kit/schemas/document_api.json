@@ -3,7 +3,7 @@
   "domain": "document",
   "primary_class": {
     "class_name": "Document",
-    "module": "openstudio.document.doc",
+    "module": "platen.document.doc",
     "summary": "Manage a transactional multi-page document or slide deck with deterministic layout.",
     "constructor": {
       "name": "__init__",
@@ -1343,7 +1343,7 @@
       },
       {
         "name": "preflight_audit",
-        "summary": "Run automated publishing QA checks and return a scored preflight audit report. Checks unfilled ``{{slot}}`` placeholders (``OS-W101``), low-DPI embedded figures (``OS-W102``), tight margins (``OS-W103``), low WCAG text contrast (``OS-W104``), and empty pages or trailing orphan headings (``OS-W105``).",
+        "summary": "Run automated publishing QA checks and return a scored preflight audit report. Checks unfilled ``{{slot}}`` placeholders (``PL-W101``), low-DPI embedded figures (``PL-W102``), tight margins (``PL-W103``), low WCAG text contrast (``PL-W104``), and empty pages or trailing orphan headings (``PL-W105``).",
         "parameters": [],
         "return_type": "dict[str, Any]",
         "returns": [
@@ -1564,7 +1564,7 @@
   "supporting_types": [
     {
       "class_name": "Session",
-      "module": "openstudio.core.session",
+      "module": "platen.core.session",
       "summary": "Coordinate registered ``Canvas`` and ``Document`` artifacts in a workspace session.",
       "constructor": {
         "name": "__init__",
@@ -1751,7 +1751,7 @@
     },
     {
       "class_name": "Page",
-      "module": "openstudio.document.blocks",
+      "module": "platen.document.blocks",
       "summary": "Represent a single page container inside a multi-page ``Document``.",
       "constructor": {
         "name": "__init__",
@@ -1819,7 +1819,7 @@
     },
     {
       "class_name": "PageSize",
-      "module": "openstudio.document.blocks",
+      "module": "platen.document.blocks",
       "summary": "Represent physical or presentation page dimensions in typographic points (1/72 in).",
       "constructor": {
         "name": "__init__",
@@ -1889,7 +1889,7 @@
     },
     {
       "class_name": "Padding",
-      "module": "openstudio.core.geometry",
+      "module": "platen.core.geometry",
       "summary": "Represent four-edge box padding or page margin dimensions.",
       "constructor": {
         "name": "__init__",
@@ -2046,7 +2046,7 @@
     },
     {
       "class_name": "Rect",
-      "module": "openstudio.core.geometry",
+      "module": "platen.core.geometry",
       "summary": "Represent an axis-aligned 2D bounding rectangle.",
       "constructor": {
         "name": "__init__",
@@ -2439,7 +2439,7 @@
     },
     {
       "class_name": "Heading",
-      "module": "openstudio.document.blocks",
+      "module": "platen.document.blocks",
       "summary": "Represent a hierarchical section heading block (levels 1 through 6).",
       "constructor": {
         "name": "__init__",
@@ -2531,7 +2531,7 @@
     },
     {
       "class_name": "Paragraph",
-      "module": "openstudio.document.blocks",
+      "module": "platen.document.blocks",
       "summary": "Represent a word-wrapped body paragraph block with optional hyperlink URI.",
       "constructor": {
         "name": "__init__",
@@ -2631,7 +2631,7 @@
     },
     {
       "class_name": "BulletList",
-      "module": "openstudio.document.blocks",
+      "module": "platen.document.blocks",
       "summary": "Represent an indented bulleted list of wrapped text items.",
       "constructor": {
         "name": "__init__",
@@ -2739,7 +2739,7 @@
     },
     {
       "class_name": "Grid",
-      "module": "openstudio.document.blocks",
+      "module": "platen.document.blocks",
       "summary": "Represent an N-column horizontal grid container laying out child blocks side-by-side.",
       "constructor": {
         "name": "__init__",
@@ -2815,7 +2815,7 @@
     },
     {
       "class_name": "Table",
-      "module": "openstudio.document.blocks",
+      "module": "platen.document.blocks",
       "summary": "Represent a structured data table with styled headers and zebra striping.",
       "constructor": {
         "name": "__init__",
@@ -2939,7 +2939,7 @@
     },
     {
       "class_name": "Chart",
-      "module": "openstudio.document.blocks",
+      "module": "platen.document.blocks",
       "summary": "Represent a native vector bar, line, or donut chart rendered directly into PDF.",
       "constructor": {
         "name": "__init__",
@@ -3047,7 +3047,7 @@
     },
     {
       "class_name": "Callout",
-      "module": "openstudio.document.blocks",
+      "module": "platen.document.blocks",
       "summary": "Represent a highlighted executive callout card with semantic variant styling.",
       "constructor": {
         "name": "__init__",
@@ -3163,7 +3163,7 @@
     },
     {
       "class_name": "CanvasEmbed",
-      "module": "openstudio.document.blocks",
+      "module": "platen.document.blocks",
       "summary": "Represent a zero-copy in-memory ``RenderableCanvas`` figure embedded in a document.",
       "constructor": {
         "name": "__init__",
@@ -3263,7 +3263,7 @@
     },
     {
       "class_name": "Spacer",
-      "module": "openstudio.document.blocks",
+      "module": "platen.document.blocks",
       "summary": "Represent explicit vertical whitespace separating flow blocks.",
       "constructor": {
         "name": "__init__",
@@ -3323,7 +3323,7 @@
     },
     {
       "class_name": "Divider",
-      "module": "openstudio.document.blocks",
+      "module": "platen.document.blocks",
       "summary": "Represent a horizontal rule divider spanning available content width.",
       "constructor": {
         "name": "__init__",
@@ -3391,7 +3391,7 @@
     },
     {
       "class_name": "PageBreak",
-      "module": "openstudio.document.blocks",
+      "module": "platen.document.blocks",
       "summary": "Represent an explicit page break forcing subsequent blocks onto a new page.",
       "constructor": {
         "name": "__init__",
@@ -3443,7 +3443,7 @@
     },
     {
       "class_name": "TableOfContents",
-      "module": "openstudio.document.blocks",
+      "module": "platen.document.blocks",
       "summary": "Represent an auto-numbered Table of Contents resolved during two-pass layout.",
       "constructor": {
         "name": "__init__",
@@ -3527,7 +3527,7 @@
     },
     {
       "class_name": "MetricStrip",
-      "module": "openstudio.document.blocks",
+      "module": "platen.document.blocks",
       "summary": "Represent a horizontal KPI metric card strip showing ``(label, value, delta)`` tuples.",
       "constructor": {
         "name": "__init__",
@@ -3619,7 +3619,7 @@
     },
     {
       "class_name": "Footnote",
-      "module": "openstudio.document.blocks",
+      "module": "platen.document.blocks",
       "summary": "Represent a page footnote rendered above the running footer on its referencing page.",
       "constructor": {
         "name": "__init__",

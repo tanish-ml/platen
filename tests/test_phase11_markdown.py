@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from openstudio import Callout, CanvasEmbed, Document, Heading, Paragraph, Table
+from platen import Callout, CanvasEmbed, Document, Heading, Paragraph, Table
 
 
 def test_unified_markdown_compiler_headings_tables_code_callouts_and_math() -> None:
@@ -15,7 +15,7 @@ Inline equation $E = mc^2$ renders cleanly inside prose without raw backslashes.
 > [!WARNING] Always verify contrast over composited MeshGradient backgrounds.
 
 ```python
-from openstudio import Canvas
+from platen import Canvas
 c = Canvas(1080, 1350)
 ```
 

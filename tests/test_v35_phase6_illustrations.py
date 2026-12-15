@@ -1,11 +1,11 @@
-"""Phase 6 tests: 22+ parametric SVG hero illustrations and <os-illustration> TagRenderer."""
+"""Phase 6 tests: 22+ parametric SVG hero illustrations and <pl-illustration> TagRenderer."""
 
 from __future__ import annotations
 
-from openstudio import Style, plan_design
-from openstudio.canvas.html_tags import expand_os_tags, tag_schema_summary
-from openstudio.core.cache import RenderCache
-from openstudio.illustrations import (
+from platen import Style, plan_design
+from platen.canvas.html_tags import expand_os_tags, tag_schema_summary
+from platen.core.cache import RenderCache
+from platen.illustrations import (
     is_known_illustration,
     list_illustrations,
     render_illustration_svg,
@@ -31,24 +31,24 @@ def test_all_22_hero_illustrations_render_deterministically_across_dark_and_ligh
 
 
 def test_os_illustration_tag_expansion_cache_schema_and_unknown_diagnostic() -> None:
-    """Verify <os-illustration> expands via RenderCache, appears in schema, and flags unknowns."""
+    """Verify <pl-illustration> expands via RenderCache, appears in schema, and flags unknowns."""
     st = Style.get("MidnightPro")
     cache = RenderCache(max_entries=32)
-    markup = '<os-illustration kind="black_hole_lensing" width="420" height="320" detail="high" />'
+    markup = '<pl-illustration kind="black_hole_lensing" width="420" height="320" detail="high" />'
     out1 = expand_os_tags(markup, style=st, width=420, height=320, cache=cache)
     out2 = expand_os_tags(markup, style=st, width=420, height=320, cache=cache)
     assert out1 == out2
-    assert "<svg" in out1 and 'data-os-illustration-kind="black_hole_lensing"' in out1
+    assert "<svg" in out1 and 'data-pl-illustration-kind="black_hole_lensing"' in out1
     assert cache.stats()["hits"] >= 1
 
     summary = tag_schema_summary()
-    assert "os-illustration" in summary["registered_tags"]
+    assert "pl-illustration" in summary["registered_tags"]
     assert len(summary["valid_illustrations"]) >= 22
     plan = plan_design("deep space black hole poster", medium="poster").to_dict()
     assert len(plan["tag_guidance"]["valid_illustrations"]) >= 22
 
-    # Unknown illustration falls back safely and flags data-os-unknown-illustration
+    # Unknown illustration falls back safely and flags data-pl-unknown-illustration
     assert not is_known_illustration("warp_drive_xyz")
     assert len(suggest_illustrations("black_hole")) == 3
-    bad_out = expand_os_tags('<os-illustration kind="warp_drive_xyz" />', style=st)
-    assert 'data-os-unknown-illustration="warp_drive_xyz"' in bad_out
+    bad_out = expand_os_tags('<pl-illustration kind="warp_drive_xyz" />', style=st)
+    assert 'data-pl-unknown-illustration="warp_drive_xyz"' in bad_out

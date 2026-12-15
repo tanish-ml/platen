@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from openstudio import (
+from platen import (
     Anchor,
     Canvas,
     ContrastError,
@@ -23,7 +23,7 @@ def test_self_repair_canvas_boundary_clipping() -> None:
         canvas.add_shape("rect", x=720, y=40, width=200, height=100, fill="#38BDF8", id="card")
 
     err = exc_info.value
-    assert err.code == "OS-E001"
+    assert err.code == "PL-E001"
     assert err.details["overflow_right"] == pytest.approx(120.0)
     assert canvas.version == 0
     assert len(canvas.layers) == 0  # Rolled back atomically
@@ -48,7 +48,7 @@ def test_self_repair_overlapping_text_layers() -> None:
         canvas.add_text("Quarterly Architecture Review", x=60, y=60, font_size=36, id="h1")
         canvas.add_text("Performance & Reliability Metrics", x=64, y=70, font_size=24, id="sub")
 
-    assert exc_info.value.code == "OS-E002"
+    assert exc_info.value.code == "PL-E002"
     assert exc_info.value.details["overlap_area"] > 0.0
     assert len(canvas.layers) == 0
 
@@ -89,7 +89,7 @@ def test_self_repair_slide_vertical_overflow() -> None:
         deck.add_heading("Overpacked Slide", level=1)
         deck.add_bullet_list(items, font_size=14.0, item_gap=10.0)
 
-    assert exc_info.value.code == "OS-E101"
+    assert exc_info.value.code == "PL-E101"
     assert exc_info.value.details["overflow_pt"] > 0.0
     assert deck.version == 0
     assert len(deck.pages[0].blocks) == 0  # Rolled back cleanly

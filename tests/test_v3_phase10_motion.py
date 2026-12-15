@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from openstudio import AnimatedHtmlClip, Timeline
-from openstudio.advanced import AnimatedChartClip, AudioClip, detect_beats
-from openstudio.motion import (
+from platen import AnimatedHtmlClip, Timeline
+from platen.advanced import AnimatedChartClip, AudioClip, detect_beats
+from platen.motion import (
     beat_locked_end_card,
     card_slide,
     compose_motion_vars,
@@ -106,7 +106,7 @@ def test_choreographed_timeline_with_animated_chart_and_audio_exports_mp4(tmp_pa
 
 def test_staggered_animated_html_clip_frames_visibly_differ_across_time() -> None:
     """Assert t=0.15, t=0.75, and t=1.60 produce distinct frames (catches frozen choreography)."""
-    from openstudio import diff_visual
+    from platen import diff_visual
 
     clip = AnimatedHtmlClip(
         (

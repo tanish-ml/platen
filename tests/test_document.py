@@ -1,4 +1,4 @@
-"""Unit, layout solver, pagination, rollback, and performance tests for ``openstudio.Document``."""
+"""Unit, layout solver, pagination, rollback, and performance tests for ``platen.Document``."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from openstudio import (
+from platen import (
     BulletList,
     Divider,
     Document,
@@ -147,7 +147,7 @@ def test_slide_16_9_overflow_rolls_back_atomically() -> None:
             )
 
     err = exc_info.value
-    assert err.code == "OS-E101"
+    assert err.code == "PL-E101"
     assert err.details["overflow_pt"] > 0.0
     assert err.remediation is not None
     # Verify atomic rollback preserved exact pre-transaction state.
@@ -175,13 +175,13 @@ def test_table_horizontal_overflow_raises_layout_overflow_error() -> None:
             col_widths=[400.0, 400.0],
             id="too_wide",
         )
-    assert exc_info.value.code == "OS-E101"
+    assert exc_info.value.code == "PL-E101"
     assert exc_info.value.details["axis"] == "horizontal"
     assert len(doc.pages[0].blocks) == 0
 
 
 def test_nested_document_transaction_raises_invalid_transaction_error() -> None:
-    """Verify nested Document transactions raise InvalidTransactionError (OS-E201)."""
+    """Verify nested Document transactions raise InvalidTransactionError (PL-E201)."""
     doc = Document(size="A4")
     with (
         doc.transaction("outer"),
@@ -189,7 +189,7 @@ def test_nested_document_transaction_raises_invalid_transaction_error() -> None:
         doc.transaction("inner"),
     ):
         pass
-    assert exc_info.value.code == "OS-E201"
+    assert exc_info.value.code == "PL-E201"
 
 
 def test_two_page_document_pdf_and_png_render_under_400ms() -> None:
@@ -303,7 +303,7 @@ def test_phase12_docx_export_and_structure(tmp_path: Path) -> None:
     """Verify native .docx export compiles headings, tables, callouts, charts, and embeds."""
     from docx import Document as WordDocument
 
-    from openstudio import Anchor, Canvas, FontStyle
+    from platen import Anchor, Canvas, FontStyle
 
     hero = Canvas(width=400, height=180, background="#0F172A", id="docx_hero")
     with hero.transaction("draw_hero"):
@@ -348,8 +348,8 @@ def test_phase12_docx_export_and_structure(tmp_path: Path) -> None:
 
 def test_phase12_smart_pagination_toc_and_slots(tmp_path: Path) -> None:
     """Verify keep_with_next orphan prevention, split tables, auto-ToC, and fill_slots."""
-    from openstudio import Canvas, Table
-    from openstudio.document.layout import DocumentLayoutSolver
+    from platen import Canvas, Table
+    from platen.document.layout import DocumentLayoutSolver
 
     # 1. Auto-ToC + PageBreak + Heading keep_with_next
     doc = Document(
@@ -435,7 +435,7 @@ def test_phase16_from_docx_metric_strip_footnotes_and_hyperlinks(tmp_path: Path)
     """Verify Document.from_docx roundtrip, MetricStrip, Footnote, and clickable hyperlinks."""
     import zipfile
 
-    from openstudio import Footnote, MetricStrip
+    from platen import Footnote, MetricStrip
 
     src = Document(size="A4", title="Template for {{client}}", id="p16_src")
     src.set_footer("Page {page} of {total}")
@@ -452,7 +452,7 @@ def test_phase16_from_docx_metric_strip_footnotes_and_hyperlinks(tmp_path: Path)
         assert isinstance(strip, MetricStrip)
         src.add_paragraph(
             "Read the full OpenStudio documentation online.",
-            link_url="https://openstudio.dev/docs",
+            link_url="https://platen.dev/docs",
             id="docs_link",
         )
         src.add_bullet_list(["Bidirectional Word import", "Clickable PDF/DOCX hyperlinks"])
@@ -461,7 +461,7 @@ def test_phase16_from_docx_metric_strip_footnotes_and_hyperlinks(tmp_path: Path)
             "Release Notes",
             "Inspect release milestones on GitHub.",
             variant="accent",
-            link_url="https://openstudio.dev/releases",
+            link_url="https://platen.dev/releases",
         )
         fn = src.add_footnote("1", "Measured across 1080p headless renders.", id="fn_1")
         assert isinstance(fn, Footnote)
@@ -469,8 +469,8 @@ def test_phase16_from_docx_metric_strip_footnotes_and_hyperlinks(tmp_path: Path)
     # Verify clickable PDF URI annotations & footnote placement.
     pdf_bytes = src.render_pdf_bytes()
     assert pdf_bytes.startswith(b"%PDF-")
-    assert b"https://openstudio.dev/docs" in pdf_bytes
-    assert b"https://openstudio.dev/releases" in pdf_bytes
+    assert b"https://platen.dev/docs" in pdf_bytes
+    assert b"https://platen.dev/releases" in pdf_bytes
     assert fn.bounds is not None and fn.bounds.top > 700.0
 
     # Export to .docx and verify real OOXML <w:hyperlink> exists in word/document.xml.
@@ -494,7 +494,7 @@ def test_phase16_from_docx_metric_strip_footnotes_and_hyperlinks(tmp_path: Path)
 
 def test_phase21_long_paragraph_splitting_keep_together_and_preflight() -> None:
     """Verify cross-page Paragraph/BulletList splitting, keep_together, and preflight_audit()."""
-    from openstudio import Canvas
+    from platen import Canvas
 
     # 1. Cross-page Paragraph & BulletList splitting + keep_together visual block.
     long_doc = Document(size="A4", margins=48.0, title="Long-Form Spec", auto_paginate=True)
@@ -516,7 +516,7 @@ def test_phase21_long_paragraph_splitting_keep_together_and_preflight() -> None:
     assert clean_audit["passed"] is True
     assert clean_audit["warning_count"] == 0
 
-    # 2. Preflight audit flags OS-W101..OS-W105 on a deliberately flawed document.
+    # 2. Preflight audit flags PL-W101..PL-W105 on a deliberately flawed document.
     tiny_canvas = Canvas(width=100, height=50, background="#0F172A", id="low_dpi")
     with tiny_canvas.transaction("draw"):
         tiny_canvas.add_shape("rect", x=10, y=10, width=20, height=20, fill="#38BDF8")
@@ -532,4 +532,4 @@ def test_phase21_long_paragraph_splitting_keep_together_and_preflight() -> None:
     codes = {w["code"] for w in report["warnings"]}
     assert report["passed"] is False
     assert report["score"] < 50
-    assert {"OS-W101", "OS-W102", "OS-W103", "OS-W104", "OS-W105"} <= codes
+    assert {"PL-W101", "PL-W102", "PL-W103", "PL-W104", "PL-W105"} <= codes

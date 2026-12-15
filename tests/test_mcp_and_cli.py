@@ -1,4 +1,4 @@
-"""Integration tests for ``openstudio.mcp_server`` and the unified ``openstudio`` CLI."""
+"""Integration tests for ``platen.mcp_server`` and the unified ``openstudio`` CLI."""
 
 from __future__ import annotations
 
@@ -6,8 +6,8 @@ import asyncio
 import json
 from pathlib import Path
 
-from openstudio.cli import main as cli_main
-from openstudio.mcp_server import (
+from platen.cli import main as cli_main
+from platen.mcp_server import (
     WorkspaceRuntime,
     create_mcp_server,
     list_recipe_summaries,
@@ -49,7 +49,7 @@ with c.transaction("bad_edit"):
 """
         )
         assert err_res["ok"] is False
-        assert err_res["error"]["code"] == "OS-E001"
+        assert err_res["error"]["code"] == "PL-E001"
         assert "remediation" in err_res["error"]
 
         # Reset session cleanly.
@@ -85,11 +85,11 @@ def test_mcp_server_registers_tools_and_resources(tmp_path: Path) -> None:
 
         resources = asyncio.run(server.list_resources())
         uris = {str(res.uri) for res in resources}
-        assert "openstudio://docs/agents" in uris
-        assert "openstudio://schemas/canvas" in uris
-        assert "openstudio://schemas/document" in uris
+        assert "platen://docs/agents" in uris
+        assert "platen://schemas/canvas" in uris
+        assert "platen://schemas/document" in uris
 
-        assert "OpenStudio" in read_agents_manual()
+        assert "Platen" in read_agents_manual()
         assert json.loads(read_api_schema_text("canvas"))["domain"] == "canvas"
         assert json.loads(read_api_schema_text("document"))["domain"] == "document"
         recipes = list_recipe_summaries()
@@ -105,7 +105,7 @@ def test_cli_doctor_schemas_and_run(tmp_path: Path, capsys: object) -> None:
 
     script = tmp_path / "hello_os.py"
     script.write_text(
-        "from openstudio import Canvas\nc = Canvas(100, 100)\nassert c.width == 100\n",
+        "from platen import Canvas\nc = Canvas(100, 100)\nassert c.width == 100\n",
         encoding="utf-8",
     )
     assert cli_main(["run", str(script)]) == 0

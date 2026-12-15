@@ -4,14 +4,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from openstudio import (
+from platen import (
     Canvas,
     Document,
     ProductTeaserMotion,
     diff_visual,
     render_contact_sheet,
 )
-from openstudio.cli import main as cli_main
+from platen.cli import main as cli_main
 
 
 def test_render_contact_sheet_document_timeline_and_canvas_list(tmp_path: Path) -> None:
@@ -66,7 +66,7 @@ def test_cli_watch_once_renders_script(tmp_path: Path) -> None:
     out_png = tmp_path / "watched.png"
     script = tmp_path / "watch_demo.py"
     script.write_text(
-        "from openstudio import Canvas\n"
+        "from platen import Canvas\n"
         "c = Canvas(160, 90, background='#0F172A')\n"
         f"c.export_png({str(out_png)!r})\n",
         encoding="utf-8",

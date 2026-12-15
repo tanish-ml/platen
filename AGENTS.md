@@ -1,45 +1,45 @@
-# AGENTS.md — OpenStudio v3.0 AI Control Manual
+# AGENTS.md — Platen v3.0 AI Control Manual
 
-Welcome, Coding Agent. **OpenStudio v3.0 (`openstudio-design`)** is **The Headless, Deterministic Design Compiler for AI Agents** (Python 3.11+). You do **not** click buttons, drag mice, or rely on a GUI to design graphics, reports, or videos—**Python code is the source of truth**, and the Spatial Compiler (`SpatialAST`, transactional `canvas.auto_fix(max_passes=3)`, exact-delta `OS-E001`–`OS-E008`, `OS-E101`, `OS-E201`, `OS-E301`–`OS-E302`, `OS-E601`–`OS-E603`, and aesthetic lint `OS-W201`–`OS-W205`) acts as your eyes and ruler.
+Welcome, Coding Agent. **Platen v3.0 (`platen`)** is **The Headless, Deterministic Design Compiler for AI Agents** (Python 3.11+). You do **not** click buttons, drag mice, or rely on a GUI to design graphics, reports, or videos—**Python code is the source of truth**, and the Spatial Compiler (`SpatialAST`, transactional `canvas.auto_fix(max_passes=3)`, exact-delta `PL-E001`–`PL-E008`, `PL-E101`, `PL-E201`, `PL-E301`–`PL-E302`, `PL-E601`–`PL-E603`, and aesthetic lint `PL-W201`–`PL-W205`) acts as your eyes and ruler.
 
 ### 3-Tier Progressive Workflow (Always Start at the Highest Applicable Tier)
-1. **Tier 1 (v3.0 `plan_design` + `Scene.from_spec` + `<os-*>` HTML Bridge + `auto_fix`):** Call `plan_design(intent, medium="poster")` to get a multi-parent `Style`, active `Design Directive`, and top 3 CI-verified Taste Cookbook idioms in one call—then compose with `Scene.from_spec(...)` (12 semantic blocks) or `HtmlBlock` using inline `<os-icon>`, `<os-motif>` (36 offline SVG motifs), `<os-boolean>`, `<os-shader>`, `<os-chart>` (vector SVG), `<os-math>`, and `<os-image>` tags (or `render_and_audit(..., auto_fix=True)` via MCP), and let `canvas.auto_fix(max_passes=3)` self-heal mechanical contrast/bounds/overlap defects locally.
-2. **Tier 2 (Native `typst-py` PDF / Vector SVG Charts / Choreographed `openstudio.motion` / `reformat()`):** Export publication-grade PDFs with `doc.export_pdf(..., backend="typst")` (offline vendored `mitex 0.2.8` + native vector SVG charts), build analytical `LineChart.from_df(..., band_low=..., band_high=..., secondary_y=...)` and `FacetGrid` small multiples, animate with `openstudio.motion` (`spring`, `cubic_bezier`, `stagger_children`, `reveal_lines`, `wipe_transition`, `beat_locked_end_card`), and reflow across aspect ratios via `reformat(..., targets=("1:1", "16:9", "9:16", "A4"))`.
-3. **Tier 3 (Raw Procedural / Vector / Timeline / Visual QA):** Use `openstudio.advanced` (`VectorPath` booleans, Voronoi/L-systems, `CurvesAdjustment`, `Timeline` keyframes), `render_contact_sheet()`, `diff_visual()`, and advisory `verify_visual()` (capped at 1 pass, skips offline).
+1. **Tier 1 (v3.0 `plan_design` + `Scene.from_spec` + `<pl-*>` HTML Bridge + `auto_fix`):** Call `plan_design(intent, medium="poster")` to get a multi-parent `Style`, active `Design Directive`, and top 3 CI-verified Taste Cookbook idioms in one call—then compose with `Scene.from_spec(...)` (12 semantic blocks) or `HtmlBlock` using inline `<pl-icon>`, `<pl-motif>` (36 offline SVG motifs), `<pl-boolean>`, `<pl-shader>`, `<pl-chart>` (vector SVG), `<pl-math>`, and `<pl-image>` tags (or `render_and_audit(..., auto_fix=True)` via MCP), and let `canvas.auto_fix(max_passes=3)` self-heal mechanical contrast/bounds/overlap defects locally.
+2. **Tier 2 (Native `typst-py` PDF / Vector SVG Charts / Choreographed `platen.motion` / `reformat()`):** Export publication-grade PDFs with `doc.export_pdf(..., backend="typst")` (offline vendored `mitex 0.2.8` + native vector SVG charts), build analytical `LineChart.from_df(..., band_low=..., band_high=..., secondary_y=...)` and `FacetGrid` small multiples, animate with `platen.motion` (`spring`, `cubic_bezier`, `stagger_children`, `reveal_lines`, `wipe_transition`, `beat_locked_end_card`), and reflow across aspect ratios via `reformat(..., targets=("1:1", "16:9", "9:16", "A4"))`.
+3. **Tier 3 (Raw Procedural / Vector / Timeline / Visual QA):** Use `platen.advanced` (`VectorPath` booleans, Voronoi/L-systems, `CurvesAdjustment`, `Timeline` keyframes), `render_contact_sheet()`, `diff_visual()`, and advisory `verify_visual()` (capped at 1 pass, skips offline).
 
-Read this manual end-to-end before writing or modifying any OpenStudio script. Every signature, workflow rule, and self-repair pattern you need is self-contained below.
+Read this manual end-to-end before writing or modifying any Platen script. Every signature, workflow rule, and self-repair pattern you need is self-contained below.
 
 ---
 
-### `<os-*>` HTML-Native Tag Quick-Reference
+### `<pl-*>` HTML-Native Tag Quick-Reference
 Inside any `HtmlBlock`, use these 7 offline tags (full list via `tag_schema_summary()` or `plan_design()`):
 
 | Tag | Key Attributes | Example |
 | :--- | :--- | :--- |
-| `<os-icon>` | `name`, `size`, `color`, `stroke-width` (40+ offline icons; unknown names emit `OS-W206`) | `<os-icon name="trending-down" size="20" />` |
-| `<os-motif>` | `kind` (36 SVG motifs), `width`, `height`, `opacity`, `blend`, `role` (`backdrop`/`foreground`/`frame`) | `<os-motif kind="orbital_rings" width="360" height="360" opacity="0.24" role="backdrop" />` |
-| `<os-illustration>` | `kind` (22 multi-layered SVG hero illustrations), `width`, `height`, `seed`, `detail` (`low`/`medium`/`high`), `accent` | `<os-illustration kind="black_hole_lensing" width="480" height="360" detail="medium" />` |
-| `<os-boolean>` | `op` (`subtract`/`intersect`/`union`/`xor`), `shapes`, `width`, `height`, `fill`, `stroke` | `<os-boolean op="subtract" shapes="circle+circle" width="120" height="120" />` |
-| `<os-shader>` | `kind` (`grain`/`scanlines`/`risograph`/`halftone`), `opacity`, `blend`, `seed` | `<os-shader kind="grain" opacity="0.18" blend="multiply" />` |
-| `<os-chart>` | `type` (`line`/`bar`/`area`/`donut`/`confusion`), `title`, `data` or inner JSON, `y-auto`, `clamp-zero` | `<os-chart type="line" title="Latency" y-auto="true">{"x":["Q1","Q2"],"ms":[120,74]}</os-chart>` |
-| `<os-math>` | `display` (`block`/`inline`), `font-size`, `color`, inner LaTeX | `<os-math>E = mc^2</os-math>` |
-| `<os-image>` | `src` (jailed `workspace/` or `packs/`), `width`, `height`, `fit`, `radius` | `<os-image src="workspace/photo.png" width="420" height="280" fit="cover" />` |
+| `<pl-icon>` | `name`, `size`, `color`, `stroke-width` (40+ offline icons; unknown names emit `PL-W206`) | `<pl-icon name="trending-down" size="20" />` |
+| `<pl-motif>` | `kind` (36 SVG motifs), `width`, `height`, `opacity`, `blend`, `role` (`backdrop`/`foreground`/`frame`) | `<pl-motif kind="orbital_rings" width="360" height="360" opacity="0.24" role="backdrop" />` |
+| `<pl-illustration>` | `kind` (22 multi-layered SVG hero illustrations), `width`, `height`, `seed`, `detail` (`low`/`medium`/`high`), `accent` | `<pl-illustration kind="black_hole_lensing" width="480" height="360" detail="medium" />` |
+| `<pl-boolean>` | `op` (`subtract`/`intersect`/`union`/`xor`), `shapes`, `width`, `height`, `fill`, `stroke` | `<pl-boolean op="subtract" shapes="circle+circle" width="120" height="120" />` |
+| `<pl-shader>` | `kind` (`grain`/`scanlines`/`risograph`/`halftone`), `opacity`, `blend`, `seed` | `<pl-shader kind="grain" opacity="0.18" blend="multiply" />` |
+| `<pl-chart>` | `type` (`line`/`bar`/`area`/`donut`/`confusion`), `title`, `data` or inner JSON, `y-auto`, `clamp-zero` | `<pl-chart type="line" title="Latency" y-auto="true">{"x":["Q1","Q2"],"ms":[120,74]}</pl-chart>` |
+| `<pl-math>` | `display` (`block`/`inline`), `font-size`, `color`, inner LaTeX | `<pl-math>E = mc^2</pl-math>` |
+| `<pl-image>` | `src` (jailed `workspace/` or `packs/`), `width`, `height`, `fit`, `radius` | `<pl-image src="workspace/photo.png" width="420" height="280" fit="cover" />` |
 
 ---
 
 ## 1. Core Mental Model
 
-OpenStudio replaces fragile GUI automation with two composable, deterministic headless engines coordinated by an optional live telemetry `Session`:
+Platen replaces fragile GUI automation with two composable, deterministic headless engines coordinated by an optional live telemetry `Session`:
 
-1. **`Canvas` (`openstudio.canvas`) — 2D Raster & Vector Scene Compositor**:
+1. **`Canvas` (`platen.canvas`) — 2D Raster & Vector Scene Compositor**:
    - Use `Canvas` for marketing banners, hero graphics, diagrams, charts, social cards, and thumbnails (`1920x1080`, `1200x630`, custom pixel dimensions).
    - **Golden Rule #1 — NEVER Guess Pixel `(x, y)` Coordinates**: LLMs hallucinate font pixel widths and heights. Instead, create layers at default `(0, 0)` (preferably with explicit semantic `id="hero_title"` names) and position them deterministically relative to `"canvas"` or sibling layers using `.align_to()`, `.place_below()`, `.place_above()`, `.place_right_of()`, and `.place_left_of()`.
-2. **`Document` (`openstudio.document`) — Multi-Page Box-Model Layout & Vector PDF Engine**:
+2. **`Document` (`platen.document`) — Multi-Page Box-Model Layout & Vector PDF Engine**:
    - Use `Document` for `A4` / `LETTER` executive reports, technical whitepapers (`auto_paginate=True`), and `16:9` widescreen presentation slide decks (`auto_paginate=False`).
    - Blocks (`Heading`, `Paragraph`, `BulletList`, `Grid`, `Table`, `CanvasEmbed`, `Spacer`, `Divider`) flow automatically through a Two-Pass Deterministic Box-Model Layout Solver using cross-OS Bitstream Vera TrueType font metrics.
 3. **Atomic Copy-on-Write Transactions (`with proj.transaction():`)**:
    - **Golden Rule #2 — Always Mutate Inside a Transaction**: Wrap scene and document edits inside `with canvas.transaction(...):` or `with doc.transaction(...):`.
-   - Before entering the block, OpenStudio takes a copy-on-write state snapshot. When exiting, it automatically validates spatial bounds, optional text-overlap rules, or page layout capacity. If **any** exception is raised, OpenStudio **atomically rolls back** to the exact pre-transaction state—leaving zero broken or partial layers behind—and broadcasts clean commits over WebSocket (`ws://127.0.0.1:8765`) if a human has `desktop_app` open.
+   - Before entering the block, Platen takes a copy-on-write state snapshot. When exiting, it automatically validates spatial bounds, optional text-overlap rules, or page layout capacity. If **any** exception is raised, Platen **atomically rolls back** to the exact pre-transaction state—leaving zero broken or partial layers behind—and broadcasts clean commits over WebSocket (`ws://127.0.0.1:8765`) if a human has `desktop_app` open.
 4. **Zero-Copy Cross-App Embedding (`doc.add_canvas_embed(canvas)`)**:
    - **Golden Rule #3 — Never Write Temp Files Between `Canvas` and `Document`**: Pass a live `Canvas` object directly to `doc.add_canvas_embed(canvas, caption="...")`. `Document` renders the `Canvas` RGBA buffer directly in memory into the vector PDF and rasterized page previews with zero temporary disk I/O.
 
@@ -56,10 +56,10 @@ flowchart LR
 
 ## 2. Mandatory 4-Step Execution Loop
 
-Whenever you create or edit a graphic, report, or slide deck in OpenStudio, execute these **4 mandatory steps in order**:
+Whenever you create or edit a graphic, report, or slide deck in Platen, execute these **4 mandatory steps in order**:
 
 ### Step 1: Inspect State & API Schemas
-- If discovering parameters or defaults, inspect the machine-readable tool schemas generated directly from OpenStudio's live type annotations and NumPy docstrings:
+- If discovering parameters or defaults, inspect the machine-readable tool schemas generated directly from Platen's live type annotations and NumPy docstrings:
   - `agent_kit/schemas/canvas_api.json`
   - `agent_kit/schemas/document_api.json`
   - (Regenerate anytime via `.\.venv\Scripts\python.exe -m agent_kit.generate_schemas`.)
@@ -101,7 +101,7 @@ Whenever you create or edit a graphic, report, or slide deck in OpenStudio, exec
 Import all public types directly from `openstudio`:
 
 ```python
-from openstudio import (
+from platen import (
     Anchor,
     BlendMode,
     BulletList,
@@ -120,7 +120,7 @@ from openstudio import (
     LayerNotFoundError,
     LayerOverlapError,
     LayoutOverflowError,
-    OpenStudioError,
+    PlatenError,
     Padding,
     Page,
     PageSize,
@@ -161,7 +161,7 @@ session.close() -> None
 
 #### Runnable Idiom
 ```python
-from openstudio import Canvas, Document, Session
+from platen import Canvas, Document, Session
 
 session = Session(enable_ipc=True)
 try:
@@ -299,7 +299,7 @@ canvas.inspect_state() -> dict[str, Any]
 
 #### Runnable `Canvas` Idiom (Zero Hardcoded Coordinates)
 ```python
-from openstudio import Anchor, BlendMode, Canvas, DropShadow, FontStyle
+from platen import Anchor, BlendMode, Canvas, DropShadow, FontStyle
 
 canvas = Canvas(width=1920, height=1080, background="#0B1120", id="launch_banner")
 
@@ -479,7 +479,7 @@ doc.inspect_state() -> dict[str, Any]
 
 #### Runnable Multi-Block `Document` + Zero-Copy `CanvasEmbed` Idiom
 ```python
-from openstudio import Anchor, Canvas, Document, FontStyle, Paragraph
+from platen import Anchor, Canvas, Document, FontStyle, Paragraph
 
 # 1. Build an in-memory chart on a Canvas (zero disk files)
 chart = Canvas(width=1200, height=420, background="#0F172A", id="kpi_chart")
@@ -573,8 +573,8 @@ timeline.camera.add_keyframe(t: float, *, x=0.0, y=0.0, zoom=1.0, rotation=0.0, 
 timeline.add_captions(captions: list[Caption], *, style="pill_dark" | "bold_outline" | "minimal")
 timeline.add_audio_clip(AudioClip.tone(freq_hz=440.0, duration=1.0, start=0.0, gain_db=-8.0))
 timeline.add_audio_cue(AudioCue(id="vo", start=0.0, duration=2.0, label="voiceover"))
-timeline.assert_no_track_overlaps()           # raises TimelineOverlapError (OS-E301)
-timeline.assert_audio_video_sync(tolerance=0.05)  # raises TimelineSyncError (OS-E302)
+timeline.assert_no_track_overlaps()           # raises TimelineOverlapError (PL-E301)
+timeline.assert_audio_video_sync(tolerance=0.05)  # raises TimelineSyncError (PL-E302)
 timeline.export_mp4("workspace/teaser.mp4")   # H.264 + AAC audio
 timeline.export_gif("workspace/teaser.gif")
 timeline.export_srt("workspace/teaser.srt")
@@ -582,7 +582,7 @@ timeline.export_srt("workspace/teaser.srt")
 
 #### Runnable `Timeline` Idiom
 ```python
-from openstudio import AnimatedHtmlClip, AudioClip, Caption, Keyframe, Timeline
+from platen import AnimatedHtmlClip, AudioClip, Caption, Keyframe, Timeline
 
 html_clip = AnimatedHtmlClip(
     "<div class='w-full h-full flex items-center justify-center font-heading text-2xl' "
@@ -616,7 +616,7 @@ tl.export_mp4("workspace/teaser.mp4")
 
 #### Canonical Signatures & Runnable Idioms
 ```python
-from openstudio import (
+from platen import (
     BlendMode, Canvas, ConicGradient, CurvesAdjustment, GradientMapAdjustment,
     LayerStyle, OuterGlow, PatternFill, Rect, SmartPalette, StrokeOutline, VectorPath,
 )
@@ -656,7 +656,7 @@ with canvas.transaction("vector_math_and_grade", validate_bounds=False):
 
 ## 4. Exception Self-Repair Guide
 
-OpenStudio exceptions all inherit from `OpenStudioError` and expose machine-actionable diagnostics (`err.code`, `err.details`, `err.suggestion`). Whenever an exception is raised inside `with proj.transaction():`, **the failed transaction has already rolled back cleanly**, so you can immediately apply the repair in a fresh transaction without cleaning up half-created layers or blocks.
+Platen exceptions all inherit from `PlatenError` and expose machine-actionable diagnostics (`err.code`, `err.details`, `err.suggestion`). Whenever an exception is raised inside `with proj.transaction():`, **the failed transaction has already rolled back cleanly**, so you can immediately apply the repair in a fresh transaction without cleaning up half-created layers or blocks.
 
 ### 4.1 Diagnostic & Remediation Lookup Table
 
@@ -666,12 +666,12 @@ OpenStudio exceptions all inherit from `OpenStudioError` and expose machine-acti
 | **`LayerOverlapError`** | Two checked layers intersect with positive area (`dx > 0 and dy > 0`) during `assert_no_overlaps()` or `canvas.transaction(forbid_text_overlap=True)`. | `layer_a_id`, `layer_b_id`, `intersection_rect`, `overlap_area` | Replace manual `(x, y)` coordinates with `canvas.place_below(layer_b_id, layer_a_id, gap=16.0)` or `canvas.place_right_of(layer_b_id, layer_a_id, gap=16.0)`. |
 | **`ContrastError`** | Foreground layer vs. composited underlying background falls below `min_ratio` (default `4.5`) in `canvas.assert_contrast()`. | `layer_id`, `measured_ratio`, `min_ratio`, `foreground_color`, `background_color`, `recommended_color` | Update text color to `err.details["recommended_color"]` (`"#FFFFFF"` on dark backgrounds, `"#0F172A"` on light backgrounds) via `canvas.update_layer(layer_id, color=...)`, or darken/lighten the backing card shape. |
 | **`LayoutOverflowError`** | Blocks exceed printable page height (especially on fixed `size="16:9"` slides where `auto_paginate=False`, or an oversized block exceeding a full page) during `verify_layout()` or `doc.transaction(validate_layout=True)`. | `page_index`, `block_id`, `overflow_pt`, `available_height`, `required_height` | For `16:9` decks: call `doc.add_page()` to split content onto a new slide, reduce `CanvasEmbed` `height`/`width`, or tighten `font_size`/`space_after`. For reports: enable `auto_paginate=True`. |
-| **`LayerNotFoundError`** (`OS-E004`) | Passing a nonexistent `layer_id` to `get_layer`, `update_layer`, `remove_layer`, `reorder_layer`, `align_to`, `place_*`, or `assert_contrast`. | `layer_id`, `available_ids` | Read `err.details["available_ids"]` or `[layer["id"] for layer in canvas.inspect_state()["layers"]]` and pass the exact existing ID. |
-| **`UnsupportedGlyphError`** (`OS-E005`) | A `TextLayer` contains Unicode characters unsupported by the active font during `canvas.assert_glyphs_supported()`. | `layer_id`, `font_family`, `missing_chars` | Register a Unicode font via `FontRegistry.register_font("brand", "path/to/font.ttf")` or replace unsupported symbols with ASCII equivalents. |
-| **`InvalidTransactionError`** (`OS-E201`) | Nesting `with proj.transaction():` or mutating a `locked=True` layer. | `active_label`, `attempted_label`, or `layer_id` | Keep one outer `with proj.transaction():` block; unlock locked layers via `canvas.update_layer(layer_id, locked=False)`. |
-| **`TimelineOverlapError`** (`OS-E301`) | Two clips overlap on the same `Timeline` track or exceed `assert_duration_bounds(max_seconds)`. | `track_id`, `clip_a_id`, `clip_b_id`, `overlap_seconds` | Shift `clip_b` `start` to `>= clip_a.end`, use `track.append_clip(...)`, or place `clip_b` on a separate track. |
-| **`TimelineSyncError`** (`OS-E302`) | An `AudioCue` ends past the video timeline duration + `tolerance` during `assert_audio_video_sync()`. | `cue_id`, `cue_end`, `video_duration`, `drift_seconds` | Trim `AudioCue.duration` to `<= video_duration - cue.start` or extend video clip durations. |
-| **`SandboxSecurityError`** (`OS-E601`) | Sandboxed MCP script imports a banned module (`os`, `subprocess`, `socket`), calls `eval`/`exec`, escapes `workspace/`, or times out. | `line`, `module`/`symbol`, `path` | Remove banned imports/calls and write paths strictly inside `workspace/` using pre-imported SDK objects. |
+| **`LayerNotFoundError`** (`PL-E004`) | Passing a nonexistent `layer_id` to `get_layer`, `update_layer`, `remove_layer`, `reorder_layer`, `align_to`, `place_*`, or `assert_contrast`. | `layer_id`, `available_ids` | Read `err.details["available_ids"]` or `[layer["id"] for layer in canvas.inspect_state()["layers"]]` and pass the exact existing ID. |
+| **`UnsupportedGlyphError`** (`PL-E005`) | A `TextLayer` contains Unicode characters unsupported by the active font during `canvas.assert_glyphs_supported()`. | `layer_id`, `font_family`, `missing_chars` | Register a Unicode font via `FontRegistry.register_font("brand", "path/to/font.ttf")` or replace unsupported symbols with ASCII equivalents. |
+| **`InvalidTransactionError`** (`PL-E201`) | Nesting `with proj.transaction():` or mutating a `locked=True` layer. | `active_label`, `attempted_label`, or `layer_id` | Keep one outer `with proj.transaction():` block; unlock locked layers via `canvas.update_layer(layer_id, locked=False)`. |
+| **`TimelineOverlapError`** (`PL-E301`) | Two clips overlap on the same `Timeline` track or exceed `assert_duration_bounds(max_seconds)`. | `track_id`, `clip_a_id`, `clip_b_id`, `overlap_seconds` | Shift `clip_b` `start` to `>= clip_a.end`, use `track.append_clip(...)`, or place `clip_b` on a separate track. |
+| **`TimelineSyncError`** (`PL-E302`) | An `AudioCue` ends past the video timeline duration + `tolerance` during `assert_audio_video_sync()`. | `cue_id`, `cue_end`, `video_duration`, `drift_seconds` | Trim `AudioCue.duration` to `<= video_duration - cue.start` or extend video clip durations. |
+| **`SandboxSecurityError`** (`PL-E601`) | Sandboxed MCP script imports a banned module (`os`, `subprocess`, `socket`), calls `eval`/`exec`, escapes `workspace/`, or times out. | `line`, `module`/`symbol`, `path` | Remove banned imports/calls and write paths strictly inside `workspace/` using pre-imported SDK objects. |
 | **`ValueError` (`SafeMathExpr` / `SmartPalette`)** | Invalid math function/AST node in `add_parametric_curve`/`add_polar_curve` or unknown `harmony` in `SmartPalette.from_seed()`. | Inline error message lists exact allowed functions/harmonies | Use only whitelisted math functions (`sin, cos, tan, exp, log, sqrt, abs, atan2, floor, ceil, min, max`) or valid harmonies (`"complementary"`, `"triadic"`, `"analogous"`, `"split_complementary"`). |
 
 ---
@@ -712,7 +712,7 @@ try:
 except LayerOverlapError as err:
     print(err.details)  # -> {"layer_a_id": "title", "layer_b_id": "subtitle", ...}
 
-# AFTER (Fixed: let OpenStudio measure wrapped text bounds and place subtitle 20px below)
+# AFTER (Fixed: let Platen measure wrapped text bounds and place subtitle 20px below)
 with canvas.transaction(label="hero_copy_fixed", forbid_text_overlap=True):
     title = canvas.add_text(
         "A Multi-Line Display Headline That Wraps Taller Than Guessed",
@@ -787,12 +787,12 @@ except LayerNotFoundError as err:
 # BEFORE (Faulty: helper opens a second nested transaction on the same Canvas)
 def bad_add_footer(c: Canvas) -> None:
     with c.transaction(label="nested_footer"):  # Raises InvalidTransactionError when called inside outer tx!
-        footer = c.add_text("openstudio.dev", font_size=20, color="#94A3B8", id="footer")
+        footer = c.add_text("platen.dev", font_size=20, color="#94A3B8", id="footer")
         c.align_to(footer.id, target="canvas", anchor=Anchor.BOTTOM_CENTER, margin=32.0)
 
 # AFTER (Fixed: composable helpers mutate directly; caller owns the single atomic transaction boundary)
 def add_footer(c: Canvas) -> None:
-    footer = c.add_text("openstudio.dev", font_size=20, color="#94A3B8", id="footer")
+    footer = c.add_text("platen.dev", font_size=20, color="#94A3B8", id="footer")
     c.align_to(footer.id, target="canvas", anchor=Anchor.BOTTOM_CENTER, margin=32.0)
 
 with canvas.transaction(label="compose_with_footer", validate_bounds=True):
@@ -818,21 +818,21 @@ with canvas.transaction(label="compose_with_footer", validate_bounds=True):
   - `Document.from_markdown(md_text, size="A4")`
 - **Production Design Systems, Publishing & Video (Phases 11–14):**
   - **`BrandTheme`**: Pass `theme="midnight_pro" | "editorial_light" | "swiss_grid" | "warm_studio"` (or a custom `BrandTheme`) to `Canvas`, `Document`, or `Timeline`.
-  - **`Canvas` Production Engine**: `canvas.group_layers(layer_ids, id=...)` / `ungroup_layer(group_id)`, `canvas.fit_text_to_box(layer_id, max_width, max_height)`, `ImageLayer` `crop_rect` & `focal_point=(0.5, 0.5)`, `BlendMode.SOFT_LIGHT`/`HARD_LIGHT`/`DIFFERENCE`, `visible`/`locked` layer guards (`OS-E201`), `canvas.export_png(path, scale=2.0)`, and `canvas.export_svg(path)`.
+  - **`Canvas` Production Engine**: `canvas.group_layers(layer_ids, id=...)` / `ungroup_layer(group_id)`, `canvas.fit_text_to_box(layer_id, max_width, max_height)`, `ImageLayer` `crop_rect` & `focal_point=(0.5, 0.5)`, `BlendMode.SOFT_LIGHT`/`HARD_LIGHT`/`DIFFERENCE`, `visible`/`locked` layer guards (`PL-E201`), `canvas.export_png(path, scale=2.0)`, and `canvas.export_svg(path)`.
   - **`Document` Publishing & Word**: `doc.export_docx(path)` (editable Microsoft Word), `Heading(..., keep_with_next=True)` orphan prevention, `Table(..., repeat_header=True)` multi-page table splitting, `doc.add_page_break()`, `doc.add_toc()` auto-numbered Table of Contents, and `doc.fill_slots({"key": "value", "chart": canvas_obj})` template hydration.
-  - **`Timeline` Video, Camera & Captions**: `timeline.camera.add_keyframe(t, zoom=1.25, x=20, y=-10, rotation=2.0, easing="ease_in_out")`, `timeline.add_captions([Caption(start, end, text, highlight_word=...)], style="pill_dark" | "bold_outline" | "minimal")`, `timeline.export_srt(path)`, `timeline.add_audio_cue(AudioCue(...))` + `assert_audio_video_sync()` (`TimelineSyncError` `OS-E302`), and headless H.264 `timeline.export_mp4(path, crf=20, preset="medium")`.
+  - **`Timeline` Video, Camera & Captions**: `timeline.camera.add_keyframe(t, zoom=1.25, x=20, y=-10, rotation=2.0, easing="ease_in_out")`, `timeline.add_captions([Caption(start, end, text, highlight_word=...)], style="pill_dark" | "bold_outline" | "minimal")`, `timeline.export_srt(path)`, `timeline.add_audio_cue(AudioCue(...))` + `assert_audio_video_sync()` (`TimelineSyncError` `PL-E302`), and headless H.264 `timeline.export_mp4(path, crf=20, preset="medium")`.
   - **MCP Server Tools**: `execute_script`, `inspect_workspace`, `get_api_schema`, `list_recipes`, `export_artifact`, and `list_brand_themes`.
 - **Competitive-Gap Production Capabilities (Phases 15–18):**
   - **`Canvas` Auto-Layout, Rich Text, Paths & Palette**: `canvas.add_flex_container(direction="row" | "column", gap=16.0, justify=..., align_items=..., wrap=True)` with automatic child reflow; `canvas.add_rich_text([TextSpan(...)])` for inline mixed styles/underlines/highlight pills; `canvas.add_path(points=..., bezier_segments=..., dash_pattern=..., arrow=ArrowHead(...))` in PNG & SVG; `canvas.extract_image_palette(layer_id, num_colors=5)` returning WCAG-sorted hex colors.
   - **`Document` Bidirectional Word & Publishing**: `Document.from_docx(path)` parses existing `.docx` files into an editable `Document` graph ready for `fill_slots()` and re-export; `doc.add_metric_strip([(label, value, delta), ...])`; `doc.add_footnote(ref_id, text)`; and clickable `link_url="https://..."` on `Paragraph` and `Callout` in both PDF and `.docx`.
   - **`Timeline` Choreography, Real Audio & Animated Widgets**: `track.append_clip(source, duration)` + `track.add_pause(seconds)` + `track.set_clip_duration(id, new_dur)` ripple scheduling; `AudioClip.tone(...)` / `AudioClip.from_wav(...)` mixed into H.264+AAC `.mp4` via `timeline.add_audio_clip(...)` + `timeline.render_waveform_canvas()`; `AnimatedCounterClip` & `AnimatedChartClip`; and `timeline.render_frames_parallel()`.
-  - **Bidirectional Studio Workstation**: `desktop_app.main.OpenStudioViewportWindow` supports `attach_artifact()`, click-and-drag layer snapping, live property spinboxes (`X`, `Y`, `W`, `H`, `Opacity`, `Font Size`, `Color`), and `desktop_app.code_emitter.emit_python_code()` for 1-click runnable Python export.
+  - **Bidirectional Studio Workstation**: `desktop_app.main.PlatenViewportWindow` supports `attach_artifact()`, click-and-drag layer snapping, live property spinboxes (`X`, `Y`, `W`, `H`, `Opacity`, `Font Size`, `Color`), and `desktop_app.code_emitter.emit_python_code()` for 1-click runnable Python export.
 - **Security Sandbox, Render Cache, Custom Fonts & Preflight Audit (Phases 19–22):**
-  - **AST Execution Sandbox**: MCP `execute_script` runs inside `SafeScriptExecutor(SandboxPolicy)` blocking dangerous imports/builtins, enforcing a `workspace/` + `agent_kit/` path jail and wall-clock timeout (`SandboxSecurityError` `OS-E601`), with stateful LRU `session_id` sessions. Generate client configs via `openstudio init-mcp --client claude|gemini|cursor|generic [--write]`.
-  - **Content-Addressed `RenderCache` & Universal Fonts**: `CanvasRenderer` and `Timeline` reuse unchanged layer/plate renders via SHA-256 `RenderCache`. Register custom `.ttf`/`.otf` fonts via `FontRegistry.register_font()` or `register_font_dir()` and verify glyph coverage via `canvas.assert_glyphs_supported()` (`UnsupportedGlyphError` `OS-E005`).
-  - **Long-Document Flow & Preflight QA**: Tall `Paragraph` and `BulletList` blocks split cleanly across pages when `auto_paginate=True`; indivisible visual blocks honor `keep_together=True`; call `doc.preflight_audit()` to inspect `score` (`0..100`) and `OS-W101`–`OS-W105` publishing warnings before export.
+  - **AST Execution Sandbox**: MCP `execute_script` runs inside `SafeScriptExecutor(SandboxPolicy)` blocking dangerous imports/builtins, enforcing a `workspace/` + `agent_kit/` path jail and wall-clock timeout (`SandboxSecurityError` `PL-E601`), with stateful LRU `session_id` sessions. Generate client configs via `platen init-mcp --client claude|gemini|cursor|generic [--write]`.
+  - **Content-Addressed `RenderCache` & Universal Fonts**: `CanvasRenderer` and `Timeline` reuse unchanged layer/plate renders via SHA-256 `RenderCache`. Register custom `.ttf`/`.otf` fonts via `FontRegistry.register_font()` or `register_font_dir()` and verify glyph coverage via `canvas.assert_glyphs_supported()` (`UnsupportedGlyphError` `PL-E005`).
+  - **Long-Document Flow & Preflight QA**: Tall `Paragraph` and `BulletList` blocks split cleanly across pages when `auto_paginate=True`; indivisible visual blocks honor `keep_together=True`; call `doc.preflight_audit()` to inspect `score` (`0..100`) and `PL-W101`–`PL-W105` publishing warnings before export.
 - **Rust Native Accelerator, Pro Vector/Math Art & Photoshop/Canva Suite (Phases 23–26):**
-  - **Rust Accelerator (`openstudio.core.accel`)**: Optional PyO3 + Rayon crate (`rust_core/`) accelerates all 16 Photoshop blend modes, tone LUTs, box blur, cubic Beziers, and polygon bounds with an automatic pure-NumPy fallback (`openstudio.accel_backend() -> "rust" | "numpy"`).
+  - **Rust Accelerator (`platen.core.accel`)**: Optional PyO3 + Rayon crate (`rust_core/`) accelerates all 16 Photoshop blend modes, tone LUTs, box blur, cubic Beziers, and polygon bounds with an automatic pure-NumPy fallback (`platen.accel_backend() -> "rust" | "numpy"`).
   - **Vector & Pure-Math Drawing**: `VectorPath` (`move_to`, `line_to`, `quad_to`, `cubic_to`, `arc_to`, `smooth_spline`, 2D booleans `union`/`subtract`/`intersect`/`xor`, `offset`), `ConicGradient`, `PatternFill`, `canvas.add_text_on_path()` (PNG & SVG `<textPath>`), and AST-sandboxed `SafeMathExpr` builders (`add_parametric_curve`, `add_polar_curve`, `add_implicit_contour`, `add_lsystem`, `add_voronoi`).
   - **Photoshop & Canva Compositing**: Non-destructive `AdjustmentLayer` (`CurvesAdjustment`, `LevelsAdjustment`, `HSLAdjustment`, `GradientMapAdjustment`, global or `clip_to_layer_id`), all 16 `BlendMode`s, `LayerStyle` (`DropShadow`, `InnerShadow`, `OuterGlow`, `StrokeOutline`), `ClippingMask` (`clip_to="target_id"`), `SmartPalette.from_seed()`, `canvas.add_collage_grid()`, and `TextLayer(auto_contrast_pill=True)`.
   - **Practical Guide**: See [USERMANUAL.md](USERMANUAL.md) for runnable end-to-end recipes across every capability.
@@ -842,18 +842,18 @@ with canvas.transaction(label="compose_with_footer", validate_bounds=True):
 
 ## 6. Native MCP Server & Unified CLI
 
-OpenStudio ships a built-in stdio **Model Context Protocol (MCP)** server and unified `openstudio` CLI:
+Platen ships a built-in stdio **Model Context Protocol (MCP)** server and unified `openstudio` CLI:
 
 ```powershell
 # Health check (verifies headless isolation, bundled TTFs, Canvas & Document)
-.\.venv\Scripts\openstudio.exe doctor
+.\.venv\Scripts\platen.exe doctor
 
-# Execute any OpenStudio script or verify schemas
-.\.venv\Scripts\openstudio.exe run agent_kit\recipes\01_launch_banner.py
-.\.venv\Scripts\openstudio.exe schemas --verify
+# Execute any Platen script or verify schemas
+.\.venv\Scripts\platen.exe run agent_kit\recipes\01_launch_banner.py
+.\.venv\Scripts\platen.exe schemas --verify
 
 # Launch stdio MCP server (for Claude Desktop, Cursor, Gemini CLI, etc.)
-.\.venv\Scripts\openstudio.exe mcp
+.\.venv\Scripts\platen.exe mcp
 ```
 
 Example MCP client JSON configuration:

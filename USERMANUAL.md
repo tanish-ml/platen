@@ -1,10 +1,10 @@
-# OpenStudio v3.0 User Manual
+# Platen v3.0 User Manual
 
-Welcome to **OpenStudio v3.0 (`openstudio-design`)** — **The Headless, Deterministic Design Compiler for AI Agents**! Follow the **3-Tier Progressive Workflow** to create publication-grade visuals, reports, and choreographed videos in seconds:
+Welcome to **Platen v3.0 (`platen`)** — **The Headless, Deterministic Design Compiler for AI Agents**! Follow the **3-Tier Progressive Workflow** to create publication-grade visuals, reports, and choreographed videos in seconds:
 
-- **Tier 1 — `plan_design()` + `Scene.from_spec()` + `auto_fix()`:** Get a multi-parent `Style`, Design Directive, and top 3 Cookbook idioms in one call; compose via declarative `Scene.from_spec()` semantic blocks or `<os-*>` tags inside `HtmlBlock`, and auto-heal contrast/bounds/overlap locally with `canvas.auto_fix(max_passes=3)`.
-- **Tier 2 — Native `typst-py` PDF, Vector SVG Charts & Choreographed Motion:** Export sharp PDFs with offline `mitex` math and vector SVG charts (`LineChart` confidence bands, `secondary_y`, `FacetGrid`), animate with `openstudio.motion` springs/staggers/wipes, and reflow across aspect ratios via `reformat()`.
-- **Tier 3 — Raw Procedural, Vector, Timeline & Visual QA:** Author custom `VectorPath` booleans, pure-math curves, `render_contact_sheet()`, `diff_visual()`, and `openstudio watch script.py` live hot-reload.
+- **Tier 1 — `plan_design()` + `Scene.from_spec()` + `auto_fix()`:** Get a multi-parent `Style`, Design Directive, and top 3 Cookbook idioms in one call; compose via declarative `Scene.from_spec()` semantic blocks or `<pl-*>` tags inside `HtmlBlock`, and auto-heal contrast/bounds/overlap locally with `canvas.auto_fix(max_passes=3)`.
+- **Tier 2 — Native `typst-py` PDF, Vector SVG Charts & Choreographed Motion:** Export sharp PDFs with offline `mitex` math and vector SVG charts (`LineChart` confidence bands, `secondary_y`, `FacetGrid`), animate with `platen.motion` springs/staggers/wipes, and reflow across aspect ratios via `reformat()`.
+- **Tier 3 — Raw Procedural, Vector, Timeline & Visual QA:** Author custom `VectorPath` booleans, pure-math curves, `render_contact_sheet()`, `diff_visual()`, and `platen watch script.py` live hot-reload.
 
 ---
 
@@ -27,7 +27,7 @@ Welcome to **OpenStudio v3.0 (`openstudio-design`)** — **The Headless, Determi
 Once `openstudio-ai` is installed, verify your environment from the terminal:
 
 ```bash
-openstudio doctor
+platen doctor
 ```
 
 ### Coordinates, Units & Layers
@@ -36,12 +36,12 @@ openstudio doctor
 - **`Rect(x, y, width, height)`:** Represents any axis-aligned bounding box.
 - **Stacking Order (`z_index`):** Higher `z_index` layers draw on top of lower ones. By default, each new layer is placed on top of the previous one.
 - **Opacity:** Every layer accepts `opacity` in `[0.0, 1.0]`.
-- **Transactions (`with canvas.transaction():`):** Always wrap edits in a transaction block. If any layout or bounds rule fails, OpenStudio rolls back cleanly to the exact previous state — and every committed transaction can be undone with `canvas.undo()` / `canvas.redo()`.
+- **Transactions (`with canvas.transaction():`):** Always wrap edits in a transaction block. If any layout or bounds rule fails, Platen rolls back cleanly to the exact previous state — and every committed transaction can be undone with `canvas.undo()` / `canvas.redo()`.
 
 ### Your First Graphic (PNG + SVG + PDF)
 
 ```python
-from openstudio import Anchor, Canvas, Document, FontStyle
+from platen import Anchor, Canvas, Document, FontStyle
 
 # 1. Create a 1200x630 Canvas
 canvas = Canvas(width=1200, height=630, background="#0F172A", id="hello_card")
@@ -60,7 +60,7 @@ with canvas.transaction(label="build_card", validate_bounds=True, forbid_text_ov
     canvas.align_to(card.id, target="canvas", anchor=Anchor.CENTER)
 
     title = canvas.add_text(
-        "Hello, OpenStudio!",
+        "Hello, Platen!",
         font_family="sans",
         font_style=FontStyle.BOLD,
         font_size=56,
@@ -86,7 +86,7 @@ canvas.export_svg("workspace/hello.svg")             # Scalable vector SVG
 # 3. Embed the live Canvas directly into an A4 PDF (zero temp files!)
 doc = Document(size="A4", margins=48.0, title="Quickstart Report")
 with doc.transaction(label="embed"):
-    doc.add_heading("OpenStudio Quickstart", level=1)
+    doc.add_heading("Platen Quickstart", level=1)
     doc.add_canvas_embed(canvas, width=480.0, caption="Figure 1: Live Canvas Embed")
 doc.export_pdf("workspace/hello.pdf")
 ```
@@ -100,7 +100,7 @@ doc.export_pdf("workspace/hello.pdf")
 `VectorPath` provides a fluent SVG-grade pen API supporting straight lines, quadratic/cubic Beziers, elliptical arcs, and smooth Catmull-Rom splines:
 
 ```python
-from openstudio import Canvas, VectorPath
+from platen import Canvas, VectorPath
 
 canvas = Canvas(width=800, height=500, background="#0B1120")
 
@@ -137,7 +137,7 @@ canvas.export_svg("workspace/vector_paths.svg")
 Combine closed shapes into logos, rings, cutouts, and expanded sticker borders:
 
 ```python
-from openstudio import Canvas, ConicGradient, PatternFill, VectorPath
+from platen import Canvas, ConicGradient, PatternFill, VectorPath
 
 canvas = Canvas(
     width=800,
@@ -178,7 +178,7 @@ canvas.export_png("workspace/booleans.png")
 ### Curving Typography Along Any Path (`add_text_on_path`)
 
 ```python
-from openstudio import Canvas, FontStyle, VectorPath
+from platen import Canvas, FontStyle, VectorPath
 
 canvas = Canvas(width=700, height=340, background="#0F172A")
 wave = VectorPath().move_to(60, 220).cubic_to(220, 60, 480, 320, 640, 160)
@@ -204,12 +204,12 @@ canvas.export_svg("workspace/text_on_path.svg")  # Emits native SVG <textPath>
 
 ## 3. Full Picture Drawing with Pure Math
 
-OpenStudio includes an AST-sandboxed mathematical evaluator (`SafeMathExpr` — zero `eval()`) supporting `sin`, `cos`, `tan`, `exp`, `log`, `sqrt`, `abs`, `atan2`, `pi`, `e`, `tau`, and custom named `params`.
+Platen includes an AST-sandboxed mathematical evaluator (`SafeMathExpr` — zero `eval()`) supporting `sin`, `cos`, `tan`, `exp`, `log`, `sqrt`, `abs`, `atan2`, `pi`, `e`, `tau`, and custom named `params`.
 
 ### 3.1 Parametric Curves (Lissajous Knots & Spirographs)
 
 ```python
-from openstudio import Canvas
+from platen import Canvas
 
 canvas = Canvas(width=800, height=600, background="#090E1A")
 with canvas.transaction(label="parametric", validate_bounds=False):
@@ -244,7 +244,7 @@ canvas.export_png("workspace/parametric.png")
 ### 3.2 Polar Curves (Rose Petals, Cardioids & Spirals)
 
 ```python
-from openstudio import Canvas
+from platen import Canvas
 
 canvas = Canvas(width=800, height=450, background="#090E1A")
 with canvas.transaction(label="polar", validate_bounds=False):
@@ -268,7 +268,7 @@ canvas.export_png("workspace/polar.png")
 Plot arbitrary level-set contours — circles, Cassini ovals, metaballs, or topographic fields:
 
 ```python
-from openstudio import Canvas, Rect
+from platen import Canvas, Rect
 
 canvas = Canvas(width=700, height=700, background="#090E1A")
 with canvas.transaction(label="contours", validate_bounds=False):
@@ -291,7 +291,7 @@ canvas.export_png("workspace/implicit_contours.png")
 ### 3.4 L-Systems (Fractal Trees & Koch Curves)
 
 ```python
-from openstudio import Canvas
+from platen import Canvas
 
 canvas = Canvas(width=800, height=600, background="#090E1A")
 with canvas.transaction(label="lsystem", validate_bounds=False):
@@ -315,7 +315,7 @@ canvas.export_png("workspace/lsystem_tree.png")
 ### 3.5 Voronoi Tessellations (Stained Glass & Low-Poly Art)
 
 ```python
-from openstudio import Canvas, Rect
+from platen import Canvas, Rect
 
 canvas = Canvas(width=900, height=600, background="#090E1A")
 with canvas.transaction(label="voronoi", validate_bounds=False):
@@ -344,7 +344,7 @@ Every layer supports `blend_mode=BlendMode.<MODE>`:
 Adjustment layers never destroy underlying pixels. Pass `clip_to_layer_id="target_id"` to grade a single layer, or omit it to grade everything below it in the stack:
 
 ```python
-from openstudio import (
+from platen import (
     Canvas,
     CurvesAdjustment,
     GradientMapAdjustment,
@@ -383,7 +383,7 @@ Put photos inside arbitrary circles, custom `VectorPath` shapes, or text glyphs 
 
 ```python
 from PIL import Image
-from openstudio import (
+from platen import (
     Canvas,
     DropShadow,
     InnerShadow,
@@ -433,7 +433,7 @@ canvas.export_png("workspace/masked_avatar.png")
 
 ```python
 from PIL import Image
-from openstudio import Anchor, Canvas, FontStyle, Rect, SmartPalette
+from platen import Anchor, Canvas, FontStyle, Rect, SmartPalette
 
 # Harmonies: "complementary" | "triadic" | "analogous" | "split_complementary"
 theme = SmartPalette.from_seed("#38BDF8", harmony="triadic", dark_mode=True)
@@ -474,21 +474,21 @@ canvas.export_png("workspace/collage.png")
 ### Command-Line Interface (`openstudio`)
 
 ```bash
-openstudio doctor                        # Verify fonts, headless isolation, and environment
-openstudio run my_poster.py              # Execute any OpenStudio script
+platen doctor                        # Verify fonts, headless isolation, and environment
+platen run my_poster.py              # Execute any Platen script
 openstudio viewport                      # Launch the live PySide6 Studio Workstation
-openstudio schemas --verify              # Verify JSON API schemas match live docstrings
-openstudio mcp                           # Start the sandboxed stdio MCP server
-openstudio init-mcp --client claude      # Print ready-to-use MCP config (claude|gemini|cursor|generic)
+platen schemas --verify              # Verify JSON API schemas match live docstrings
+platen mcp                           # Start the sandboxed stdio MCP server
+platen init-mcp --client claude      # Print ready-to-use MCP config (claude|gemini|cursor|generic)
 ```
 
 ### Live PySide6 Desktop Workstation
 
 Launch `openstudio viewport` to watch any Python script update live over `ws://127.0.0.1:8765`, scrub `Timeline` frames, inspect `Document` pages, switch `BrandTheme` presets, drag layers visually with snap guides, edit spinboxes, and click **Copy Python Code** to export synchronized SDK code back into your script.
 
-### Driving OpenStudio with AI Assistants (MCP)
+### Driving Platen with AI Assistants (MCP)
 
-1. Run `openstudio init-mcp --client claude --write` (or `--client cursor` / `--client gemini`) to register the MCP server.
+1. Run `platen init-mcp --client claude --write` (or `--client cursor` / `--client gemini`) to register the MCP server.
 2. **Effective Prompt Patterns:**
    - Specify target dimensions & format: *"Create a 1200x630 dark-mode banner with a SmartPalette from `#6366F1`, a Lissajous curve accent, and export PNG + SVG to `workspace/hero.png`."*
    - Ask the agent to enforce quality gates: *"Wrap edits in `canvas.transaction(validate_bounds=True, forbid_text_overlap=True)` and verify `assert_contrast(..., min_ratio=4.5)`."*
@@ -501,11 +501,11 @@ Launch `openstudio viewport` to watch any Python script update live over `ws://1
 ### Checking Whether Rust Acceleration Is Active
 
 ```python
-import openstudio
-print("Active pixel backend:", openstudio.accel_backend())
+import platen
+print("Active pixel backend:", platen.accel_backend())
 ```
 
-- `"rust"` means the compiled `openstudio._native` PyO3 + Rayon extension is active.
+- `"rust"` means the compiled `platen._native` PyO3 + Rayon extension is active.
 - `"numpy"` means the automatic pure-NumPy fallback is active (visually identical within ±1 uint8). To enable Rust on a machine with `rustc`/`cargo`, run:
   ```bash
   maturin develop --release --manifest-path rust_core/Cargo.toml
@@ -516,14 +516,14 @@ print("Active pixel backend:", openstudio.accel_backend())
 Register custom `.ttf` or `.otf` fonts anytime:
 
 ```python
-from openstudio import FontRegistry, FontStyle
+from platen import FontRegistry, FontStyle
 
 FontRegistry.register_font("brand", "path/to/MyFont-Bold.ttf", FontStyle.BOLD)
 # Or load an entire directory:
 FontRegistry.register_font_dir("path/to/fonts/")
 ```
 
-Call `canvas.assert_glyphs_supported()` before exporting to catch unsupported Unicode characters (`UnsupportedGlyphError` `OS-E005`) before they render as tofu boxes.
+Call `canvas.assert_glyphs_supported()` before exporting to catch unsupported Unicode characters (`UnsupportedGlyphError` `PL-E005`) before they render as tofu boxes.
 
 ### Resolution, Retina & Print DPI Tips
 
@@ -536,4 +536,4 @@ Call `canvas.assert_glyphs_supported()` before exporting to catch unsupported Un
 1. **Never guess raw `(x, y)` coordinates for text:** Create layers at `(0, 0)` and position them with `canvas.align_to()`, `canvas.place_below()`, `canvas.place_right_of()`, or `canvas.add_flex_container()`.
 2. **Long headlines in tight cards:** Call `canvas.fit_text_to_box("headline", max_width=400, max_height=90)` to auto-size typography cleanly via binary search.
 3. **Busy photo backgrounds:** Set `auto_contrast_pill=True` on `TextLayer` so text stays WCAG-legible regardless of the underlying image pixels.
-4. **Never nest transactions:** Keep one `with proj.transaction():` per logical commit; nesting raises `InvalidTransactionError` (`OS-E201`).
+4. **Never nest transactions:** Keep one `with proj.transaction():` per logical commit; nesting raises `InvalidTransactionError` (`PL-E201`).

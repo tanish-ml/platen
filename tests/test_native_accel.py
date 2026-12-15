@@ -7,8 +7,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-import openstudio
-from openstudio.core.accel import (
+import platen
+from platen.core.accel import (
     ALL_BLEND_MODES,
     _apply_tone_lut_numpy,
     _blend_buffers_numpy,
@@ -28,7 +28,7 @@ def test_accel_backend_and_rust_crate_present() -> None:
     """Verify accel_backend() reports rust/numpy and rust_core crate files exist."""
     backend = accel_backend()
     assert backend in {"rust", "numpy"}
-    assert openstudio.accel_backend() == backend
+    assert platen.accel_backend() == backend
     repo_root = Path(__file__).resolve().parents[1]
     assert (repo_root / "rust_core" / "Cargo.toml").is_file()
     assert (repo_root / "rust_core" / "src" / "lib.rs").is_file()

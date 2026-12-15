@@ -11,11 +11,11 @@ from typing import Any
 
 import pytest
 
-from openstudio.cli import main as cli_main
-from openstudio.core.fonts import FontRegistry
-from openstudio.core.perf import TURN1_WARM_BUDGET_MS, benchmark_turn1_render
-from openstudio.mcp_server import WorkspaceRuntime, create_mcp_server
-from openstudio.sandbox import SandboxPolicy
+from platen.cli import main as cli_main
+from platen.core.fonts import FontRegistry
+from platen.core.perf import TURN1_WARM_BUDGET_MS, benchmark_turn1_render
+from platen.mcp_server import WorkspaceRuntime, create_mcp_server
+from platen.sandbox import SandboxPolicy
 
 
 def test_turn1_warm_render_budget_and_css_font_face_memoization() -> None:
@@ -52,12 +52,12 @@ def test_mcp_plan_design_and_render_and_audit_zero_stdout_leakage(tmp_path: Path
         plan_data = json.loads(plan_text)
 
         script = (
-            "from openstudio import Canvas\n"
+            "from platen import Canvas\n"
             "print('isolated subprocess stdout')\n"
             "c = Canvas(480, 240, background='#0B1120', id='mcp_v3')\n"
             "with c.transaction('draw', validate_bounds=False):\n"
             '    c.add_html_block(\'<div class="p-6 bg-surface rounded-2xl">'
-            '<os-icon name="zap" size="20" /><span>OK</span></div>\', '
+            '<pl-icon name="zap" size="20" /><span>OK</span></div>\', '
             "x=0, y=0, width=480, height=240, style='MidnightPro')\n"
             f"c.export_png({str(out_png)!r})\n"
         )

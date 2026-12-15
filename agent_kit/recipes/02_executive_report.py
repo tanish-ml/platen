@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from openstudio import Document, Paragraph
+from platen import Document, Paragraph
 
 
 def build_executive_report(
@@ -89,10 +89,10 @@ def build_executive_report(
         doc.add_table(
             headers=["Code", "Exception", "Primary Automated Remediation"],
             rows=[
-                ["OS-E001", "SpatialBoundsError", "canvas.align_to(..., margin=48.0)"],
-                ["OS-E002", "LayerOverlapError", "canvas.place_below(..., gap=16.0)"],
-                ["OS-E003", "ContrastError", "canvas.update_layer(..., color=recommended)"],
-                ["OS-E101", "LayoutOverflowError", "doc.add_page() or reduce height/font_size"],
+                ["PL-E001", "SpatialBoundsError", "canvas.align_to(..., margin=48.0)"],
+                ["PL-E002", "LayerOverlapError", "canvas.place_below(..., gap=16.0)"],
+                ["PL-E003", "ContrastError", "canvas.update_layer(..., color=recommended)"],
+                ["PL-E101", "LayoutOverflowError", "doc.add_page() or reduce height/font_size"],
             ],
         )
 

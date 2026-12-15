@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from openstudio import Document, HtmlBlock, Style
-from openstudio.canvas.html_block import apply_fit_text
-from openstudio.core.fonts import FontRegistry, FontStyle
+from platen import Document, HtmlBlock, Style
+from platen.canvas.html_block import apply_fit_text
+from platen.core.fonts import FontRegistry, FontStyle
 
 
 def test_three_display_font_families_resolve_offline_in_pillow_css_and_typst(
@@ -40,12 +40,12 @@ def test_three_display_font_families_resolve_offline_in_pillow_css_and_typst(
 
 
 def test_style_remix_two_font_cap_and_optical_fit_text_prevents_overflow() -> None:
-    """Verify Style.remix() preserves the 2-font cap and data-os-fit scales long headlines down."""
+    """Verify Style.remix() preserves the 2-font cap and data-pl-fit scales long headlines down."""
     remixed = Style.get("MidnightPro").remix(typography="WarmStudio", surface_fx="Risograph")
     assert remixed.typography.heading_font and remixed.typography.body_font
 
     long_headline = (
-        '<h1 data-os-fit="true" data-os-fit-min="18" data-os-fit-max="88">'
+        '<h1 data-pl-fit="true" data-pl-fit-min="18" data-pl-fit-max="88">'
         "Supercalifragilistic Architectural Exhibition 2026"
         "</h1>"
     )

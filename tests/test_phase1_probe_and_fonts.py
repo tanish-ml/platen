@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from openstudio import (
+from platen import (
     FontRegistry,
     FontStyle,
     HostEnvironmentReport,
@@ -16,7 +16,7 @@ from openstudio import (
     probe_manim,
     probe_sklearn,
 )
-from openstudio.cli import main as cli_main
+from platen.cli import main as cli_main
 
 
 def test_host_tool_probing_and_2gb_budget() -> None:

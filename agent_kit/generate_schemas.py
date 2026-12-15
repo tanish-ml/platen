@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from openstudio import (
+from platen import (
     Anchor,
     AnimatedChartClip,
     AnimatedCounterClip,

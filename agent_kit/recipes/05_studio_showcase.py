@@ -6,7 +6,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from openstudio import (
+from platen import (
     Anchor,
     AnimatedChartClip,
     AnimatedCounterClip,
@@ -126,8 +126,8 @@ def build_studio_showcase(
             id="exec_metrics",
         )
         tmpl.add_paragraph(
-            "Explore the headless architecture at openstudio.dev.",
-            link_url="https://openstudio.dev",
+            "Explore the headless architecture at platen.dev.",
+            link_url="https://platen.dev",
         )
         tmpl.add_table(
             headers=["Engine", "Key Capability"],

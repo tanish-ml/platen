@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from openstudio import (
+from platen import (
     Callout,
     Canvas,
     ContrastError,
@@ -15,7 +15,7 @@ from openstudio import (
     reformat,
     render_contact_sheet,
 )
-from openstudio.canvas.creative import _hex_luminance
+from platen.canvas.creative import _hex_luminance
 
 
 def test_reformat_landscape_two_column_split_launch_poster_and_dict_labels() -> None:
@@ -44,7 +44,7 @@ def test_reformat_landscape_two_column_split_launch_poster_and_dict_labels() -> 
 
 
 def test_dark_mode_mesh_gradient_clamping_and_secondary_text_os_e003() -> None:
-    """Verify dark-mode MeshGradient.from_style() clamps luminance and OS-E003 catches secondary."""
+    """Verify dark-mode MeshGradient.from_style() clamps luminance and PL-E003 catches secondary."""
     remixed = Style.get("MidnightPro").remix(palette="CyberNeon", name="DarkMixTest")
     safe_mesh = remixed.to_mesh_gradient()
     assert isinstance(safe_mesh, MeshGradient)
@@ -69,7 +69,7 @@ def test_dark_mode_mesh_gradient_clamping_and_secondary_text_os_e003() -> None:
     assert ratios["h1"] >= 7.0
     assert ratios["sub"] >= 4.5
 
-    # Unclamped bright turquoise MeshGradient triggers OS-E003 on muted-gray secondary text.
+    # Unclamped bright turquoise MeshGradient triggers PL-E003 on muted-gray secondary text.
     bright_mesh = MeshGradient(
         points=((0.2, 0.2, "#22D3EE"), (0.8, 0.5, "#67E8F9"), (0.5, 0.9, "#06B6D4")),
         base_color="#22D3EE",
@@ -79,7 +79,7 @@ def test_dark_mode_mesh_gradient_clamping_and_secondary_text_os_e003() -> None:
         c_bad.add_text("Muted Subtitle", x=80, y=140, font_size=24, color="#94A3B8", id="muted_sub")
     with pytest.raises(ContrastError) as exc_info:
         c_bad.assert_all_contrast(min_ratio=4.5)
-    assert exc_info.value.code == "OS-E003"
+    assert exc_info.value.code == "PL-E003"
 
 
 def test_markdown_fenced_code_block_uses_jetbrains_mono() -> None:

@@ -1,4 +1,4 @@
-"""Phase 2 tests: OS-E001..OS-E008 slugs, per-line alignment, stroke contrast, and heuristics."""
+"""Phase 2 tests: PL-E001..PL-E008 slugs, per-line alignment, stroke contrast, and heuristics."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from openstudio import (
+from platen import (
     Anchor,
     Canvas,
     CanvasOcclusionError,
@@ -20,21 +20,21 @@ from openstudio import (
 
 
 def test_error_codes_and_readable_slugs() -> None:
-    """Verify V1 codes are preserved alongside plain-English slugs for OS-E001..OS-E008."""
+    """Verify V1 codes are preserved alongside plain-English slugs for PL-E001..PL-E008."""
     occ = CanvasOcclusionError("cover")
-    assert occ.code == "OS-E006"
+    assert occ.code == "PL-E006"
     assert occ.slug == "CanvasOcclusion"
-    assert "[OS-E006] [CanvasOcclusion]" in str(occ)
+    assert "[PL-E006] [CanvasOcclusion]" in str(occ)
 
     sparse = SparseLayoutError("empty")
-    assert sparse.code == "OS-E007"
+    assert sparse.code == "PL-E007"
     assert sparse.slug == "SparseLayout"
-    assert "[OS-E007] [SparseLayout]" in str(sparse)
+    assert "[PL-E007] [SparseLayout]" in str(sparse)
 
     asset = InvalidAssetError("bad.png")
-    assert asset.code == "OS-E008"
+    assert asset.code == "PL-E008"
     assert asset.slug == "InvalidAsset"
-    assert "[OS-E008] [InvalidAsset]" in str(asset)
+    assert "[PL-E008] [InvalidAsset]" in str(asset)
 
 
 def test_per_line_text_align_center_and_right_within_max_width() -> None:
@@ -80,7 +80,7 @@ def test_per_line_text_align_center_and_right_within_max_width() -> None:
 
 
 def test_stroke_contrast_os_e003_and_sparse_layout_os_e007() -> None:
-    """Verify OS-E003 stroke contrast check and OS-E007 strict_layout dead-space guard."""
+    """Verify PL-E003 stroke contrast check and PL-E007 strict_layout dead-space guard."""
     c = Canvas(width=600, height=400, background="#0F172A")
     with c.transaction("low_contrast_stroke"):
         c.add_vector_path(
@@ -91,36 +91,36 @@ def test_stroke_contrast_os_e003_and_sparse_layout_os_e007() -> None:
         )
     with pytest.raises(ContrastError) as exc_info:
         c.assert_stroke_contrast("dim_line", min_ratio=3.0)
-    assert exc_info.value.code == "OS-E003"
+    assert exc_info.value.code == "PL-E003"
     assert "[LowContrast]" in str(exc_info.value)
 
     with c.transaction("fix_stroke"):
         c.update_layer("dim_line", stroke="#38BDF8")
     assert c.assert_stroke_contrast("dim_line", min_ratio=3.0) >= 3.0
 
-    # Sparse layout guard (OS-E007) when strict_layout=True.
+    # Sparse layout guard (PL-E007) when strict_layout=True.
     sparse_canvas = Canvas(width=800, height=600, background="#0F172A", strict_layout=True)
     with (
         pytest.raises(SparseLayoutError) as exc_sparse,
         sparse_canvas.transaction("tiny_dot"),
     ):
         sparse_canvas.add_shape("rect", x=40, y=40, width=20, height=20, fill="#38BDF8", id="dot")
-    assert exc_sparse.value.code == "OS-E007"
+    assert exc_sparse.value.code == "PL-E007"
     assert "[SparseLayout]" in str(exc_sparse.value)
 
 
 def test_invalid_asset_raises_os_e008(tmp_path: Path) -> None:
-    """Verify missing or corrupt image files raise InvalidAssetError (OS-E008)."""
+    """Verify missing or corrupt image files raise InvalidAssetError (PL-E008)."""
     c = Canvas(width=400, height=300, background="#0F172A")
     with pytest.raises(InvalidAssetError) as exc_missing:
         c.add_image(tmp_path / "does_not_exist.png", x=10, y=10)
-    assert exc_missing.value.code == "OS-E008"
+    assert exc_missing.value.code == "PL-E008"
 
     corrupt = tmp_path / "corrupt.png"
     corrupt.write_bytes(b"not a real png file")
     with pytest.raises(InvalidAssetError) as exc_corrupt:
         c.add_image(corrupt, x=10, y=10)
-    assert exc_corrupt.value.code == "OS-E008"
+    assert exc_corrupt.value.code == "PL-E008"
 
 
 def test_proportion_heuristics_audit() -> None:

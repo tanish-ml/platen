@@ -1,4 +1,4 @@
-"""Phase 2 tests: P0 HtmlBlock cache isolation, <os-chart> JSON hardening, and Y-axis clamping."""
+"""Phase 2 tests: P0 HtmlBlock cache isolation, <pl-chart> JSON hardening, and Y-axis clamping."""
 
 from __future__ import annotations
 
@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from openstudio import BarChart, Canvas, LineChart, Style, diff_visual
-from openstudio.canvas.html_tags import expand_os_tags
-from openstudio.charts import FacetGrid
+from platen import BarChart, Canvas, LineChart, Style, diff_visual
+from platen.canvas.html_tags import expand_os_tags
+from platen.charts import FacetGrid
 
 
 def test_cross_canvas_same_layer_id_html_block_isolation(tmp_path: Path) -> None:
@@ -55,21 +55,21 @@ def test_cross_canvas_same_layer_id_html_block_isolation(tmp_path: Path) -> None
 
 
 def test_os_chart_inner_html_json_special_chars_and_invalid_json() -> None:
-    """Verify <os-chart> parses inner-HTML JSON, unescapes titles, and reports bad JSON."""
+    """Verify <pl-chart> parses inner-HTML JSON, unescapes titles, and reports bad JSON."""
     st = Style.get("MidnightPro")
     markup = (
-        '<os-chart type="line" title="R&amp;D Latency | P50 / P99" width="520" height="260" '
+        '<pl-chart type="line" title="R&amp;D Latency | P50 / P99" width="520" height="260" '
         'y-auto="true">'
         '{"x": ["Q1", "Q2", "Q3"], "Series A": [0.0, 12.5, 95.0],}'
-        "</os-chart>"
+        "</pl-chart>"
     )
     expanded = expand_os_tags(markup, style=st, width=520, height=260)
     assert "<svg" in expanded
     assert "R&amp;D Latency | P50 / P99" in expanded
     assert ">-0.0<" not in expanded
 
-    bad_markup = '<os-chart type="line">{not valid json}</os-chart>'
-    with pytest.raises(ValueError, match="Invalid JSON in <os-chart>"):
+    bad_markup = '<pl-chart type="line">{not valid json}</pl-chart>'
+    with pytest.raises(ValueError, match="Invalid JSON in <pl-chart>"):
         expand_os_tags(bad_markup, style=st, width=520, height=260)
 
 

@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from openstudio import Style, plan_design
-from openstudio.canvas.html_tags import expand_os_tags
-from openstudio.cookbook import COOKBOOK_IDIOMS, get_idiom, list_idioms
-from openstudio.core.cache import RenderCache
+from platen import Style, plan_design
+from platen.canvas.html_tags import expand_os_tags
+from platen.cookbook import COOKBOOK_IDIOMS, get_idiom, list_idioms
+from platen.core.cache import RenderCache
 
 
 def test_all_cookbook_idioms_valid_within_fx_budget_and_compile_cleanly() -> None:

@@ -1,9 +1,9 @@
-"""Tests for Phase 6: Transactional auto_fix(), Scoped HTML CSS Patching, and OS-W201..W205."""
+"""Tests for Phase 6: Transactional auto_fix(), Scoped HTML CSS Patching, and PL-W201..W205."""
 
 from __future__ import annotations
 
-from openstudio import Canvas, HtmlBlock
-from openstudio.compiler import (
+from platen import Canvas, HtmlBlock
+from platen.compiler import (
     SpatialAST,
     analyze_spatial_ast,
     auto_fix_html_block,
@@ -12,19 +12,19 @@ from openstudio.compiler import (
 
 
 def test_canvas_auto_fix_heals_overlap_overflow_and_low_contrast_in_one_call() -> None:
-    """Verify Canvas.auto_fix() deterministically heals OS-E001, OS-E002, and OS-E003."""
+    """Verify Canvas.auto_fix() deterministically heals PL-E001, PL-E002, and PL-E003."""
     c = Canvas(720, 480, background="#FACC15", id="broken_poster")
     with c.transaction("broken_layout", validate_bounds=False):
-        # OS-E003: orange-on-yellow low-contrast eyebrow
+        # PL-E003: orange-on-yellow low-contrast eyebrow
         c.add_text("LOW CONTRAST EYEBROW", x=48, y=36, font_size=16, color="#FB923C", id="eyebrow")
-        # OS-E002: colliding headline and subtitle
+        # PL-E002: colliding headline and subtitle
         c.add_text("Headline Text", x=48, y=100, font_size=48, color="#09090B", id="headline")
         c.add_text("Colliding Subtitle", x=48, y=120, font_size=26, color="#09090B", id="subtitle")
-        # OS-E001: overflowing right edge
+        # PL-E001: overflowing right edge
         c.add_text("CLIPPED BADGE", x=620, y=360, font_size=24, color="#09090B", id="badge")
 
     before = analyze_spatial_ast(SpatialAST.from_canvas(c), padding=16.0)
-    assert {"OS-E001", "OS-E002", "OS-E003"} <= {d.code for d in before}
+    assert {"PL-E001", "PL-E002", "PL-E003"} <= {d.code for d in before}
 
     log = c.auto_fix(max_passes=3, padding=16.0)
     assert log.passed is True
@@ -34,7 +34,7 @@ def test_canvas_auto_fix_heals_overlap_overflow_and_low_contrast_in_one_call() -
 
 
 def test_html_block_scoped_css_autofix_preserves_raw_html_structure() -> None:
-    """Verify auto_fix_html_block() injects <style data-os-autofix> without mutating HTML tags."""
+    """Verify auto_fix_html_block() injects <style data-pl-autofix> without mutating HTML tags."""
     raw = (
         '<div style="background:#FACC15;padding:24px;">'
         '<div class="eyebrow text-xs" style="color:#FB923C;">ORANGE ON YELLOW</div>'
@@ -44,10 +44,10 @@ def test_html_block_scoped_css_autofix_preserves_raw_html_structure() -> None:
     hb = HtmlBlock(markup=raw, width=560, height=240, style="Brutalist", use_cache=False)
     patched, log = auto_fix_html_block(hb, max_passes=2)
     assert log.passed is True
-    assert '[data-os-id="eyebrow-1"]' in patched.autofix_css
+    assert '[data-pl-id="eyebrow-1"]' in patched.autofix_css
     assert "color:" in patched.autofix_css
     doc_html = patched.build_document()
-    assert "<style data-os-autofix>" in doc_html
+    assert "<style data-pl-autofix>" in doc_html
     assert "ORANGE ON YELLOW" in patched.markup
     # Renders cleanly through BrowserPool
     img = patched.render_image()
@@ -56,7 +56,7 @@ def test_html_block_scoped_css_autofix_preserves_raw_html_structure() -> None:
 
 def test_canvas_auto_fix_rolls_back_regressive_candidate_on_crowded_frame() -> None:
     """Verify transactional rollback invariant when nudging a layer pushes it out of bounds."""
-    # Tiny frame (240x86) where two overlapping lines have no room to shift down without OS-E001.
+    # Tiny frame (240x86) where two overlapping lines have no room to shift down without PL-E001.
     c = Canvas(240, 86, background="#0B1120", id="crowded")
     with c.transaction("crowded", validate_bounds=False):
         c.add_text("Line One", x=20, y=14, font_size=36, color="#F8FAFC", id="l1")
@@ -71,7 +71,7 @@ def test_canvas_auto_fix_rolls_back_regressive_candidate_on_crowded_frame() -> N
 
 
 def test_aesthetic_lint_os_w201_through_os_w205_and_style_opt_out() -> None:
-    """Verify OS-W201..OS-W205 aesthetic warnings and Brutalist opt-out for OS-W205."""
+    """Verify PL-W201..PL-W205 aesthetic warnings and Brutalist opt-out for PL-W205."""
     c = Canvas(800, 600, background="#0B1120", id="lint_canvas")
     with c.transaction("lint_setup", validate_bounds=False):
         # Dead space top > 38% (y=260 on 600px frame) + alignment drift (5px between x=40 and x=45)
@@ -92,11 +92,11 @@ def test_aesthetic_lint_os_w201_through_os_w205_and_style_opt_out() -> None:
     ast = SpatialAST.from_canvas(c)
     warns = lint_spatial_ast(ast, style_name="MidnightPro")
     codes = {w.code for w in warns}
-    assert "OS-W202" in codes  # DeadSpace
-    assert "OS-W203" in codes  # AlignmentDrift
-    assert "OS-W204" in codes  # LineMeasure
-    assert "OS-W205" in codes  # AccentOveruse
+    assert "PL-W202" in codes  # DeadSpace
+    assert "PL-W203" in codes  # AlignmentDrift
+    assert "PL-W204" in codes  # LineMeasure
+    assert "PL-W205" in codes  # AccentOveruse
 
-    # Brutalist style must opt out of OS-W205 AccentOveruse.
+    # Brutalist style must opt out of PL-W205 AccentOveruse.
     brutal_warns = lint_spatial_ast(ast, style_name="Brutalist")
-    assert "OS-W205" not in {w.code for w in brutal_warns}
+    assert "PL-W205" not in {w.code for w in brutal_warns}

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from openstudio import Anchor, BrandTheme, Canvas, CanvasEmbed, Document, FontStyle, Paragraph
+from platen import Anchor, BrandTheme, Canvas, CanvasEmbed, Document, FontStyle, Paragraph
 
 
 def _create_kpi_chart() -> Canvas:

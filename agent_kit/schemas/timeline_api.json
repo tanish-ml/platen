@@ -3,7 +3,7 @@
   "domain": "timeline",
   "primary_class": {
     "class_name": "Timeline",
-    "module": "openstudio.timeline.sequence",
+    "module": "platen.timeline.sequence",
     "summary": "Manage a transactional multi-track headless motion and video sequence.",
     "constructor": {
       "name": "__init__",
@@ -357,7 +357,7 @@
           {
             "name": "TimelineSyncError",
             "type": "",
-            "description": "Raised (``OS-E302``) when an audio cue overruns the video timeline duration."
+            "description": "Raised (``PL-E302``) when an audio cue overruns the video timeline duration."
           }
         ],
         "examples": []
@@ -774,7 +774,7 @@
   "supporting_types": [
     {
       "class_name": "Session",
-      "module": "openstudio.core.session",
+      "module": "platen.core.session",
       "summary": "Coordinate registered ``Canvas`` and ``Document`` artifacts in a workspace session.",
       "constructor": {
         "name": "__init__",
@@ -961,7 +961,7 @@
     },
     {
       "class_name": "Track",
-      "module": "openstudio.timeline.tracks",
+      "module": "platen.timeline.tracks",
       "summary": "Represent a z-ordered timeline layer track holding sequential or timed ``Clip`` objects.",
       "constructor": {
         "name": "__init__",
@@ -1161,7 +1161,7 @@
     },
     {
       "class_name": "Clip",
-      "module": "openstudio.timeline.tracks",
+      "module": "platen.timeline.tracks",
       "summary": "Represent a timed visual element placed on a ``Timeline`` ``Track``.",
       "constructor": {
         "name": "__init__",
@@ -1311,7 +1311,7 @@
     },
     {
       "class_name": "Keyframe",
-      "module": "openstudio.timeline.keyframes",
+      "module": "platen.timeline.keyframes",
       "summary": "Represent a timed scalar animation keyframe with an easing curve.",
       "constructor": {
         "name": "__init__",
@@ -1363,7 +1363,7 @@
     },
     {
       "class_name": "Easing",
-      "module": "openstudio.timeline.keyframes",
+      "module": "platen.timeline.keyframes",
       "summary": "Enumerate supported keyframe interpolation easing curves.",
       "constructor": {
         "name": "__init__",
@@ -1397,7 +1397,7 @@
     },
     {
       "class_name": "Transition",
-      "module": "openstudio.timeline.tracks",
+      "module": "platen.timeline.tracks",
       "summary": "Specify an entry transition effect applied at the start of a ``Clip``.",
       "constructor": {
         "name": "__init__",
@@ -1441,7 +1441,7 @@
     },
     {
       "class_name": "Camera2D",
-      "module": "openstudio.timeline.camera",
+      "module": "platen.timeline.camera",
       "summary": "Animate 2D camera pan (``x``, ``y``), ``zoom``, and ``rotation`` across a timeline.",
       "constructor": {
         "name": "__init__",
@@ -1633,7 +1633,7 @@
     },
     {
       "class_name": "Caption",
-      "module": "openstudio.timeline.captions",
+      "module": "platen.timeline.captions",
       "summary": "Represent a timed subtitle/caption segment with optional kinetic word highlight.",
       "constructor": {
         "name": "__init__",
@@ -1711,7 +1711,7 @@
     },
     {
       "class_name": "AudioCue",
-      "module": "openstudio.timeline.captions",
+      "module": "platen.timeline.captions",
       "summary": "Represent a timed audio track cue for timeline synchronization checks.",
       "constructor": {
         "name": "__init__",
@@ -1785,7 +1785,7 @@
     },
     {
       "class_name": "AudioTrack",
-      "module": "openstudio.timeline.audio",
+      "module": "platen.timeline.audio",
       "summary": "Mix multiple ``AudioClip`` assets deterministically into a mono PCM WAV buffer.",
       "constructor": {
         "name": "__init__",
@@ -1891,7 +1891,7 @@
     },
     {
       "class_name": "AudioClip",
-      "module": "openstudio.timeline.audio",
+      "module": "platen.timeline.audio",
       "summary": "Represent a mono float32 PCM audio clip placed on an ``AudioTrack``.",
       "constructor": {
         "name": "__init__",
@@ -2296,7 +2296,7 @@
     },
     {
       "class_name": "AnimatedCounterClip",
-      "module": "openstudio.timeline.widgets",
+      "module": "platen.timeline.widgets",
       "summary": "Animate a numeric KPI counter from ``start_val`` to ``end_val`` over ``duration``.",
       "constructor": {
         "name": "__init__",
@@ -2464,7 +2464,7 @@
     },
     {
       "class_name": "AnimatedChartClip",
-      "module": "openstudio.timeline.widgets",
+      "module": "platen.timeline.widgets",
       "summary": "Animate a bar or line chart growing smoothly over ``duration`` seconds.",
       "constructor": {
         "name": "__init__",

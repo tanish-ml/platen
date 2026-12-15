@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from openstudio import Canvas, Document, HtmlBlock, LaunchPoster, reformat
+from platen import Canvas, Document, HtmlBlock, LaunchPoster, reformat
 
 
 def test_reformat_canvas_and_html_block_across_all_aspects_and_a4() -> None:

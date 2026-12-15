@@ -1,13 +1,13 @@
-# OpenStudio — Technical Architecture Blueprint
+# Platen — Technical Architecture Blueprint
 
 | Metadata | Value |
 | :--- | :--- |
 | **Document ID** | `OS-ARCH-001` |
 | **Version** | `3.0.0-rc1` |
-| **Distribution / Import** | `openstudio-design` (PyPI / `uvx openstudio-design-mcp`) / `import openstudio` |
+| **Distribution / Import** | `platen` (PyPI / `uvx platen-mcp`) / `import platen` |
 | **Positioning** | The Headless, Deterministic Design Compiler for AI Agents (3-Tier Progressive Workflow) |
 | **Runtime & Typing** | Python `>= 3.11`, `from __future__ import annotations`, `mypy --strict` |
-| **Core Engines** | `openstudio.core`, `openstudio.compiler`, `openstudio.blocks`, `openstudio.motifs`, `openstudio.cookbook`, `openstudio.styles`, `openstudio.canvas`, `openstudio.charts`, `openstudio.document` (`typst-py` + vendored `mitex`), `openstudio.motion`, `openstudio.timeline`, `openstudio.packs`, `openstudio.templates`, `openstudio.directives`, `openstudio.qa` |
+| **Core Engines** | `platen.core`, `platen.compiler`, `platen.blocks`, `platen.motifs`, `platen.cookbook`, `platen.styles`, `platen.canvas`, `platen.charts`, `platen.document` (`typst-py` + vendored `mitex`), `platen.motion`, `platen.timeline`, `platen.packs`, `platen.templates`, `platen.directives`, `platen.qa` |
 | **Outer Consumers** | `desktop_app` (Single-Window 3-Pane Studio GUI with 4-bucket Catalog & Goal-Gradient Pipeline), `agent_kit` (Schemas, Recipes, 46-Task Evals) |
 
 ---
@@ -16,13 +16,13 @@
 
 ### 1.1 Architectural Design Principles
 
-OpenStudio separates **deterministic headless spatial computation** from **optional human observation** through five foundational invariants:
+Platen separates **deterministic headless spatial computation** from **optional human observation** through five foundational invariants:
 
 1. **Headless-First Core Isolation:** `openstudio` (`core`, `canvas`, `document`) has zero static or runtime imports of `PySide6` or OS display-server bindings. Every rendering operation executes purely in memory over `NumPy`, `Pillow`, `ReportLab`, and `pypdfium2`.
-2. **Protocol-Decoupled Peer Engines:** `openstudio.canvas` and `openstudio.document` are orthogonal peer packages. Neither imports the other; cross-engine `Canvas -> Document` zero-copy embedding operates strictly through the `@runtime_checkable` `RenderableCanvas` structural `Protocol` defined in `openstudio.core.protocols`.
-3. **Shared TrueType Metric Authority:** Both `Pillow` (raster pixel space) and `ReportLab` (vector point space) resolve identical bundled Bitstream Vera `.ttf` font binaries via `openstudio.core.fonts.FontRegistry`, guaranteeing deterministic glyph advances and line breaks across Windows, macOS, and Linux.
+2. **Protocol-Decoupled Peer Engines:** `platen.canvas` and `platen.document` are orthogonal peer packages. Neither imports the other; cross-engine `Canvas -> Document` zero-copy embedding operates strictly through the `@runtime_checkable` `RenderableCanvas` structural `Protocol` defined in `platen.core.protocols`.
+3. **Shared TrueType Metric Authority:** Both `Pillow` (raster pixel space) and `ReportLab` (vector point space) resolve identical bundled Bitstream Vera `.ttf` font binaries via `platen.core.fonts.FontRegistry`, guaranteeing deterministic glyph advances and line breaks across Windows, macOS, and Linux.
 4. **Copy-on-Write Transactional Atomicity:** Every scene/document mutation runs inside `VersionedStateGraph` (`with proj.transaction():`), snapshotting prior state before mutation and automatically rolling back if any domain invariant or runtime exception occurs.
-5. **Compiler-Grade Spatial Diagnostics:** Spatial bounds, layer collision, WCAG 2.1 contrast, and page pagination failures emit structured `OpenStudioError` exceptions (`OS-E001`..`OS-E201`) carrying exact numerical overflow deltas and executable Python remediation hints.
+5. **Compiler-Grade Spatial Diagnostics:** Spatial bounds, layer collision, WCAG 2.1 contrast, and page pagination failures emit structured `PlatenError` exceptions (`PL-E001`..`PL-E201`) carrying exact numerical overflow deltas and executable Python remediation hints.
 
 ### 1.2 Layered Package Dependency DAG
 
@@ -34,16 +34,16 @@ flowchart TD
     end
 
     subgraph PublicFacade["Top-Level SDK Facade"]
-        Init["openstudio.__init__ (Unified Public Exports)"]
+        Init["platen.__init__ (Unified Public Exports)"]
     end
 
     subgraph PeerEngines["Headless Authoring Engines (Orthogonal Peers)"]
-        CanvasPkg["openstudio.canvas (2D Layer Compositor: Pillow + NumPy)"]
-        DocPkg["openstudio.document (Two-Pass Layout + PDF/PNG: ReportLab + pypdfium2)"]
+        CanvasPkg["platen.canvas (2D Layer Compositor: Pillow + NumPy)"]
+        DocPkg["platen.document (Two-Pass Layout + PDF/PNG: ReportLab + pypdfium2)"]
     end
 
-    subgraph SharedKernel["openstudio.core (Zero-GUI Shared Kernel)"]
-        Errors["errors.py (OS-E001..OS-E201)"]
+    subgraph SharedKernel["platen.core (Zero-GUI Shared Kernel)"]
+        Errors["errors.py (PL-E001..PL-E201)"]
         Geometry["geometry.py (Rect, Anchor, Padding)"]
         Fonts["fonts.py (FontRegistry, FontStyle)"]
         Protocols["protocols.py (RenderableCanvas Protocol)"]
@@ -78,7 +78,7 @@ flowchart TD
 
 | Package / Module | Primary Types & Responsibilities | Permitted Internal Imports | Forbidden Imports |
 | :--- | :--- | :--- | :--- |
-| `openstudio/core/errors.py` | `OpenStudioError` (`OS-E000`) and concrete subclasses `OS-E001`..`OS-E201` | Python stdlib only | `canvas`, `document`, `desktop_app`, `PySide6` |
+| `openstudio/core/errors.py` | `PlatenError` (`PL-E000`) and concrete subclasses `PL-E001`..`PL-E201` | Python stdlib only | `canvas`, `document`, `desktop_app`, `PySide6` |
 | `openstudio/core/geometry.py` | `Anchor`, `Padding`, `Rect`, 9-point alignment & directional placement math | `core.errors` | `canvas`, `document`, `desktop_app`, `PySide6` |
 | `openstudio/core/fonts.py` | `FontStyle`, `TextMetrics`, `FontRegistry` (shared Bitstream Vera `.ttf` resolver) | `core.errors`, `PIL`, `reportlab` | `canvas`, `document`, `desktop_app`, `PySide6` |
 | `openstudio/core/protocols.py` | `RenderableCanvas`, `StatefulProject` `@runtime_checkable` protocols | `PIL`, `numpy` | `canvas`, `document`, `desktop_app`, `PySide6` |
@@ -93,7 +93,7 @@ flowchart TD
 | `openstudio/document/layout.py` | `DocumentLayoutSolver`, `PositionedBlock`, `SolvedPage`, `SolvedDocument` | `core.*`, `document.blocks` | `canvas`, `desktop_app`, `PySide6` |
 | `openstudio/document/exporter.py` | Vector PDF emitter (`ReportLab`) & raster page renderer (`pypdfium2`) | `core.fonts`, `document.layout`, `document.blocks` | `canvas`, `desktop_app`, `PySide6` |
 | `openstudio/document/doc.py` | `Document` & `Page` public authoring, transactions, `verify_layout`, exports | `core.*`, `document.*` | `canvas`, `desktop_app`, `PySide6` |
-| `desktop_app/{main,ws_client}.py` | Optional `PySide6` 3-pane read-only viewport & `QThread` WebSocket listener | `PySide6`, `openstudio.core.ipc` | Mutating `Canvas`/`Document` state from UI |
+| `desktop_app/{main,ws_client}.py` | Optional `PySide6` 3-pane read-only viewport & `QThread` WebSocket listener | `PySide6`, `platen.core.ipc` | Mutating `Canvas`/`Document` state from UI |
 | `agent_kit/generate_schemas.py` | AST + `inspect` + NumPy docstring -> `canvas_api.json` & `document_api.json` | `openstudio` | `desktop_app`, `PySide6` |
 
 ### 1.4 Cross-Engine Structural Decoupling Protocols (`openstudio/core/protocols.py`)
@@ -110,7 +110,7 @@ from PIL import Image
 
 @runtime_checkable
 class StatefulArtifact(Protocol):
-    """Structural interface for inspectable OpenStudio workspace artifacts."""
+    """Structural interface for inspectable Platen workspace artifacts."""
 
     @property
     def id(self) -> str: ...
@@ -120,7 +120,7 @@ class StatefulArtifact(Protocol):
 
 @runtime_checkable
 class RenderableCanvas(StatefulArtifact, Protocol):
-    """Structural protocol decoupling `openstudio.document` from `openstudio.canvas`."""
+    """Structural protocol decoupling `platen.document` from `platen.canvas`."""
 
     @property
     def width(self) -> int: ...
@@ -139,7 +139,7 @@ class RenderableCanvas(StatefulArtifact, Protocol):
 
 ### 2.1 Coordinate Spaces & Immutable Geometry Primitives (`openstudio/core/geometry.py`)
 
-Both OpenStudio engines expose a **unified top-left Cartesian origin** $(0, 0)$ where $+x$ increases rightward and $+y$ increases downward:
+Both Platen engines expose a **unified top-left Cartesian origin** $(0, 0)$ where $+x$ increases rightward and $+y$ increases downward:
 - **`Canvas` Space:** Floating-point sub-pixel layout coordinates rasterized onto an integer $(W \times H)$ pixel (`px`) grid.
 - **`Document` Layout Space:** Typographic points (`1 pt = 1/72 inch`) with $(0, 0)$ at the top-left corner of each page. During vector PDF generation in `openstudio/document/exporter.py`, top-down solved rectangles $(x, y, w, h)$ are mapped into ReportLab's bottom-left PDF user space $(x_{\text{pdf}}, y_{\text{pdf}})$ via the affine reflection:
 
@@ -271,7 +271,7 @@ Given subject layer $S = (S_w, S_h)$, reference layer $R = (R_x, R_y, R_w, R_h)$
    Against safe container rectangle $C = (p, p, W - 2p, H - 2p)$ where $p = \text{padding}$:
    $$\delta_{\text{left}} = \max(0,\; C_{\text{left}} - L_{\text{left}}), \qquad \delta_{\text{top}} = \max(0,\; C_{\text{top}} - L_{\text{top}})$$
    $$\delta_{\text{right}} = \max(0,\; L_{\text{right}} - C_{\text{right}}), \qquad \delta_{\text{bottom}} = \max(0,\; L_{\text{bottom}} - C_{\text{bottom}})$$
-   Any $\delta_e > 0$ raises `SpatialBoundsError` (`OS-E001`).
+   Any $\delta_e > 0$ raises `SpatialBoundsError` (`PL-E001`).
 
 3. **WCAG 2.1 Luminance & Underlay Contrast (`assert_contrast`):**
    To avoid polluting background sampling with the target text layer's own anti-aliased glyphs, `CanvasRenderer.render_underlay(target_layer_id)` composites only visible layers strictly *beneath* `target_layer_id` over the canvas background and crops to `clamped_bounds`. Each normalized sRGB channel $c \in [0, 1]$ is linearized via:
@@ -280,7 +280,7 @@ Given subject layer $S = (S_w, S_h)$, reference layer $R = (R_x, R_y, R_w, R_h)$
    $$Y = 0.2126\, R_{\text{lin}} + 0.7152\, G_{\text{lin}} + 0.0722\, B_{\text{lin}}$$
    Using mean background luminance $Y_{\text{bg}} = \overline{Y}_{\text{crop}}$ and foreground luminance $Y_{\text{fg}}$, the WCAG 2.1 contrast ratio is:
    $$CR = \frac{\max(Y_{\text{fg}}, Y_{\text{bg}}) + 0.05}{\min(Y_{\text{fg}}, Y_{\text{bg}}) + 0.05} \in [1.0,\; 21.0]$$
-   If $CR < \text{min\_ratio}$ (default `4.5`), `ContrastError` (`OS-E003`) is raised.
+   If $CR < \text{min\_ratio}$ (default `4.5`), `ContrastError` (`PL-E003`) is raised.
 
 4. **Vectorized NumPy RGBA Blend Modes (`openstudio/canvas/effects.py`):**
    For normalized backdrop RGB $C_b \in [0, 1]^3$ with alpha $\alpha_b$ and source RGB $C_s \in [0, 1]^3$ with effective alpha $\alpha_s$:
@@ -390,7 +390,7 @@ flowchart LR
     Pass1 --> Measured["MeasuredBlock Tree (Intrinsic Widths, Wrapped Lines, Row Heights)"]
     Measured --> Pass2["Pass 2: Top-Down Cursor Arrange & Pagination Policy"]
     Pass2 -->|"Fits or auto_paginate=True"| Solved["SolvedDocument (Exact Page, x, y, w, h per Block)"]
-    Pass2 -->|"Overflows & auto_paginate=False (or Block > Page)"| Err["Raise LayoutOverflowError (OS-E101)"]
+    Pass2 -->|"Overflows & auto_paginate=False (or Block > Page)"| Err["Raise LayoutOverflowError (PL-E101)"]
     Solved --> PDF["ReportLab Vector PDF Emitter (render_pdf_bytes)"]
     PDF --> Raster["pypdfium2 Rasterizer (render_pages_images / PNG)"]
 ```
@@ -407,7 +407,7 @@ $$W_{\text{avail}} = W_{\text{page}} - (M_{\text{left}} + M_{\text{right}}), \qq
   $$W_{\text{col}, i} = \bigl(W_{\text{avail}} - (k - 1)g\bigr) \cdot \frac{w_i}{\sum_{j=1}^{k} w_j}$$
   Child blocks are partitioned into $R = \lceil n / k \rceil$ rows; each child in column $i$ is recursively measured at width $W_{\text{col}, i}$, yielding row height $H_{\text{row}, r} = \max_{i} h_{r, i}$ and total grid height:
   $$h_{\text{grid}} = \sum_{r=1}^{R} H_{\text{row}, r} + \max(0, R - 1) \cdot g$$
-- **`Table`:** Column widths $W_{\text{col}, 1..k}$ default to $W_{\text{avail}} / k$ (or explicit `col_widths`; if $\sum W_{\text{col}, i} > W_{\text{avail}} + 0.01$, `LayoutOverflowError` `OS-E101` is raised with horizontal overflow $\Delta x = \sum W_{\text{col}, i} - W_{\text{avail}}$). Each cell wraps text within $W_{\text{col}, i} - 2 p_{\text{cell}}$, giving row height $H_{\text{row}} = \max_i(h_{\text{cell}, i}) + 2 p_{\text{cell}}$, summed across header + all body rows.
+- **`Table`:** Column widths $W_{\text{col}, 1..k}$ default to $W_{\text{avail}} / k$ (or explicit `col_widths`; if $\sum W_{\text{col}, i} > W_{\text{avail}} + 0.01$, `LayoutOverflowError` `PL-E101` is raised with horizontal overflow $\Delta x = \sum W_{\text{col}, i} - W_{\text{avail}}$). Each cell wraps text within $W_{\text{col}, i} - 2 p_{\text{cell}}$, giving row height $H_{\text{row}} = \max_i(h_{\text{cell}, i}) + 2 p_{\text{cell}}$, summed across header + all body rows.
 - **`CanvasEmbed`:** With intrinsic canvas aspect ratio $\rho = W_{\text{canvas}} / H_{\text{canvas}}$:
   - Both `width` and `height` `None`: $w = \min(W_{\text{avail}},\; 0.5\, W_{\text{canvas}})$, $h_{\text{img}} = w / \rho$.
   - Only `width` given: $w = \text{width}$, $h_{\text{img}} = w / \rho$.
@@ -416,9 +416,9 @@ $$W_{\text{avail}} = W_{\text{page}} - (M_{\text{left}} + M_{\text{right}}), \qq
 
 #### Pass 2 (`arrange`) — Vertical Flow & Pagination Rules
 For each logical `Page` initialized with vertical cursor $y \leftarrow M_{\text{top}}$ and printable floor $Y_{\max} = H_{\text{page}} - M_{\text{bottom}}$:
-1. If $h_b > H_{\text{avail}}$ (a single atomic block is taller than an entire empty printable page), immediately raise `LayoutOverflowError` (`OS-E101`) with $\Delta y = h_b - H_{\text{avail}}$.
+1. If $h_b > H_{\text{avail}}$ (a single atomic block is taller than an entire empty printable page), immediately raise `LayoutOverflowError` (`PL-E101`) with $\Delta y = h_b - H_{\text{avail}}$.
 2. If $y + h_b > Y_{\max}$:
-   - **When `auto_paginate=False`** (default for `16:9` widescreen presentation slides): raise `LayoutOverflowError` (`OS-E101`) reporting exact overflow $\Delta y = (y + h_b) - Y_{\max}$, offending `block_id`, and page index.
+   - **When `auto_paginate=False`** (default for `16:9` widescreen presentation slides): raise `LayoutOverflowError` (`PL-E101`) reporting exact overflow $\Delta y = (y + h_b) - Y_{\max}$, offending `block_id`, and page index.
    - **When `auto_paginate=True`** (default for `A4` and `LETTER`): allocate a new solved continuation page inheriting page background, reset $y \leftarrow M_{\text{top}}$, and position the block at $(M_{\text{left}}, M_{\text{top}}, w_b, h_b)$.
 3. Advance cursor: $y \leftarrow y + h_b + s_{\text{after}}$.
 
@@ -679,7 +679,7 @@ sequenceDiagram
     Agent->>Proj: with proj.transaction(label="hero_layout"):
     Proj->>Graph: begin_transaction(label, validator)
     alt Transaction already active
-        Graph-->>Agent: raise InvalidTransactionError (OS-E201)
+        Graph-->>Agent: raise InvalidTransactionError (PL-E201)
     end
     Graph->>Graph: snapshot = clone_fn(active_state)
     Graph->>Graph: in_transaction = True
@@ -690,7 +690,7 @@ sequenceDiagram
     Agent->>Proj: exit with-block
     Proj->>Graph: __exit__(exc_type, exc_val, exc_tb)
 
-    alt Body raised exception OR Validator raises OpenStudioError
+    alt Body raised exception OR Validator raises PlatenError
         Graph->>Validator: validate(active_state) (if body succeeded)
         Validator-->>Graph: raise SpatialBoundsError / LayoutOverflowError
         Graph->>Graph: active_state = snapshot (Atomic Pointer Restore)
@@ -722,8 +722,8 @@ from dataclasses import dataclass
 from types import TracebackType
 from typing import Any, Generic, TypeVar
 
-from openstudio.core.ipc import ViewportEvent
-from openstudio.core.protocols import StatefulArtifact
+from platen.core.ipc import ViewportEvent
+from platen.core.protocols import StatefulArtifact
 
 StateT = TypeVar("StateT")
 ArtifactT = TypeVar("ArtifactT", bound=StatefulArtifact)
@@ -818,52 +818,52 @@ class Session:
 
 ## 4. Compiler-Style Exception Hierarchy
 
-### 4.1 Class Hierarchy & Error Code Registry (`OS-E001`..`OS-E201`)
+### 4.1 Class Hierarchy & Error Code Registry (`PL-E001`..`PL-E201`)
 
 ```mermaid
 classDiagram
-    class OpenStudioError {
+    class PlatenError {
         +str code
         +str message
         +str? remediation
         +dict~str, Any~ details
     }
     class SpatialBoundsError {
-        +str code = "OS-E001"
+        +str code = "PL-E001"
     }
     class LayerOverlapError {
-        +str code = "OS-E002"
+        +str code = "PL-E002"
     }
     class ContrastError {
-        +str code = "OS-E003"
+        +str code = "PL-E003"
     }
     class LayerNotFoundError {
-        +str code = "OS-E004"
+        +str code = "PL-E004"
     }
     class LayoutOverflowError {
-        +str code = "OS-E101"
+        +str code = "PL-E101"
     }
     class InvalidTransactionError {
-        +str code = "OS-E201"
+        +str code = "PL-E201"
     }
 
-    OpenStudioError <|-- SpatialBoundsError
-    OpenStudioError <|-- LayerOverlapError
-    OpenStudioError <|-- ContrastError
-    OpenStudioError <|-- LayerNotFoundError
-    OpenStudioError <|-- LayoutOverflowError
-    OpenStudioError <|-- InvalidTransactionError
+    PlatenError <|-- SpatialBoundsError
+    PlatenError <|-- LayerOverlapError
+    PlatenError <|-- ContrastError
+    PlatenError <|-- LayerNotFoundError
+    PlatenError <|-- LayoutOverflowError
+    PlatenError <|-- InvalidTransactionError
 ```
 
 | Error Code | Exception Class | Domain | Trigger Condition | Structured `details` Keys |
 | :--- | :--- | :--- | :--- | :--- |
-| `OS-E000` | `OpenStudioError` | Core Base | Base class for all OpenStudio domain errors | Arbitrary domain dictionary |
-| `OS-E001` | `SpatialBoundsError` | Canvas (`0xx`) | Layer bounding box extends past canvas/safe-padding edges | `layer_id`, `layer_bounds`, `canvas_bounds`, `padding`, `overflow_left`, `overflow_top`, `overflow_right`, `overflow_bottom` |
-| `OS-E002` | `LayerOverlapError` | Canvas (`0xx`) | Unintended bounding-box collision between two visible layers | `layer_a_id`, `layer_b_id`, `rect_a`, `rect_b`, `intersection_rect`, `overlap_area` |
-| `OS-E003` | `ContrastError` | Canvas (`0xx`) | WCAG 2.1 contrast ratio below `min_ratio` threshold | `layer_id`, `measured_ratio`, `min_ratio`, `foreground_color`, `background_color`, `recommended_color` |
-| `OS-E004` | `LayerNotFoundError` | Canvas (`0xx`) | Unknown `layer_id` queried or mutated in scene graph | `layer_id`, `available_ids` |
-| `OS-E101` | `LayoutOverflowError` | Document (`1xx`) | Document block/table/slide overflows printable page bounds | `page_index`, `block_id`, `available_width`, `available_height`, `required_width`, `required_height`, `overflow_pt` |
-| `OS-E201` | `InvalidTransactionError` | Core Graph (`2xx`) | Nested transaction entry or invalid transaction state operation | `active_label`, `attempted_label` |
+| `PL-E000` | `PlatenError` | Core Base | Base class for all Platen domain errors | Arbitrary domain dictionary |
+| `PL-E001` | `SpatialBoundsError` | Canvas (`0xx`) | Layer bounding box extends past canvas/safe-padding edges | `layer_id`, `layer_bounds`, `canvas_bounds`, `padding`, `overflow_left`, `overflow_top`, `overflow_right`, `overflow_bottom` |
+| `PL-E002` | `LayerOverlapError` | Canvas (`0xx`) | Unintended bounding-box collision between two visible layers | `layer_a_id`, `layer_b_id`, `rect_a`, `rect_b`, `intersection_rect`, `overlap_area` |
+| `PL-E003` | `ContrastError` | Canvas (`0xx`) | WCAG 2.1 contrast ratio below `min_ratio` threshold | `layer_id`, `measured_ratio`, `min_ratio`, `foreground_color`, `background_color`, `recommended_color` |
+| `PL-E004` | `LayerNotFoundError` | Canvas (`0xx`) | Unknown `layer_id` queried or mutated in scene graph | `layer_id`, `available_ids` |
+| `PL-E101` | `LayoutOverflowError` | Document (`1xx`) | Document block/table/slide overflows printable page bounds | `page_index`, `block_id`, `available_width`, `available_height`, `required_width`, `required_height`, `overflow_pt` |
+| `PL-E201` | `InvalidTransactionError` | Core Graph (`2xx`) | Nested transaction entry or invalid transaction state operation | `active_label`, `attempted_label` |
 
 ### 4.2 Exact Typed Python Exception Constructors (`openstudio/core/errors.py`)
 
@@ -873,14 +873,14 @@ from __future__ import annotations
 from typing import Any
 
 
-class OpenStudioError(Exception):
-    """Represent a structured, actionable OpenStudio SDK exception."""
+class PlatenError(Exception):
+    """Represent a structured, actionable Platen SDK exception."""
 
     def __init__(
         self,
         message: str,
         *,
-        code: str = "OS-E000",
+        code: str = "PL-E000",
         remediation: str | None = None,
         details: dict[str, Any] | None = None,
     ) -> None:
@@ -891,8 +891,8 @@ class OpenStudioError(Exception):
         self.details: dict[str, Any] = details if details is not None else {}
 
 
-class SpatialBoundsError(OpenStudioError):
-    """Signal that one or more canvas layers extend beyond permitted boundaries (OS-E001)."""
+class SpatialBoundsError(PlatenError):
+    """Signal that one or more canvas layers extend beyond permitted boundaries (PL-E001)."""
 
     def __init__(
         self,
@@ -901,24 +901,11 @@ class SpatialBoundsError(OpenStudioError):
         remediation: str | None = None,
         details: dict[str, Any] | None = None,
     ) -> None:
-        super().__init__(message, code="OS-E001", remediation=remediation, details=details)
+        super().__init__(message, code="PL-E001", remediation=remediation, details=details)
 
 
-class LayerOverlapError(OpenStudioError):
-    """Signal an unintended bounding-box intersection between canvas layers (OS-E002)."""
-
-    def __init__(
-        self,
-        message: str,
-        *,
-        remediation: str | None = None,
-        details: dict[str, Any] | None = None,
-    ) -> None:
-        super().__init__(message, code="OS-E002", remediation=remediation, details=details)
-
-
-class ContrastError(OpenStudioError):
-    """Signal that a text layer violates WCAG relative luminance contrast thresholds (OS-E003)."""
+class LayerOverlapError(PlatenError):
+    """Signal an unintended bounding-box intersection between canvas layers (PL-E002)."""
 
     def __init__(
         self,
@@ -927,24 +914,11 @@ class ContrastError(OpenStudioError):
         remediation: str | None = None,
         details: dict[str, Any] | None = None,
     ) -> None:
-        super().__init__(message, code="OS-E003", remediation=remediation, details=details)
+        super().__init__(message, code="PL-E002", remediation=remediation, details=details)
 
 
-class LayerNotFoundError(OpenStudioError):
-    """Signal that a requested layer identifier does not exist in the scene graph (OS-E004)."""
-
-    def __init__(
-        self,
-        message: str,
-        *,
-        remediation: str | None = None,
-        details: dict[str, Any] | None = None,
-    ) -> None:
-        super().__init__(message, code="OS-E004", remediation=remediation, details=details)
-
-
-class LayoutOverflowError(OpenStudioError):
-    """Signal that document blocks overflow page printable bounds (OS-E101)."""
+class ContrastError(PlatenError):
+    """Signal that a text layer violates WCAG relative luminance contrast thresholds (PL-E003)."""
 
     def __init__(
         self,
@@ -953,11 +927,11 @@ class LayoutOverflowError(OpenStudioError):
         remediation: str | None = None,
         details: dict[str, Any] | None = None,
     ) -> None:
-        super().__init__(message, code="OS-E101", remediation=remediation, details=details)
+        super().__init__(message, code="PL-E003", remediation=remediation, details=details)
 
 
-class InvalidTransactionError(OpenStudioError):
-    """Signal an invalid state transaction operation such as nested entry (OS-E201)."""
+class LayerNotFoundError(PlatenError):
+    """Signal that a requested layer identifier does not exist in the scene graph (PL-E004)."""
 
     def __init__(
         self,
@@ -966,15 +940,41 @@ class InvalidTransactionError(OpenStudioError):
         remediation: str | None = None,
         details: dict[str, Any] | None = None,
     ) -> None:
-        super().__init__(message, code="OS-E201", remediation=remediation, details=details)
+        super().__init__(message, code="PL-E004", remediation=remediation, details=details)
+
+
+class LayoutOverflowError(PlatenError):
+    """Signal that document blocks overflow page printable bounds (PL-E101)."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        remediation: str | None = None,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, code="PL-E101", remediation=remediation, details=details)
+
+
+class InvalidTransactionError(PlatenError):
+    """Signal an invalid state transaction operation such as nested entry (PL-E201)."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        remediation: str | None = None,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, code="PL-E201", remediation=remediation, details=details)
 ```
 
 ### 4.3 Multi-Line Compiler-Style Message Templates
 
-Every concrete `OpenStudioError` formats a deterministic 5-line diagnostic block modeled after Rust/Elm compiler diagnostics so LLMs immediately extract the root cause and exact `remediation` call:
+Every concrete `PlatenError` formats a deterministic 5-line diagnostic block modeled after Rust/Elm compiler diagnostics so LLMs immediately extract the root cause and exact `remediation` call:
 
 ```text
-[OS-E001] SpatialBoundsError: Layer 'headline' exceeds safe canvas boundaries.
+[PL-E001] SpatialBoundsError: Layer 'headline' exceeds safe canvas boundaries.
   --> target: layer_id='headline'
   | measured: layer_bounds=(x=1420.0, y=80.0, w=620.0, h=96.0) vs safe_bounds=(x=40.0, y=40.0, w=1840.0, h=1000.0)
   | violation: overflow=(left=0.0px, top=0.0px, right=160.0px, bottom=0.0px)
@@ -982,7 +982,7 @@ Every concrete `OpenStudioError` formats a deterministic 5-line diagnostic block
 ```
 
 ```text
-[OS-E002] LayerOverlapError: Layers 'headline' and 'subtitle' overlap by 8640.0 px^2.
+[PL-E002] LayerOverlapError: Layers 'headline' and 'subtitle' overlap by 8640.0 px^2.
   --> target: layer_a_id='headline', layer_b_id='subtitle'
   | measured: rect_a=(x=120.0, y=100.0, w=540.0, h=80.0), rect_b=(x=120.0, y=164.0, w=540.0, h=48.0)
   | violation: intersection_rect=(x=120.0, y=164.0, w=540.0, h=16.0), overlap_area=8640.0px^2
@@ -990,7 +990,7 @@ Every concrete `OpenStudioError` formats a deterministic 5-line diagnostic block
 ```
 
 ```text
-[OS-E003] ContrastError: Layer 'cta_label' fails minimum WCAG contrast ratio (1.84 < 4.50).
+[PL-E003] ContrastError: Layer 'cta_label' fails minimum WCAG contrast ratio (1.84 < 4.50).
   --> target: layer_id='cta_label'
   | measured: foreground='#94A3B8' over sampled_background='#CBD5E1' -> ratio=1.84:1
   | violation: shortfall=2.66 below required min_ratio=4.50:1
@@ -998,14 +998,14 @@ Every concrete `OpenStudioError` formats a deterministic 5-line diagnostic block
 ```
 
 ```text
-[OS-E004] LayerNotFoundError: Layer 'hero_titel' does not exist in Canvas.
+[PL-E004] LayerNotFoundError: Layer 'hero_titel' does not exist in Canvas.
   --> target: layer_id='hero_titel'
   | measured: available_ids=['bg_card', 'hero_title', 'cta_btn']
   = remediation: Read `canvas.inspect_state()["layers"]` and use an existing ID (did you mean 'hero_title'?).
 ```
 
 ```text
-[OS-E101] LayoutOverflowError: Block 'kpi_table' overflows printable area on page 1.
+[PL-E101] LayoutOverflowError: Block 'kpi_table' overflows printable area on page 1.
   --> target: block_id='kpi_table', page_index=0
   | measured: required=(w=864.0pt, h=492.5pt) vs available=(w=864.0pt, h=444.0pt)
   | violation: overflow_pt=48.5pt
@@ -1013,7 +1013,7 @@ Every concrete `OpenStudioError` formats a deterministic 5-line diagnostic block
 ```
 
 ```text
-[OS-E201] InvalidTransactionError: Cannot open nested transaction 'inner_edit' while 'outer_edit' is active.
+[PL-E201] InvalidTransactionError: Cannot open nested transaction 'inner_edit' while 'outer_edit' is active.
   --> target: active_label='outer_edit', attempted_label='inner_edit'
   | violation: nested transaction context on active VersionedStateGraph
   = remediation: Flatten mutations into a single outer `with proj.transaction():` block.
@@ -1025,7 +1025,7 @@ Every concrete `OpenStudioError` formats a deterministic 5-line diagnostic block
 
 ### 5.1 Connection Topology (`ws://127.0.0.1:8765`)
 
-OpenStudio's IPC transport is designed around **zero-configuration local observability** without ever coupling headless script reliability to GUI uptime:
+Platen's IPC transport is designed around **zero-configuration local observability** without ever coupling headless script reliability to GUI uptime:
 
 ```mermaid
 flowchart LR
@@ -1193,7 +1193,7 @@ flowchart LR
    - **Summary:** Leading paragraphs prior to the first underlined section header.
    - **Parameters:** `name : type_expr` header lines followed by 4-space indented multi-line descriptions, merged by exact parameter name into each JSON Schema property's `"description"`.
    - **Returns:** Return type string and semantic description attached to `"returns"`.
-   - **Raises:** Exception class names (`SpatialBoundsError`, `LayoutOverflowError`, etc.) cross-referenced against `openstudio.core.errors` to attach exact `"error_code"` (`OS-E001`..`OS-E201`) and trigger descriptions.
+   - **Raises:** Exception class names (`SpatialBoundsError`, `LayoutOverflowError`, etc.) cross-referenced against `platen.core.errors` to attach exact `"error_code"` (`PL-E001`..`PL-E201`) and trigger descriptions.
    - **Examples:** Runnable Python code blocks preserved verbatim as few-shot usage snippets.
 
 ### 6.3 Typed Introspection Signatures (`agent_kit/generate_schemas.py`)
@@ -1231,7 +1231,7 @@ def generate_all_schemas(output_dir: Path | None = None) -> tuple[Path, Path]: .
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "schema_name": "canvas_api",
   "sdk_version": "0.1.0",
-  "target_class": "openstudio.canvas.project.Canvas",
+  "target_class": "platen.canvas.project.Canvas",
   "summary": "Headless 2D raster/vector layer compositor with declarative spatial anchoring.",
   "$defs": {
     "Anchor": {
@@ -1289,7 +1289,7 @@ def generate_all_schemas(output_dir: Path | None = None) -> tuple[Path, Path]: .
       "raises": [
         {
           "exception": "LayerNotFoundError",
-          "code": "OS-E004",
+          "code": "PL-E004",
           "description": "If layer_id or a non-canvas target ID is not present in the scene."
         }
       ],
@@ -1304,11 +1304,11 @@ def generate_all_schemas(output_dir: Path | None = None) -> tuple[Path, Path]: .
 
 ## 7. v1.0.0 Implemented Architecture Addendum (Phases 6–26)
 
-Beyond the Phase 0–5 foundation, OpenStudio v1.0.0 (`openstudio-ai`) incorporates six production subsystems while preserving strict headless isolation (`0` GUI imports inside `openstudio/`) and 100% `mypy --strict` typing:
+Beyond the Phase 0–5 foundation, Platen v1.0.0 (`openstudio-ai`) incorporates six production subsystems while preserving strict headless isolation (`0` GUI imports inside `openstudio/`) and 100% `mypy --strict` typing:
 
-1. **Tool #3 — `openstudio.Timeline` (`openstudio/timeline/`):** Multi-track keyframed motion and video sequencer (`Timeline`, `Track`, `Clip`, `Keyframe`, `Easing`, `Transition`, `Camera2D`, kinetic `Caption` + `.srt`, sequential `append_clip`/`add_pause`, PCM `AudioTrack`/`AudioClip` mixing, `AnimatedCounterClip`, `AnimatedChartClip`, `render_frames_parallel`, and H.264+AAC `.mp4` / `.gif` export). Enforces `TimelineOverlapError` (`OS-E301`) and `TimelineSyncError` (`OS-E302`).
-2. **Rust Native Pixel & Geometry Accelerator (`rust_core/`, `openstudio/core/accel.py`):** PyO3 + Rayon native extension (`openstudio._native`) accelerating all 16 Photoshop blend modes (`blend_buffers`), 256-entry RGB `apply_tone_lut`, linear-time `box_blur_rgba`, `evaluate_bezier_cubic`, and `polygon_area_and_bounds` with an automatic pure-NumPy fallback (`openstudio.accel_backend() -> "rust" | "numpy"`) verified to `atol=1` uint8 numerical parity.
-3. **Content-Addressed Render Cache & Universal Fonts (`openstudio/core/cache.py`, `fonts.py`):** Thread-safe SHA-256 `RenderCache` wired into `CanvasRenderer` and `Timeline` for sub-millisecond reuse of unchanged layers and static plates; `FontRegistry.register_font()` / `register_font_dir()`, OS font discovery, and `canvas.assert_glyphs_supported()` (`UnsupportedGlyphError` `OS-E005`).
+1. **Tool #3 — `platen.Timeline` (`openstudio/timeline/`):** Multi-track keyframed motion and video sequencer (`Timeline`, `Track`, `Clip`, `Keyframe`, `Easing`, `Transition`, `Camera2D`, kinetic `Caption` + `.srt`, sequential `append_clip`/`add_pause`, PCM `AudioTrack`/`AudioClip` mixing, `AnimatedCounterClip`, `AnimatedChartClip`, `render_frames_parallel`, and H.264+AAC `.mp4` / `.gif` export). Enforces `TimelineOverlapError` (`PL-E301`) and `TimelineSyncError` (`PL-E302`).
+2. **Rust Native Pixel & Geometry Accelerator (`rust_core/`, `openstudio/core/accel.py`):** PyO3 + Rayon native extension (`platen._native`) accelerating all 16 Photoshop blend modes (`blend_buffers`), 256-entry RGB `apply_tone_lut`, linear-time `box_blur_rgba`, `evaluate_bezier_cubic`, and `polygon_area_and_bounds` with an automatic pure-NumPy fallback (`platen.accel_backend() -> "rust" | "numpy"`) verified to `atol=1` uint8 numerical parity.
+3. **Content-Addressed Render Cache & Universal Fonts (`openstudio/core/cache.py`, `fonts.py`):** Thread-safe SHA-256 `RenderCache` wired into `CanvasRenderer` and `Timeline` for sub-millisecond reuse of unchanged layers and static plates; `FontRegistry.register_font()` / `register_font_dir()`, OS font discovery, and `canvas.assert_glyphs_supported()` (`UnsupportedGlyphError` `PL-E005`).
 4. **Pro Vector, Pure-Math & Photoshop/Canva Compositor (`openstudio/canvas/`):** `VectorPath` (splines, arcs, Moore-neighbor 2D boolean ops `union`/`subtract`/`intersect`/`xor`, `offset`), `ConicGradient`, `PatternFill`, `TextOnPathLayer` (PNG + SVG `<textPath>`), AST-whitelisted zero-`eval` `SafeMathExpr` procedural builders (`add_parametric_curve`, `add_polar_curve`, `add_implicit_contour`, `add_lsystem`, `add_voronoi`), non-destructive `AdjustmentLayer` (`Curves`, `Levels`, `HSL`, `GradientMap` global or clipped), `LayerStyle` (`DropShadow`, `InnerShadow`, `OuterGlow`, `StrokeOutline`), `ClippingMask` (`clip_to`), `FlexContainer`, `RichTextLayer`, `GroupLayer`, `BrandTheme`, `SmartPalette`, `add_collage_grid()`, and `TextLayer(auto_contrast_pill=True)`.
-5. **Publishing & Word Engine (`openstudio/document/`):** Native editable `.docx` export (`docx_exporter.py`), bidirectional `Document.from_docx()` (`docx_importer.py`), `Document.from_markdown()`, cross-page `Paragraph`/`BulletList` splitting, `Heading(keep_with_next=True)`, multi-page `Table(repeat_header=True)`, auto-numbered `TableOfContents`, `Chart`, `Callout`, `MetricStrip`, `Footnote`, clickable `link_url`, `fill_slots()`, and `preflight_audit()` (`OS-W101`–`OS-W105`).
-6. **Sandboxed MCP Server, Unified CLI & Bidirectional Workstation (`openstudio/sandbox.py`, `mcp_server.py`, `cli.py`, `desktop_app/`):** AST-validated, path-jailed, timeout-enforced `SafeScriptExecutor` (`SandboxSecurityError` `OS-E601`), bounded LRU `SessionManager`, `openstudio` CLI (`run`, `schemas --verify/--check`, `mcp`, `init-mcp`, `viewport`, `doctor`), and bidirectional `PySide6` Studio Workstation with click-and-drag snapping, live property spinboxes, and `desktop_app/code_emitter.py`.
+5. **Publishing & Word Engine (`openstudio/document/`):** Native editable `.docx` export (`docx_exporter.py`), bidirectional `Document.from_docx()` (`docx_importer.py`), `Document.from_markdown()`, cross-page `Paragraph`/`BulletList` splitting, `Heading(keep_with_next=True)`, multi-page `Table(repeat_header=True)`, auto-numbered `TableOfContents`, `Chart`, `Callout`, `MetricStrip`, `Footnote`, clickable `link_url`, `fill_slots()`, and `preflight_audit()` (`PL-W101`–`PL-W105`).
+6. **Sandboxed MCP Server, Unified CLI & Bidirectional Workstation (`openstudio/sandbox.py`, `mcp_server.py`, `cli.py`, `desktop_app/`):** AST-validated, path-jailed, timeout-enforced `SafeScriptExecutor` (`SandboxSecurityError` `PL-E601`), bounded LRU `SessionManager`, `openstudio` CLI (`run`, `schemas --verify/--check`, `mcp`, `init-mcp`, `viewport`, `doctor`), and bidirectional `PySide6` Studio Workstation with click-and-drag snapping, live property spinboxes, and `desktop_app/code_emitter.py`.

@@ -40,13 +40,13 @@ def test_offline_oracle_benchmark_suite_and_report(tmp_path: Path) -> None:
     repaired_after_error = [r for r in results if not r.first_shot_pass and r.repaired_pass]
     assert len(repaired_after_error) == 11
     caught_codes = {exc for r in repaired_after_error for exc in r.exceptions_caught}
-    assert any("OS-E001" in code for code in caught_codes)
-    assert any("OS-E002" in code for code in caught_codes)
-    assert any("OS-E003" in code for code in caught_codes)
-    assert any("OS-E101" in code for code in caught_codes)
-    assert any("OS-E201" in code for code in caught_codes)
-    assert any("OS-E301" in code for code in caught_codes)
-    assert any("OS-E302" in code for code in caught_codes)
+    assert any("PL-E001" in code for code in caught_codes)
+    assert any("PL-E002" in code for code in caught_codes)
+    assert any("PL-E003" in code for code in caught_codes)
+    assert any("PL-E101" in code for code in caught_codes)
+    assert any("PL-E201" in code for code in caught_codes)
+    assert any("PL-E301" in code for code in caught_codes)
+    assert any("PL-E302" in code for code in caught_codes)
 
     report_path = runner.write_markdown_report(results, tmp_path / "BENCHMARK_REPORT.md")
     text = report_path.read_text(encoding="utf-8")

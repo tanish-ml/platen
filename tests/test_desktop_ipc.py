@@ -13,8 +13,8 @@ from PySide6.QtWidgets import QApplication
 
 from desktop_app.main import OpenStudioViewportWindow
 from desktop_app.ws_client import ViewportHubClient
-from openstudio import Anchor, Canvas, Document, Session, SpatialBoundsError, Timeline
-from openstudio.core.ipc import IPCBroadcaster, ViewportEvent
+from platen import Anchor, Canvas, Document, Session, SpatialBoundsError, Timeline
+from platen.core.ipc import IPCBroadcaster, ViewportEvent
 
 
 def _ensure_qapp() -> QApplication:
@@ -114,7 +114,7 @@ def test_offscreen_qt_viewport_receives_live_canvas_document_and_timeline(tmp_pa
         assert "live_banner" in console_text
         assert "live_deck" in console_text
         assert "live_tl" in console_text
-        assert "OS-E001" in console_text
+        assert "PL-E001" in console_text
     finally:
         window.shutdown()
         window.close()

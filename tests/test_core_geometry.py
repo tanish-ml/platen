@@ -6,8 +6,8 @@ import pytest
 from PIL import ImageFont
 from reportlab.pdfbase import pdfmetrics
 
-from openstudio import Anchor, FontRegistry, FontStyle, Padding, Rect
-from openstudio.core.errors import (
+from platen import Anchor, FontRegistry, FontStyle, Padding, Rect
+from platen.core.errors import (
     ContrastError,
     InvalidTransactionError,
     LayerNotFoundError,
@@ -16,7 +16,7 @@ from openstudio.core.errors import (
     OpenStudioError,
     SpatialBoundsError,
 )
-from openstudio.core.geometry import (
+from platen.core.geometry import (
     align_rect,
     place_rect_above,
     place_rect_below,
@@ -280,12 +280,12 @@ def test_placed_rects_do_not_overlap() -> None:
 @pytest.mark.parametrize(
     ("cls", "code"),
     [
-        (SpatialBoundsError, "OS-E001"),
-        (LayerOverlapError, "OS-E002"),
-        (ContrastError, "OS-E003"),
-        (LayerNotFoundError, "OS-E004"),
-        (LayoutOverflowError, "OS-E101"),
-        (InvalidTransactionError, "OS-E201"),
+        (SpatialBoundsError, "PL-E001"),
+        (LayerOverlapError, "PL-E002"),
+        (ContrastError, "PL-E003"),
+        (LayerNotFoundError, "PL-E004"),
+        (LayoutOverflowError, "PL-E101"),
+        (InvalidTransactionError, "PL-E201"),
     ],
 )
 def test_error_subclasses(cls: type[OpenStudioError], code: str) -> None:
@@ -310,10 +310,10 @@ def test_error_subclasses(cls: type[OpenStudioError], code: str) -> None:
 def test_base_error_defaults() -> None:
     """Base error defaults and no-remediation string."""
     err = OpenStudioError("plain")
-    assert err.code == "OS-E000"
+    assert err.code == "PL-E000"
     assert err.details == {}
     assert err.remediation is None
-    assert str(err) == "[OS-E000] [OpenStudioError] OpenStudioError: plain"
+    assert str(err) == "[PL-E000] [OpenStudioError] OpenStudioError: plain"
     assert err.to_dict()["remediation"] is None
     assert OpenStudioError("x", remediation="r", suggestion="s").remediation == "r"
 
@@ -404,7 +404,7 @@ def test_phase20_render_cache_and_custom_font_registration(tmp_path: object) -> 
     import shutil
     from pathlib import Path
 
-    from openstudio import RenderCache
+    from platen import RenderCache
 
     cache = RenderCache(max_entries=2, max_bytes=10_000)
     assert cache.get("missing") is None

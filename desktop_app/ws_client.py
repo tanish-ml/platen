@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from types import TracebackType
 
-from openstudio.core.ipc import LocalWebSocketHub, ViewportEvent
+from platen.core.ipc import LocalWebSocketHub, ViewportEvent
 
 
 class ViewportHubClient:

@@ -1,0 +1,25 @@
+[package]
+name = "platen_takumi"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+
+[lib]
+name = "_takumi"
+crate-type = ["cdylib"]
+
+[dependencies]
+pyo3 = { version = "0.24.2", features = ["extension-module"] }
+takumi = { version = "=2.23.2", default-features = false, features = [
+    "from-html",
+    "svg-backend",
+    "raster-backend",
+    "woff2",
+    "rayon",
+    "png",
+    "webp",
+    "gif",
+    "svg-source",
+    "font-face",
+] }
+takumi-pdf = "=0.22.2"

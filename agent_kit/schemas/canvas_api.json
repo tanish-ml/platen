@@ -3,7 +3,7 @@
   "domain": "canvas",
   "primary_class": {
     "class_name": "Canvas",
-    "module": "openstudio.canvas.project",
+    "module": "platen.canvas.project",
     "summary": "Manage a transactional 2D layer scene graph with declarative spatial layout.",
     "constructor": {
       "name": "__init__",
@@ -595,7 +595,7 @@
       },
       {
         "name": "add_html_block",
-        "summary": "Mount a sandboxed, ``RenderCache``-backed ``HtmlBlock`` onto the RGBA backplane. When ``defer=True`` (the default), Chromium rasterization is deferred until ``render_image()``, ``export_png()``, ``auto_fix()``, or ``render_batch()`` so building multi-canvas suites stays instantaneous while enforcing ``OS-E601`` sandbox validation immediately.",
+        "summary": "Mount a sandboxed, ``RenderCache``-backed ``HtmlBlock`` onto the RGBA backplane. When ``defer=True`` (the default), rasterization is deferred until ``render_image()``, ``export_png()``, ``auto_fix()``, or ``render_batch()`` so building multi-canvas suites stays instantaneous while enforcing ``PL-E601`` sandbox validation immediately.",
         "parameters": [
           {
             "name": "markup",
@@ -667,6 +667,14 @@
             "kind": "keyword_only",
             "required": false,
             "default": true,
+            "description": ""
+          },
+          {
+            "name": "backend",
+            "annotation": "Any",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "auto",
             "description": ""
           },
           {
@@ -3125,7 +3133,7 @@
           {
             "name": "UnsupportedGlyphError",
             "type": "",
-            "description": "Raised (``OS-E005``) with missing characters, ASCII fallbacks, and remediation."
+            "description": "Raised (``PL-E005``) with missing characters, ASCII fallbacks, and remediation."
           }
         ],
         "examples": []
@@ -3155,7 +3163,7 @@
           {
             "name": "SparseLayoutError",
             "type": "",
-            "description": "Raised (``OS-E007 [SparseLayout]``) when coverage is below ``min_coverage``."
+            "description": "Raised (``PL-E007 [SparseLayout]``) when coverage is below ``min_coverage``."
           }
         ],
         "examples": []
@@ -3179,7 +3187,7 @@
           {
             "name": "CanvasOcclusionError",
             "type": "",
-            "description": "Raised (``OS-E006 [CanvasOcclusion]``) when a full-canvas opaque layer sits above visible sibling layers in z-order and hides them."
+            "description": "Raised (``PL-E006 [CanvasOcclusion]``) when a full-canvas opaque layer sits above visible sibling layers in z-order and hides them."
           }
         ],
         "examples": []
@@ -3243,7 +3251,7 @@
           {
             "name": "ContrastError",
             "type": "",
-            "description": "Raised (``OS-E003 [LowContrast]``) when stroke contrast falls below ``min_ratio``."
+            "description": "Raised (``PL-E003 [LowContrast]``) when stroke contrast falls below ``min_ratio``."
           }
         ],
         "examples": []
@@ -3283,7 +3291,7 @@
       },
       {
         "name": "auto_fix",
-        "summary": "Transactionally self-heal ``OS-E001``..``OS-E003`` violations and return a ``FixLog``.",
+        "summary": "Transactionally self-heal ``PL-E001``..``PL-E003`` violations and return a ``FixLog``.",
         "parameters": [
           {
             "name": "max_passes",
@@ -4275,7 +4283,7 @@
   "supporting_types": [
     {
       "class_name": "Session",
-      "module": "openstudio.core.session",
+      "module": "platen.core.session",
       "summary": "Coordinate registered ``Canvas`` and ``Document`` artifacts in a workspace session.",
       "constructor": {
         "name": "__init__",
@@ -4462,7 +4470,7 @@
     },
     {
       "class_name": "BrandTheme",
-      "module": "openstudio.core.theme",
+      "module": "platen.core.theme",
       "summary": "Define cohesive color, typography, radius, and spacing tokens for OpenStudio projects.",
       "constructor": {
         "name": "__init__",
@@ -4625,7 +4633,7 @@
     },
     {
       "class_name": "Rect",
-      "module": "openstudio.core.geometry",
+      "module": "platen.core.geometry",
       "summary": "Represent an axis-aligned 2D bounding rectangle.",
       "constructor": {
         "name": "__init__",
@@ -5018,7 +5026,7 @@
     },
     {
       "class_name": "Anchor",
-      "module": "openstudio.core.geometry",
+      "module": "platen.core.geometry",
       "summary": "Enumerate 9-point cardinal and ordinal spatial alignment anchors.",
       "constructor": {
         "name": "__init__",
@@ -5052,7 +5060,7 @@
     },
     {
       "class_name": "Padding",
-      "module": "openstudio.core.geometry",
+      "module": "platen.core.geometry",
       "summary": "Represent four-edge box padding or page margin dimensions.",
       "constructor": {
         "name": "__init__",
@@ -5209,7 +5217,7 @@
     },
     {
       "class_name": "FontStyle",
-      "module": "openstudio.core.fonts",
+      "module": "platen.core.fonts",
       "summary": "Enumerate logical font weight and posture variants.",
       "constructor": {
         "name": "__init__",
@@ -5243,7 +5251,7 @@
     },
     {
       "class_name": "BlendMode",
-      "module": "openstudio.canvas.effects",
+      "module": "platen.canvas.effects",
       "summary": "Enumerate all 16 supported Photoshop-compatible 2D compositing blend modes.",
       "constructor": {
         "name": "__init__",
@@ -5277,7 +5285,7 @@
     },
     {
       "class_name": "DropShadow",
-      "module": "openstudio.canvas.effects",
+      "module": "platen.canvas.effects",
       "summary": "Specify a Gaussian drop-shadow effect rendered beneath a canvas layer.",
       "constructor": {
         "name": "__init__",
@@ -5335,7 +5343,7 @@
     },
     {
       "class_name": "ColorAdjustment",
-      "module": "openstudio.canvas.effects",
+      "module": "platen.canvas.effects",
       "summary": "Specify non-destructive tonal and color enhancements for a canvas layer.",
       "constructor": {
         "name": "__init__",
@@ -5391,7 +5399,7 @@
     },
     {
       "class_name": "LayerFilter",
-      "module": "openstudio.canvas.effects",
+      "module": "platen.canvas.effects",
       "summary": "Specify non-destructive raster spatial filters for a canvas layer.",
       "constructor": {
         "name": "__init__",
@@ -5439,7 +5447,7 @@
     },
     {
       "class_name": "LinearGradient",
-      "module": "openstudio.canvas.effects",
+      "module": "platen.canvas.effects",
       "summary": "Specify a two-stop linear gradient fill oriented at ``angle`` degrees.",
       "constructor": {
         "name": "__init__",
@@ -5509,7 +5517,7 @@
     },
     {
       "class_name": "RadialGradient",
-      "module": "openstudio.canvas.effects",
+      "module": "platen.canvas.effects",
       "summary": "Specify a two-stop centered radial gradient fill.",
       "constructor": {
         "name": "__init__",
@@ -5571,7 +5579,7 @@
     },
     {
       "class_name": "FlexContainer",
-      "module": "openstudio.canvas.layout_containers",
+      "module": "platen.canvas.layout_containers",
       "summary": "Manage automatic flexbox row/column layout and reflow of child ``Canvas`` layers.",
       "constructor": {
         "name": "__init__",
@@ -5766,7 +5774,7 @@
     },
     {
       "class_name": "GroupLayer",
-      "module": "openstudio.canvas.layers",
+      "module": "platen.canvas.layers",
       "summary": "Represent a hierarchical container grouping multiple child layer IDs.",
       "constructor": {
         "name": "__init__",
@@ -5938,7 +5946,7 @@
     },
     {
       "class_name": "ShapeLayer",
-      "module": "openstudio.canvas.layers",
+      "module": "platen.canvas.layers",
       "summary": "Represent a vector geometric primitive layer (rectangle, ellipse, polygon, line).",
       "constructor": {
         "name": "__init__",
@@ -6164,7 +6172,7 @@
     },
     {
       "class_name": "TextLayer",
-      "module": "openstudio.canvas.layers",
+      "module": "platen.canvas.layers",
       "summary": "Represent a single- or multi-line typographic layer backed by ``FontRegistry``.",
       "constructor": {
         "name": "__init__",
@@ -6406,7 +6414,7 @@
     },
     {
       "class_name": "RichTextLayer",
-      "module": "openstudio.canvas.layers",
+      "module": "platen.canvas.layers",
       "summary": "Represent a mixed-style inline text layer composed of ordered ``TextSpan`` runs.",
       "constructor": {
         "name": "__init__",
@@ -6632,7 +6640,7 @@
     },
     {
       "class_name": "TextSpan",
-      "module": "openstudio.canvas.layers",
+      "module": "platen.canvas.layers",
       "summary": "Represent an inline styled text run inside a ``RichTextLayer``.",
       "constructor": {
         "name": "__init__",
@@ -6709,7 +6717,7 @@
     },
     {
       "class_name": "PathLayer",
-      "module": "openstudio.canvas.layers",
+      "module": "platen.canvas.layers",
       "summary": "Represent a vector polyline, quadratic Bezier curve, closed polygon, or arrow path.",
       "constructor": {
         "name": "__init__",
@@ -6945,7 +6953,7 @@
     },
     {
       "class_name": "ArrowHead",
-      "module": "openstudio.canvas.layers",
+      "module": "platen.canvas.layers",
       "summary": "Configure vector arrowheads rendered at the endpoints of a ``PathLayer``.",
       "constructor": {
         "name": "__init__",
@@ -7005,7 +7013,7 @@
     },
     {
       "class_name": "ImageLayer",
-      "module": "openstudio.canvas.layers",
+      "module": "platen.canvas.layers",
       "summary": "Represent a raster image layer sourced from Pillow, NumPy, or disk path.",
       "constructor": {
         "name": "__init__",

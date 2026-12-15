@@ -8,7 +8,7 @@ from pathlib import Path
 
 def test_openstudio_package_contains_zero_pyside6_imports() -> None:
     """Scan every ``.py`` module under ``openstudio/`` and forbid ``PySide6`` imports."""
-    package_root = Path(__file__).resolve().parents[1] / "openstudio"
+    package_root = Path(__file__).resolve().parents[1] / "platen"
     py_files = sorted(package_root.rglob("*.py"))
     assert py_files, "Expected openstudio/ to contain Python modules."
 

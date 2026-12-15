@@ -10,8 +10,8 @@ from typing import Any
 
 import pytest
 
-import openstudio
-from openstudio import (
+import platen
+from platen import (
     GOLDEN_API,
     AnimatedHtmlClip,
     BarChart,
@@ -48,7 +48,7 @@ def _extract_runnable_snippets() -> list[tuple[str, int, str]]:
         "banner.export_png",
         "openstudio mcp",
         "openstudio watch",
-        "openstudio.mcp_server",
+        "platen.mcp_server",
         "existing.docx",
         "template.osproj",
         "input.png",
@@ -77,7 +77,7 @@ def _extract_runnable_snippets() -> list[tuple[str, int, str]]:
             code = match.group(1).strip()
             if not code:
                 continue
-            if "openstudio" not in code:
+            if "platen" not in code:
                 continue
             if "import " not in code:
                 continue
@@ -95,17 +95,17 @@ def test_golden_surface_and_advanced_backward_compatibility() -> None:
     assert 15 <= len(GOLDEN_API) <= 20
     manifest = golden_surface_manifest()
     assert manifest["symbol_count"] == len(GOLDEN_API)
-    assert manifest["advanced_module"] == "openstudio.advanced"
+    assert manifest["advanced_module"] == "platen.advanced"
     for sym in GOLDEN_API:
-        assert hasattr(openstudio, sym)
-        assert sym in openstudio.__all__
+        assert hasattr(platen, sym)
+        assert sym in platen.__all__
 
     # Backward-compatible lazy resolution of advanced symbols must remain intact.
-    assert hasattr(openstudio.advanced, "VectorPath")
-    assert hasattr(openstudio.advanced, "SpatialBoundsError")
-    assert openstudio.VectorPath is openstudio.advanced.VectorPath
-    assert openstudio.Keyframe is openstudio.advanced.Keyframe
-    assert openstudio.Anchor is openstudio.advanced.Anchor
+    assert hasattr(platen.advanced, "VectorPath")
+    assert hasattr(platen.advanced, "SpatialBoundsError")
+    assert platen.VectorPath is platen.advanced.VectorPath
+    assert platen.Keyframe is platen.advanced.Keyframe
+    assert platen.Anchor is platen.advanced.Anchor
 
 
 def test_signature_parity_across_core_golden_apis() -> None:

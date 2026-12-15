@@ -11,7 +11,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtWidgets import QApplication
 
 from desktop_app.main import OpenStudioViewportWindow
-from openstudio import Style, probe_host_environment
+from platen import Style, probe_host_environment
 
 
 def _ensure_qapp() -> QApplication:
@@ -48,7 +48,7 @@ def test_phase10_single_window_studio_two_modes_catalog_directives_and_style_sav
         assert window.ai_mode == "Desktop App + MCP"
         mcp_path = window.sync_mcp_config("antigravity", output_path=tmp_path / "agy_mcp.json")
         assert mcp_path.is_file()
-        assert "openstudio" in json.loads(mcp_path.read_text(encoding="utf-8"))["mcpServers"]
+        assert "platen" in json.loads(mcp_path.read_text(encoding="utf-8"))["mcpServers"]
 
         assert window.set_ai_mode("Desktop App + Local AI") == "Desktop App + Local AI"
         payload = window.build_local_ai_payload("Make a launch poster", task_type="poster")

@@ -13,8 +13,8 @@ from typing import Any
 import pytest
 from PIL import Image
 
-from openstudio.mcp_server import WorkspaceRuntime, create_mcp_server
-from openstudio.sandbox import SandboxPolicy
+from platen.mcp_server import WorkspaceRuntime, create_mcp_server
+from platen.sandbox import SandboxPolicy
 
 pytestmark = pytest.mark.slow
 
@@ -33,7 +33,7 @@ def _extract_tool_json(call_result: Any) -> dict[str, Any]:
 
 
 def test_mcp_forces_headless_env_vars() -> None:
-    """Verify ``openstudio.mcp_server`` forces headless Qt and Matplotlib backends."""
+    """Verify ``platen.mcp_server`` forces headless Qt and Matplotlib backends."""
     assert os.environ.get("QT_QPA_PLATFORM") == "offscreen"
     assert os.environ.get("MPLBACKEND") == "Agg"
 
@@ -56,7 +56,7 @@ def test_mcp_v2_alpha_stability_asyncio_zero_stdout_and_crash_recovery(
     server = create_mcp_server(runtime=rt)
 
     script = f"""
-from openstudio import Canvas, MeshGradient, Style, SurfaceShader
+from platen import Canvas, MeshGradient, Style, SurfaceShader
 
 st = Style.get("MidnightPro")
 bg = MeshGradient(

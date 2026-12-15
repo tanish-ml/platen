@@ -1,4 +1,4 @@
-"""Unit, visual rendering, spatial assertion, and performance tests for ``openstudio.Canvas``."""
+"""Unit, visual rendering, spatial assertion, and performance tests for ``platen.Canvas``."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from openstudio import (
+from platen import (
     Anchor,
     BlendMode,
     Canvas,
@@ -24,8 +24,8 @@ from openstudio import (
     Session,
     SpatialBoundsError,
 )
-from openstudio.canvas.renderer import CanvasRenderer
-from openstudio.core.ipc import LocalWebSocketHub
+from platen.canvas.renderer import CanvasRenderer
+from platen.core.ipc import LocalWebSocketHub
 
 
 def test_canvas_init_and_state_inspection() -> None:
@@ -187,7 +187,7 @@ def test_relative_placement_methods_and_update_layer() -> None:
 
     with pytest.raises(LayerNotFoundError) as exc_info:
         canvas.get_layer("left")
-    assert exc_info.value.code == "OS-E004"
+    assert exc_info.value.code == "PL-E004"
 
 
 def test_spatial_bounds_error_rolls_back_atomically() -> None:
@@ -203,7 +203,7 @@ def test_spatial_bounds_error_rolls_back_atomically() -> None:
         canvas.add_shape("rect", x=350, y=50, width=100, height=50, id="clipped")
 
     err = exc_info.value
-    assert err.code == "OS-E001"
+    assert err.code == "PL-E001"
     assert err.details["layer_id"] == "clipped"
     assert err.details["overflow_right"] == pytest.approx(50.0)
     assert err.remediation is not None
@@ -223,7 +223,7 @@ def test_text_overlap_error_rolls_back_and_passes_after_separation() -> None:
         canvas.add_text("Line One", x=40, y=40, font_size=32, id="t1")
         canvas.add_text("Line Two", x=50, y=45, font_size=32, id="t2")
 
-    assert exc_info.value.code == "OS-E002"
+    assert exc_info.value.code == "PL-E002"
     assert exc_info.value.details["overlap_area"] > 0.0
     assert len(canvas.layers) == 0
 
@@ -246,7 +246,7 @@ def test_wcag_contrast_assertion_and_repair() -> None:
     with pytest.raises(ContrastError) as exc_info:
         canvas.assert_contrast("bad_txt", min_ratio=4.5)
 
-    assert exc_info.value.code == "OS-E003"
+    assert exc_info.value.code == "PL-E003"
     recommended = exc_info.value.details["recommended_color"]
     assert recommended == "#FFFFFF"
 
@@ -258,7 +258,7 @@ def test_wcag_contrast_assertion_and_repair() -> None:
 
 
 def test_nested_canvas_transaction_raises_invalid_transaction_error() -> None:
-    """Verify nested Canvas transactions raise InvalidTransactionError (OS-E201)."""
+    """Verify nested Canvas transactions raise InvalidTransactionError (PL-E201)."""
     canvas = Canvas(400, 300)
     with (
         canvas.transaction("outer"),
@@ -266,7 +266,7 @@ def test_nested_canvas_transaction_raises_invalid_transaction_error() -> None:
         canvas.transaction("inner"),
     ):
         pass
-    assert exc_info.value.code == "OS-E201"
+    assert exc_info.value.code == "PL-E201"
 
 
 def test_canvas_render_determinism_and_1080p_latency_sla() -> None:
@@ -349,7 +349,7 @@ def test_canvas_session_broadcasts_commit() -> None:
 
 def test_canvas_gradients_transforms_filters_and_group_distribution(tmp_path: Path) -> None:
     """Verify LinearGradient, RadialGradient, rotation/scale, LayerFilter, and distribution."""
-    from openstudio import LayerFilter, LinearGradient, RadialGradient, Rect
+    from platen import LayerFilter, LinearGradient, RadialGradient, Rect
 
     bg = LinearGradient("#0B1120", "#1E3A8A", angle=45.0)
     canvas = Canvas(800, 480, background=bg, id="rich_canvas")
@@ -422,7 +422,7 @@ def test_canvas_gradients_transforms_filters_and_group_distribution(tmp_path: Pa
 
 def test_phase11_brand_theme_groups_fit_text_focal_crop_locked_and_svg(tmp_path: Path) -> None:
     """Verify BrandTheme, GroupLayer, fit_text_to_box, focal cropping, locking, and SVG/Retina."""
-    from openstudio import BrandTheme, GroupLayer, LinearGradient, Rect
+    from platen import BrandTheme, GroupLayer, LinearGradient, Rect
 
     theme = BrandTheme.resolve("midnight_pro")
     assert set(BrandTheme.list_presets()) == {
@@ -492,7 +492,7 @@ def test_phase11_brand_theme_groups_fit_text_focal_crop_locked_and_svg(tmp_path:
 
     with pytest.raises(InvalidTransactionError) as exc_info:
         canvas.update_layer("focal_pic", x=100.0)
-    assert exc_info.value.code == "OS-E201"
+    assert exc_info.value.code == "PL-E201"
 
     # Unlock and ungroup cleanly.
     canvas.update_layer("focal_pic", locked=False)
@@ -513,7 +513,7 @@ def test_phase11_brand_theme_groups_fit_text_focal_crop_locked_and_svg(tmp_path:
 
 def test_phase15_flex_container_rich_text_path_and_palette(tmp_path: Path) -> None:
     """Verify FlexContainer reflow/wrap, RichTextLayer, PathLayer SVG+PNG, and palette."""
-    from openstudio import ArrowHead, FlexContainer, PathLayer, RichTextLayer, TextSpan
+    from platen import ArrowHead, FlexContainer, PathLayer, RichTextLayer, TextSpan
 
     canvas = Canvas(800, 600, background="#0F172A", id="phase15_canvas")
     with canvas.transaction("build_p15", validate_bounds=True):
@@ -600,8 +600,8 @@ def test_phase15_flex_container_rich_text_path_and_palette(tmp_path: Path) -> No
 
 def test_phase20_render_cache_speedup_and_glyph_assertion_rollback() -> None:
     """Verify RenderCache accelerates repeated renders and UnsupportedGlyphError rolls back."""
-    from openstudio import LinearGradient, UnsupportedGlyphError
-    from openstudio.core.cache import GLOBAL_RENDER_CACHE
+    from platen import LinearGradient, UnsupportedGlyphError
+    from platen.core.cache import GLOBAL_RENDER_CACHE
 
     GLOBAL_RENDER_CACHE.clear()
     GLOBAL_RENDER_CACHE.reset_stats()
@@ -639,13 +639,13 @@ def test_phase20_render_cache_speedup_and_glyph_assertion_rollback() -> None:
     assert stats["hits"] >= 4
     assert warm_ms < cold_ms
 
-    # UnsupportedGlyphError (OS-E005) inside transaction rolls back cleanly.
+    # UnsupportedGlyphError (PL-E005) inside transaction rolls back cleanly.
     pre_version = canvas.version
     with pytest.raises(UnsupportedGlyphError) as exc_info, canvas.transaction("bad_glyph"):
         canvas.add_text("Launch 🚀", x=60.0, y=600.0, font_size=28, color="#FFFFFF", id="emoji")
         canvas.assert_glyphs_supported()
 
-    assert exc_info.value.code == "OS-E005"
+    assert exc_info.value.code == "PL-E005"
     assert "🚀" in exc_info.value.details["missing_chars"]
     assert canvas.version == pre_version
     assert "emoji" not in [layer.id for layer in canvas.layers]

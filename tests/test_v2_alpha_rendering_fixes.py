@@ -5,18 +5,19 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from openstudio import Canvas, ContrastError, MeshGradient, Style
-from openstudio.canvas.browser_pool import BrowserPool
-from openstudio.canvas.html_block import HtmlBlock
-from openstudio.canvas.latex_block import (
+from platen import Canvas, ContrastError, MeshGradient, Style
+from platen.canvas.browser_pool import BrowserPool
+from platen.canvas.html_block import HtmlBlock
+from platen.canvas.latex_block import (
     LatexBlock,
     _tex_to_unicode_math,
     normalize_mathtext_expr,
 )
-from openstudio.core.fonts import FontRegistry, FontStyle
-from openstudio.core.probe import probe_browser
+from platen.core.fonts import FontRegistry, FontStyle
+from platen.core.probe import probe_browser
 
 
+@pytest.mark.browser
 def test_html_block_transparent_corners_chromium_and_tailwind_lite() -> None:
     """Verify HtmlBlock renders transparent corners, logs backend, and injects Tailwind-Lite."""
     markup = (
@@ -34,7 +35,14 @@ def test_html_block_transparent_corners_chromium_and_tailwind_lite() -> None:
         "</div>"
         "</div>"
     )
-    block = HtmlBlock(markup=markup, width=820, height=220, style="MidnightPro", use_cache=False)
+    block = HtmlBlock(
+        markup=markup,
+        width=820,
+        height=220,
+        style="MidnightPro",
+        use_cache=False,
+        backend="chromium",
+    )
     doc = block.build_document()
     assert "background: transparent !important" in doc
     assert ".grid-cols-2" in doc
@@ -124,7 +132,7 @@ def test_add_pill_monospace_text_not_clipped() -> None:
 
 
 def test_os_e003_catches_white_text_and_latex_on_bright_mesh_gradient() -> None:
-    """Verify OS-E003 samples actual composited MeshGradient pixels behind Text and LatexBlock."""
+    """Verify PL-E003 samples actual composited MeshGradient pixels behind Text and LatexBlock."""
     bright_mesh = MeshGradient(
         points=(
             (0.2, 0.2, "#38BDF8"),
@@ -152,14 +160,14 @@ def test_os_e003_catches_white_text_and_latex_on_bright_mesh_gradient() -> None:
             id="bad_latex",
         )
 
-    # Both white TextLayer and white LatexBlock over bright cyan MeshGradient must raise OS-E003.
+    # Both white TextLayer and white LatexBlock over bright cyan MeshGradient must raise PL-E003.
     with pytest.raises(ContrastError) as exc_text:
         c.assert_contrast("bad_title", min_ratio=4.5)
-    assert exc_text.value.code == "OS-E003"
+    assert exc_text.value.code == "PL-E003"
 
     with pytest.raises(ContrastError) as exc_latex:
         c.assert_contrast("bad_latex", min_ratio=4.5)
-    assert exc_latex.value.code == "OS-E003"
+    assert exc_latex.value.code == "PL-E003"
 
     # Switching headline to dark ink passes WCAG AA over the bright cyan MeshGradient.
     with c.transaction("fix_title"):

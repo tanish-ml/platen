@@ -42,20 +42,20 @@ from PySide6.QtWidgets import (
 
 from desktop_app.code_emitter import emit_python_code
 from desktop_app.ws_client import ViewportHubClient
-from openstudio.canvas.layers import TextLayer
-from openstudio.canvas.project import Canvas
-from openstudio.cli import build_mcp_client_config
-from openstudio.core.geometry import Rect
-from openstudio.core.ipc import ViewportEvent
-from openstudio.core.probe import probe_host_environment
-from openstudio.core.theme import BrandTheme
-from openstudio.directives import DirectiveEngine
-from openstudio.document.doc import Document
-from openstudio.packs import PackManager
-from openstudio.styles.core import Style
-from openstudio.styles.presets import SIGNATURE_STYLES
-from openstudio.templates import get_template_code, list_templates
-from openstudio.timeline.sequence import Timeline
+from platen.canvas.layers import TextLayer
+from platen.canvas.project import Canvas
+from platen.cli import build_mcp_client_config
+from platen.core.geometry import Rect
+from platen.core.ipc import ViewportEvent
+from platen.core.probe import probe_host_environment
+from platen.core.theme import BrandTheme
+from platen.directives import DirectiveEngine
+from platen.document.doc import Document
+from platen.packs import PackManager
+from platen.styles.core import Style
+from platen.styles.presets import SIGNATURE_STYLES
+from platen.templates import get_template_code, list_templates
+from platen.timeline.sequence import Timeline
 
 _REPO_ROOT: Path = Path(__file__).resolve().parents[1]
 _EXPORT_FORMATS: tuple[str, ...] = ("PNG", "SVG", "PDF", "DOCX", "GIF", "MP4")
@@ -614,7 +614,7 @@ class OpenStudioViewportWindow(QMainWindow):
         """Export all currently loaded preview frames/pages as a tiled contact sheet PNG."""
         from PIL import Image
 
-        from openstudio import render_contact_sheet
+        from platen import render_contact_sheet
 
         target = Path(path)
         if not self._page_pixmaps:
@@ -861,7 +861,7 @@ class OpenStudioViewportWindow(QMainWindow):
     ) -> Rect:
         """Move ``layer_id`` on the attached ``Canvas`` inside an undoable transaction."""
         if not isinstance(self._attached_artifact, Canvas):
-            raise RuntimeError("drag_layer requires an attached openstudio.Canvas.")
+            raise RuntimeError("drag_layer requires an attached platen.Canvas.")
         canvas = self._attached_artifact
         layer = canvas.get_layer(layer_id)
         raw_x = layer.x + float(dx)

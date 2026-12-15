@@ -6,7 +6,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from openstudio import (
+from platen import (
     Canvas,
     DirectiveEngine,
     Document,
